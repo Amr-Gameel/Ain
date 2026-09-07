@@ -5,5 +5,9 @@ build/
 *.exe
 *.obj
 *.o
-.vscode/
+# .vscode/ is ignored except for the settings that ship with the repo.
+# Git never descends into an excluded directory, so the directory itself must
+# stay un-ignored and the exclusion applied to its contents instead.
+.vscode/*
+!.vscode/settings.json
 *.swp

@@ -1,0 +1,415 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "عين",
+  "scopeName": "source.ain",
+  "fileTypes": ["عين", "ain"],
+  "comment": "TextMate grammar for عين (Ain). Word boundaries use lookarounds instead of \\b, which does not work for Arabic. Keyword alternations list the canonical spelling first and the folded spelling(s) the compiler also accepts (Part 2 §2.1).",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#attributes" },
+    { "include": "#declarations" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#types" },
+    { "include": "#operators" },
+    { "include": "#identifiers" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.documentation.ain",
+          "match": "//[/!].*$"
+        },
+        {
+          "name": "comment.line.double-slash.ain",
+          "match": "//.*$"
+        },
+        { "include": "#block-comment" }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.ain",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.ain" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.comment.end.ain" } },
+      "patterns": [{ "include": "#block-comment" }]
+    },
+
+    "attributes": {
+      "patterns": [
+        {
+          "name": "meta.attribute.ain",
+          "match": "(@)([\\p{L}_][\\p{L}\\p{M}\\p{N}_]*)",
+          "captures": {
+            "1": { "name": "punctuation.definition.attribute.ain" },
+            "2": { "name": "entity.name.tag.attribute.ain" }
+          }
+        }
+      ]
+    },
+
+    "declarations": {
+      "patterns": [
+        {
+          "comment": "دالة اسم(...)  — function declaration",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])(دالة|داله)(?![\\p{L}\\p{M}\\p{N}_])\\s+([\\p{L}_][\\p{L}\\p{M}\\p{N}_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.function.ain" },
+            "2": { "name": "entity.name.function.ain" }
+          }
+        },
+        {
+          "comment": "نوع اسم / صفة اسم / اتحاد اسم — nominal type declaration",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])(نوع|صفة|صفه|اتحاد)(?![\\p{L}\\p{M}\\p{N}_])\\s+([\\p{L}_][\\p{L}\\p{M}\\p{N}_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.type.ain" },
+            "2": { "name": "entity.name.type.ain" }
+          }
+        },
+        {
+          "comment": "طبّق [صفة] على نوع — the contextual على that introduces an impl target; never على مسؤوليتي",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])(على)(?![\\p{L}\\p{M}\\p{N}_])\\s+(?!(?:مسؤوليتي|مسئوليتي|مسووليتي|مسوليتي|مسيوليتي)(?![\\p{L}\\p{M}\\p{N}_]))([\\p{L}_][\\p{L}\\p{M}\\p{N}_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.impl.ain" },
+            "2": { "name": "entity.name.type.ain" }
+          }
+        },
+        {
+          "comment": "يا اسم — tagged-union variant",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])(يا)(?![\\p{L}\\p{M}\\p{N}_])\\s+([\\p{L}_][\\p{L}\\p{M}\\p{N}_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.variant.ain" },
+            "2": { "name": "entity.name.type.variant.ain" }
+          }
+        }
+      ]
+    },
+
+    "keywords": {
+      "patterns": [
+        {
+          "comment": "على مسؤوليتي — one UNSAFE token (Part 2 §7); all three folded spellings",
+          "name": "keyword.other.unsafe.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])على\\s+(?:مسؤوليتي|مسئوليتي|مسووليتي|مسوليتي|مسيوليتي)(?![\\p{L}\\p{M}\\p{N}_])"
+        },
+        {
+          "comment": "طول ما — one WHILE token",
+          "name": "keyword.control.loop.while.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])طول\\s+ما(?![\\p{L}\\p{M}\\p{N}_])"
+        },
+        {
+          "comment": "لحد ما — until loop",
+          "name": "keyword.control.loop.until.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])لحد\\s+ما(?![\\p{L}\\p{M}\\p{N}_])"
+        },
+        {
+          "comment": "control flow",
+          "name": "keyword.control.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])(?:والا|وإلا|ولا|يبقى|يبقي|رجّع|رجع|كمّل|كمل|بعدين|اخرج|لكل|شوف|لو|لف|في)(?![\\p{L}\\p{M}\\p{N}_])"
+        },
+        {
+          "comment": "declarations, bindings and visibility",
+          "name": "keyword.declaration.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])(?:ثابت|اتحاد|باسم|دالة|داله|طبّق|طبق|صفة|صفه|نوع|خلي|عام|هات|بره|برا|برة|حط|من|يا)(?![\\p{L}\\p{M}\\p{N}_])"
+        },
+        {
+          "comment": "word operators and values",
+          "name": "keyword.other.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])(?:ياخد|فيه|فية|زي|مش|أو|او|أي|اي|ده)(?![\\p{L}\\p{M}\\p{N}_])"
+        },
+        {
+          "comment": "و must be whitespace-separated (Part 2 §6)",
+          "name": "keyword.operator.logical.and.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])و(?![\\p{L}\\p{M}\\p{N}_])"
+        }
+      ]
+    },
+
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])(?:مفيش|مافيش|غلط|صح)(?![\\p{L}\\p{M}\\p{N}_])"
+        }
+      ]
+    },
+
+    "types": {
+      "patterns": [
+        {
+          "comment": "built-in type names, both digit scripts (ص٣٢ and ص32 are the same name)",
+          "name": "support.type.primitive.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])(?:(?:ص|ط)(?:128|١٢٨|16|١٦|32|٣٢|64|٦٤|8|٨)|ع(?:32|٣٢|64|٦٤)|منطقي|فاضي|بايت|مقاس|فرق|حرف|نص)(?![\\p{L}\\p{M}\\p{N}_])"
+        }
+      ]
+    },
+
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])0x[0-9A-Fa-f][0-9A-Fa-f_]*"
+        },
+        {
+          "name": "constant.numeric.binary.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])0b[01][01_]*"
+        },
+        {
+          "name": "constant.numeric.octal.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])0o[0-7][0-7_]*"
+        },
+        {
+          "comment": "Arabic-Indic float: ٣٫١٤، ١٫٥e١٠. The . in the lookbehind keeps زوج.٠.١ two INTs (Part 2 §3).",
+          "name": "constant.numeric.float.arabic.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_.])[٠-٩][٠-٩_]*(?:[٫.][٠-٩][٠-٩_]*(?:[eE][+-]?[٠-٩][٠-٩_]*)?|[eE][+-]?[٠-٩][٠-٩_]*)"
+        },
+        {
+          "comment": "Western float: 3.14، 1.5e10",
+          "name": "constant.numeric.float.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_.])[0-9][0-9_]*(?:\\.[0-9][0-9_]*(?:[eE][+-]?[0-9][0-9_]*)?|[eE][+-]?[0-9][0-9_]*)"
+        },
+        {
+          "name": "constant.numeric.integer.arabic.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])[٠-٩][٠-٩_]*"
+        },
+        {
+          "name": "constant.numeric.integer.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])[0-9][0-9_]*"
+        }
+      ]
+    },
+
+    "strings": {
+      "patterns": [
+        { "include": "#string-triple" },
+        { "include": "#string-raw" },
+        { "include": "#string-c" },
+        { "include": "#string-bytes" },
+        { "include": "#string-double" },
+        { "include": "#byte-literal" },
+        { "include": "#char-literal" }
+      ]
+    },
+
+    "string-triple": {
+      "comment": "\"\"\" … \"\"\" multi-line string; escapes and interpolation active",
+      "name": "string.quoted.triple.ain",
+      "begin": "\"\"\"",
+      "end": "\"\"\"",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.ain" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.ain" } },
+      "patterns": [
+        { "include": "#brace-escape" },
+        { "include": "#string-escape" },
+        { "include": "#interpolation" }
+      ]
+    },
+
+    "string-raw": {
+      "comment": "خام\"…\" — no escapes, no interpolation",
+      "name": "string.quoted.double.raw.ain",
+      "begin": "(?<![\\p{L}\\p{M}\\p{N}_])(خام)(\")",
+      "end": "\"|$",
+      "beginCaptures": {
+        "1": { "name": "storage.modifier.string.prefix.ain" },
+        "2": { "name": "punctuation.definition.string.begin.ain" }
+      },
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.ain" } }
+    },
+
+    "string-c": {
+      "comment": "سي\"…\" — NUL-terminated C string; escapes incl. \\xNN; no interpolation",
+      "name": "string.quoted.double.cstring.ain",
+      "begin": "(?<![\\p{L}\\p{M}\\p{N}_])(سي)(\")",
+      "end": "\"|$",
+      "beginCaptures": {
+        "1": { "name": "storage.modifier.string.prefix.ain" },
+        "2": { "name": "punctuation.definition.string.begin.ain" }
+      },
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.ain" } },
+      "patterns": [{ "include": "#byte-escape" }]
+    },
+
+    "string-bytes": {
+      "comment": "ب\"…\" — byte string; escapes incl. \\xNN; no interpolation",
+      "name": "string.quoted.double.bytes.ain",
+      "begin": "(?<![\\p{L}\\p{M}\\p{N}_])(ب)(\")",
+      "end": "\"|$",
+      "beginCaptures": {
+        "1": { "name": "storage.modifier.string.prefix.ain" },
+        "2": { "name": "punctuation.definition.string.begin.ain" }
+      },
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.ain" } },
+      "patterns": [{ "include": "#byte-escape" }]
+    },
+
+    "string-double": {
+      "name": "string.quoted.double.ain",
+      "begin": "\"",
+      "end": "\"|$",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.ain" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.ain" } },
+      "patterns": [
+        { "include": "#brace-escape" },
+        { "include": "#string-escape" },
+        { "include": "#interpolation" }
+      ]
+    },
+
+    "byte-literal": {
+      "comment": "ب'a' — one ASCII byte or one escape",
+      "name": "string.quoted.single.byte.ain",
+      "match": "(?<![\\p{L}\\p{M}\\p{N}_])(ب)('(?:[^'\\\\]|\\\\(?:[nrt0\\\\'\"]|x[0-9A-Fa-f]{2}|u\\{[0-9A-Fa-f]{1,6}\\}))')",
+      "captures": {
+        "1": { "name": "storage.modifier.string.prefix.ain" },
+        "2": { "name": "string.quoted.single.byte.ain" }
+      }
+    },
+
+    "char-literal": {
+      "comment": "'ح' — one Unicode scalar value",
+      "name": "string.quoted.single.char.ain",
+      "match": "'(?:[^'\\\\]|\\\\(?:[nrt0\\\\'\"]|u\\{[0-9A-Fa-f]{1,6}\\}))'"
+    },
+
+    "string-escape": {
+      "name": "constant.character.escape.ain",
+      "match": "\\\\(?:[nrt0\\\\'\"]|u\\{[0-9A-Fa-f]{1,6}\\})"
+    },
+
+    "byte-escape": {
+      "name": "constant.character.escape.ain",
+      "match": "\\\\(?:[nrt0\\\\'\"]|x[0-9A-Fa-f]{2}|u\\{[0-9A-Fa-f]{1,6}\\})"
+    },
+
+    "brace-escape": {
+      "comment": "{{ and }} are literal braces; there is no \\{",
+      "name": "constant.character.escape.brace.ain",
+      "match": "\\{\\{|\\}\\}"
+    },
+
+    "interpolation": {
+      "name": "meta.embedded.expression.ain",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": { "0": { "name": "punctuation.definition.interpolation.begin.ain" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.interpolation.end.ain" } },
+      "patterns": [
+        { "include": "#format-spec" },
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#keywords" },
+        { "include": "#constants" },
+        { "include": "#types" },
+        { "include": "#operators" },
+        { "include": "#identifiers" }
+      ]
+    },
+
+    "format-spec": {
+      "comment": "{تعبير:مواصفة} — only recognized when the : is the last one before the closing brace",
+      "match": "(:)([^{}()\\[\\]\"]*)(?=\\})",
+      "captures": {
+        "1": { "name": "punctuation.separator.format.ain" },
+        "2": { "name": "constant.other.format-spec.ain" }
+      }
+    },
+
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.optional.ain",
+          "match": "؟|\\?"
+        },
+        {
+          "name": "keyword.operator.wrapping.ain",
+          "match": "\\+%|-%|\\*%"
+        },
+        {
+          "name": "keyword.operator.saturating.ain",
+          "match": "\\+\\||-\\||\\*\\|"
+        },
+        {
+          "name": "keyword.operator.varargs.ain",
+          "match": "\\.\\.\\."
+        },
+        {
+          "name": "keyword.operator.range.ain",
+          "match": "\\.\\.=|\\.\\."
+        },
+        {
+          "comment": "listed before the assignment rule so == never lexes as two =",
+          "name": "keyword.operator.comparison.ain",
+          "match": "==|≠|!=|≤|<=|≥|>="
+        },
+        {
+          "name": "keyword.operator.assignment.ain",
+          "match": "<<=|>>=|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|=(?!=)"
+        },
+        {
+          "name": "keyword.operator.bitwise.ain",
+          "match": "<<|>>|&|\\||\\^|~"
+        },
+        {
+          "name": "keyword.operator.arithmetic.ain",
+          "match": "[-+*/%]"
+        },
+        {
+          "name": "keyword.operator.relational.ain",
+          "match": "[<>]"
+        }
+      ]
+    },
+
+    "identifiers": {
+      "patterns": [
+        {
+          "name": "variable.language.wildcard.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])_(?![\\p{L}\\p{M}\\p{N}_])"
+        },
+        {
+          "comment": "method call: .اسم(",
+          "match": "(\\.)\\s*([\\p{L}_][\\p{L}\\p{M}\\p{N}_]*)(?=\\s*\\()",
+          "captures": {
+            "1": { "name": "punctuation.accessor.ain" },
+            "2": { "name": "entity.name.function.call.ain" }
+          }
+        },
+        {
+          "comment": "field access: .اسم",
+          "match": "(\\.)\\s*([\\p{L}_][\\p{L}\\p{M}\\p{N}_]*)",
+          "captures": {
+            "1": { "name": "punctuation.accessor.ain" },
+            "2": { "name": "variable.other.property.ain" }
+          }
+        },
+        {
+          "comment": "plain call: اسم(",
+          "name": "entity.name.function.call.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*(?=\\s*\\()"
+        },
+        {
+          "name": "variable.other.ain",
+          "match": "(?<![\\p{L}\\p{M}\\p{N}_])[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*"
+        }
+      ]
+    },
+
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.separator.comma.ain", "match": "[،,]" },
+        { "name": "punctuation.terminator.statement.ain", "match": "[؛;]" },
+        { "name": "punctuation.separator.colon.ain", "match": ":" },
+        { "name": "punctuation.accessor.ain", "match": "\\." },
+        { "name": "punctuation.section.parens.ain", "match": "[()]" },
+        { "name": "punctuation.section.brackets.ain", "match": "[\\[\\]]" },
+        { "name": "punctuation.section.braces.ain", "match": "[{}]" }
+      ]
+    }
+  }
+}
