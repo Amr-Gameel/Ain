@@ -1435,18 +1435,31 @@ def _check_writeback(rt: int, rn: int) -> None:
         raise ValueError("Rt must differ from Rn for pre/post-indexed load/store")
 
 
-def ldr_imm(rt: int, rn: int, imm: int = 0, size: int = 8, is64: bool = True) -> int:
+def _check_ldst_width(size: int, is64: Optional[bool]) -> None:
+    """The transfer register is Xt exactly when ``size == 8``; an explicit ``is64`` must agree.
+
+    The argument exists for signature symmetry with the decoder contract.  Silently
+    ignoring a contradictory value (``size=4, is64=True``) would hide a caller's bug behind a
+    W-register access, so it is rejected instead.
+    """
+    if is64 is not None and bool(is64) != (size == 8):
+        raise ValueError(f"is64={is64!r} contradicts size={size!r} (Xt is used exactly for 8-byte accesses)")
+
+
+def ldr_imm(rt: int, rn: int, imm: int = 0, size: int = 8, is64: Optional[bool] = None) -> int:
     """LDR/LDRH/LDRB Rt, [Rn|SP, #imm]  (unsigned scaled offset).
 
     ``imm`` is in bytes, a multiple of ``size``, ``0 .. 4095*size``.  The
-    destination is Xt for ``size == 8`` and Wt otherwise; ``is64`` is accepted
-    for signature symmetry with the decoder contract and is implied by size.
+    destination is Xt for ``size == 8`` and Wt otherwise; ``is64`` may be given
+    for symmetry with the decoder contract but must then agree with ``size``.
     """
+    _check_ldst_width(size, is64)
     return _ldst_uimm(_size_code(size), 0, 0b01, rt, rn, _scaled_uimm(imm, size))
 
 
-def str_imm(rt: int, rn: int, imm: int = 0, size: int = 8, is64: bool = True) -> int:
-    """STR/STRH/STRB Rt, [Rn|SP, #imm]  (unsigned scaled offset)."""
+def str_imm(rt: int, rn: int, imm: int = 0, size: int = 8, is64: Optional[bool] = None) -> int:
+    """STR/STRH/STRB Rt, [Rn|SP, #imm]  (unsigned scaled offset; ``is64`` as for :func:`ldr_imm`)."""
+    _check_ldst_width(size, is64)
     return _ldst_uimm(_size_code(size), 0, 0b00, rt, rn, _scaled_uimm(imm, size))
 
 

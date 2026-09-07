@@ -6,20 +6,33 @@ The lexer operates on logical-order UTF-8 and produces tokens: identifiers, keyw
 
 - Encoding UTF-8; an initial BOM (U+FEFF) is skipped. Any other invalid UTF-8 is a lexical error.
 - A `#!` on the very first line is ignored (scripts run through `عين شغّل`).
-- Whitespace: space, tab, CR, LF, U+00A0, and — outside string literals — the bidi marks U+200E (LRM) and U+200F (RLM). The formatter may emit an RLM at the start of a line that begins with a Latin token.
-- **Rejected anywhere** (source, comments, strings): U+202A–U+202E (embeddings/overrides), U+2066–U+2069 (isolates), U+061C (Arabic letter mark). Use `\u{202E}` inside a string if you really need one.
 - Newline (LF, or CRLF) is a token `NL` that may terminate a statement (§8).
+- Every invisible, spacing or combining code point the lexer may meet has exactly one treatment, given in the table below. "Content" means the code point is kept verbatim inside a string, character or byte literal. Inside a comment everything is content too, except the **rejected everywhere** row.
+
+| Code point(s) | Outside literals | Inside literals |
+|---|---|---|
+| U+0009, U+000A, U+000D, U+0020, U+00A0, U+2000–U+200A, U+202F (narrow no-break space), U+205F, U+3000 | whitespace | content |
+| U+200E LRM, U+200F RLM | whitespace (the formatter emits an RLM at the start of a line that begins with a Latin token) | content, with a lint warning — write `\u{200F}` to say you mean it (two strings that render identically must not compare unequal by accident) |
+| U+200C ZWNJ, U+200D ZWJ | whitespace: a token separator, never part of an identifier (`خلي‌س` is `خلي` `س`, not the identifier `خليس`) | content |
+| U+2060 word joiner, U+00AD soft hyphen, U+FEFF anywhere but offset 0 | rejected | content |
+| U+202A–U+202E (embeddings/overrides), U+2066–U+2069 (isolates), U+061C (Arabic letter mark) | **rejected everywhere**, comments and literals included (Trojan Source); a string that needs one uses `\u{202E}` | — |
+| U+FD3E, U+FD3F (ornate parentheses) | rejected | content |
+| U+0640 tatweel | stripped inside an identifier (§2.1); rejected between tokens | content |
+| Arabic combining marks of category Mn in U+064B–U+065F, U+0670, U+06D6–U+06ED | stripped inside an identifier (§2.1); rejected between tokens | content |
+| U+06DD, U+06DE, U+06E9 (Quranic symbols) | rejected | content |
+| U+06F0–U+06F9 (Extended Arabic-Indic digits) | rejected, with the fix-it «أرقام فارسية: استخدم ٠–٩ أو 0–9» | content |
 
 ## 2. Identifiers and normalization
 
-An identifier is `IdStart IdCont*` after normalization (§2.1):
+**Scanning.** At a code point of class `IdRaw` the lexer takes the longest run of `IdRaw` code points as one raw token, applies the fold of §2.1, and then classifies the folded text as a keyword or an identifier.
 
 | Class | Code points |
 |---|---|
-| `IdStart` | Arabic letters U+0620–U+064A, U+066E–U+06D3, U+06FA–U+06FF, Arabic Supplement U+0750–U+077F; Latin `A–Z a–z`; `_` |
-| `IdCont` | `IdStart` plus digits (any of the three scripts; folded to ASCII, §2.1 step 7) |
+| `IdRaw` (raw scan) | `IdStart` ∪ `IdCont` ∪ hamza U+0621 ∪ tatweel U+0640 ∪ the Mn combining marks of §1 ∪ Arabic Presentation Forms U+FB50–U+FDFF, U+FE70–U+FEFE ∪ Arabic-Indic digits U+0660–U+0669 |
+| `IdStart` (after folding) | Arabic letters U+0622–U+063A, U+0641–U+064A, U+066E–U+066F, U+0671–U+06D3, U+06FA–U+06FF, Arabic Supplement U+0750–U+077F; Latin `A–Z a–z`; `_` |
+| `IdCont` (after folding) | `IdStart` plus ASCII digits `0–9` |
 
-`_` alone is not an identifier; it is the wildcard/discard token.
+An identifier is a raw token whose folded form matches `IdStart IdCont*`. A raw token whose folded form is empty (`ـــ`, a lone `ء`) or starts with a digit is a lexical error («اسم فاضي بعد التطبيع»). `_` alone is not an identifier; it is the wildcard/discard token. A raw token that begins with a decimal digit is scanned as a numeric literal instead (§3).
 
 ### 2.1 Normalization table
 
@@ -27,21 +40,29 @@ Applied to every identifier **and** to every keyword before lookup. The compiler
 
 | Step | Rule | Why |
 |---|---|---|
-| 1 | Arabic Presentation Forms-A/B (U+FB50–U+FDFF, U+FE70–U+FEFF) are decomposed to their base letters. No other compatibility normalization (no general NFKC). | Copy-paste from PDFs and old documents produces presentation forms. General NFKC touches ligatures and symbols in surprising ways, so the fold is a fixed, documented table instead. |
-| 2 | Strip tashkeel U+064B–U+0652, U+0653–U+0655, U+0670; tatweel U+0640; ZWNJ U+200C and ZWJ U+200D. | Egyptians never type diacritics consistently. `رجّع` and `رجع` are the same token; the shadda in the canonical spelling is documentation, not data. |
-| 3 | Hamza carriers: `أ إ آ ٱ → ا`; `ؤ → و`; `ئ → ي`; a standalone `ء` is dropped. | `انا/أنا`, `اكتب/أكتب`, `قائمة/قايمة` are the same word. |
+| 1 | Arabic Presentation Forms-A/B (U+FB50–U+FDFF, U+FE70–U+FEFE) are decomposed to their base letters. No other compatibility normalization (no general NFKC). | Copy-paste from PDFs and old documents produces presentation forms. General NFKC touches ligatures and symbols in surprising ways, so the fold is a fixed, documented table instead. |
+| 2 | Strip the combining marks U+064B–U+065F (tashkeel, including the combining hamza/madda U+0653–U+0655 and the marks U+0656–U+065F), U+0670 (superscript alef), the Mn marks in U+06D6–U+06ED, and tatweel U+0640. | Egyptians never type diacritics consistently. `رجّع` and `رجع` are the same token; the shadda in the canonical spelling is documentation, not data. |
+| 3 | Hamza carriers: `أ إ آ ٱ → ا`; `ؤ → و`; `ئ → ي`; a standalone `ء` (U+0621) is dropped. | `انا/أنا`, `اكتب/أكتب`, `قائمة/قايمة` are the same word. |
 | 4 | `ى` (alef maqṣūra) → `ي` in every position. | Cairo keyboards and habit write final `ي` as `ى` (`على/علي`). |
 | 5 | Persian/Urdu forms `ک → ك`, `ی → ي`, `ھ → ه`. `گ پ چ ژ ڤ` are kept as distinct letters (loanwords: `ڤولت`). | Non-Egyptian keyboards and IMEs. |
-| 6 | `ة` and `ه` stay **distinct** in identifiers. For keyword lookup only, a final `ة` is also tried as `ه` (so `داله` finds `دالة`). The compiler warns when two identifiers in one scope differ only by `ة/ه`. | Folding merges different words (`فتحة/فتحه`, `ملفة/ملفه`). Keyword lookup is forgiving because `دالة` is the one keyword ending in `ة`. |
-| 7 | Digits `٠–٩` (U+0660–U+0669) and `۰–۹` (U+06F0–U+06F9) → `0–9` **inside identifiers**. | `ص٣٢` and `ص32` are the same type name. |
+| 6 | `ة` and `ه` stay **distinct** in identifiers. For keyword lookup only, a final `ه` is also tried as `ة` (so `داله` finds `دالة` and `صفه` finds `صفة`) and a final `ة` as `ه` (so `برة` finds `بره` and `فية` finds `فيه`). The compiler warns when two identifiers in one scope differ only by `ة/ه`. | Folding merges different words (`فتحة/فتحه`, `ملفة/ملفه`). Keyword lookup can afford to be forgiving because only `دالة` and `صفة` end in `ة` and only `بره` and `فيه` end in `ه`. Prelude names are ordinary identifiers and get no such forgiveness: `قايمه` is not `قايمة` (the same-scope `ة/ه` warning catches the typo). |
+| 7 | Arabic-Indic digits `٠–٩` (U+0660–U+0669) → `0–9` **inside identifiers**. | `ص٣٢` and `ص32` are the same type name. |
 
-Keywords whose folded form differs from the canonical spelling: `رجّع → رجع`, `كمّل → كمل`, `طبّق → طبق`, `يبقى → يبقي`, `والا` (from `وإلا`), `أو → او`, `أي → اي`, `مسؤوليتي → مسوليتي` (the lexer also accepts the folded forms of `مسئوليتي` and `مسوليتي`). The formatter always writes the canonical spelling.
+Keywords whose folded form differs from the canonical spelling: `رجّع → رجع`, `كمّل → كمل`, `طبّق → طبق`, `يبقى → يبقي`, `والا` (from `وإلا`), `أو → او`, `أي → اي`, `على → علي`. `مسؤوليتي` has three folded keys, all of which the lexer accepts as the keyword: `مسووليتي` (from `مسؤوليتي`), `مسيوليتي` (from `مسئوليتي`) and `مسوليتي`. The formatter always writes the canonical spelling.
+
+When an identifier folds to the key of a keyword, the diagnostic names the keyword and suggests a trailing underscore: «`او` كلمة محجوزة (`أو`)؛ استخدم `او_`». `عين افحص` warns on the single-letter identifiers `ا`/`أ` (they are one name, and at code size indistinguishable from `١` and `|`).
 
 Latin identifiers are case-sensitive. Mixing scripts inside one identifier (`buf_مؤقت`) is legal; the linter warns.
 
 ### 2.2 Reserved words
 
-The 41 keywords in §9 (40 reserved words plus the contextual `طول ما`) cannot be used as identifiers anywhere — not as variables, fields, methods or labels. Two words are *contextual* (reserved only in one position): `طول` is the `while` keyword only when immediately followed by `ما`, so `.طول` and `خلي طول = ٥` remain legal; `مشكلة` is an ordinary prelude name that the parser recognizes after `بعدين لو`. Built-in type names (`ص٣٢`, `نص`, …) and prelude names (`اطبع`, `قايمة`, …) are ordinary identifiers pre-declared in the universe scope and may be shadowed.
+The 41 keywords in §9 (39 reserved words plus the two contextual keywords `طول ما` and `على`) cannot be used as identifiers anywhere — not as variables, fields, parameters, methods or labels; the core library's own signatures are compiled as part of the golden tests so that no library parameter is ever named `من` or `لحد`. Three words are *contextual*:
+
+- `طول` is the `while` keyword only when immediately followed by `ما` on the same line (the lexer merges the pair into one `WHILE` token), so `.طول` and `خلي طول = ٥` remain legal.
+- `على` is a keyword only in two places: immediately followed by `مسؤوليتي` on the same line (the lexer merges the pair into one `UNSAFE` token, exactly like `طول ما`), and as the word that introduces the target type in a `طبّق` header (`طبّق [صفة] على نوع`), where the parser recognizes it. Everywhere else it is an ordinary identifier, so `علي` — the commonest Egyptian given name, which folds to the same key — is a legal variable and field name.
+- `مشكلة` is an ordinary prelude name that the parser recognizes only in the fixed sequence `بعدين لو مشكلة` (Part 3 §3).
+
+The spelling aliases `ولا` (→ `والا`), `مافيش` (→ `مفيش`) and `برا` (→ `بره`) are reserved as well; the formatter rewrites them to the canonical spelling. Built-in type names (`ص٣٢`, `نص`, …) and prelude names (`اطبع`, `قايمة`, …) are ordinary identifiers pre-declared in the universe scope and may be shadowed.
 
 ## 3. Numeric literals
 
@@ -55,35 +76,56 @@ FLOAT  = DIGITS ( "." | "٫" ) DIGITS [ EXP ] | DIGITS EXP
 EXP    = ("e"|"E") ["+"|"-"] DIGITS
 ```
 
-- `DIGITS` is one or more digits from a single script (Part 1 §5.3); mixing scripts in one literal is an error.
+- `DIGITS` is one or more digits from a single script: Western `0–9` or Arabic-Indic `٠–٩` (Part 1 §5.3). One literal uses one script throughout, exponent digits included (`١٫٥e١٠`, `1.5e10`; `١٫٥e10` is an error). Extended Arabic-Indic digits are rejected (§1).
+- `٫` (U+066B) is accepted only between two Arabic-Indic digits; `.` is accepted with either script. A `٫` or `.` that is not followed by a digit is not part of the literal: `١..٣` lexes as `١` `..` `٣`, and `١٫` followed by anything else is the lexical error «بعد `٫` لازم رقم — قصدك `،`؟».
+- **Token priority.** At a decimal digit the lexer always tries a numeric literal first, longest match, so `0x1F` is one `HEX` token (never `0` then the identifier `x1F`) and `1.5e10` is one `FLOAT` (never `1.5` then `e10`). A digit immediately followed by an identifier character that cannot continue the literal (`١٢س`) is an error, not two tokens.
+- **After `.`** — when the previous token is the member-access `.`, the lexer produces a bare `INT` and never a `FLOAT`, so `زوج.٠.١` (element 1 of element 0) is `زوج` `.` `٠` `.` `١`.
 - The `0x`/`0b`/`0o` prefixes and hex digits `a–f`/`A–F` are ASCII only.
 - Literals have no type suffix. An integer literal is an *untyped integer*: it adopts the type demanded by context and defaults to `ص٦٤`; it must fit the adopted type (`خلي س: ط٨ = ٣٠٠` is a compile error). A float literal adopts `ع٣٢` or `ع٦٤` from context, defaulting to `ع٦٤`.
-- A leading `-` is the unary minus operator, not part of the literal; `-٥` and `-5` both render with the minus before the digits in reading order.
+- A leading `-` is the unary minus operator, not part of the literal. A `-` applied directly to an untyped literal is folded before the range check, so `-٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٨` is a valid `ص٦٤` (its MIN) although the positive literal alone would not fit.
 
 Examples: `٤٢` `42` `١_٠٠٠_٠٠٠` `0xFF_FF` `0b1010` `٣٫١٤` `3.14` `1.5e10` `١٫٥e١٠`.
 
 ## 4. Character, byte and string literals
 
-| Form | Type | Notes |
-|---|---|---|
-| `'ح'` | `حرف` | one Unicode scalar value |
-| `ب'a'` | `بايت` | one ASCII character; `ب'\n'` allowed |
-| `"…"` | `نص` | UTF-8, may span no newlines; escapes and interpolation active |
-| `خام"…"` | `نص` | raw: no escapes, no interpolation (`خام"C:\Users\منى"`) |
-| `"""` … `"""` | `نص` | multi-line; the common leading indentation of the inner lines is stripped; escapes and interpolation active |
-| `سي"…"` | `*ثابت بايت` | NUL-terminated for FFI; escapes active; no interpolation |
+| Form | Token | Type | Notes |
+|---|---|---|---|
+| `'ح'` | `CHAR` | `حرف` | one Unicode scalar value |
+| `ب'a'` | `BYTE` | `بايت` | one ASCII character or one escape (`ب'\n'`, `ب'\xFF'`) |
+| `"…"` | `STRING` / `ISTRING` | `نص` | UTF-8, no raw newlines; escapes active; interpolation active (§4.1) |
+| `خام"…"` | `STRING` | `نص` | raw: no escapes, no interpolation (`خام"C:\Users\منى"`) |
+| `"""` … `"""` | `STRING` / `ISTRING` | `نص` | multi-line; see the three rules below; escapes and interpolation active |
+| `سي"…"` | `CSTRING` | `*ثابت بايت` | NUL-terminated for FFI; escapes active (including `\xNN`); no interpolation |
+| `ب"…"` | `BSTRING` | `[]ثابت بايت` | byte string with static lifetime; escapes active (including `\xNN`); no interpolation; the bytes need not be valid UTF-8 |
 
-Escapes: `\n \t \r \0 \\ \" \' \{ \} \u{06D2}` (`\u{…}` takes 1–6 ASCII hex digits).
+Escapes: `\n \t \r \0 \\ \" \' \u{06D2}` (`\u{…}` takes 1–6 ASCII hex digits and encodes as UTF-8) and, only inside `ب'…'`, `سي"…"` and `ب"…"`, the raw byte `\xNN` (two ASCII hex digits). `\xNN` is rejected inside `"…"`, which must stay valid UTF-8. Braces are escaped by doubling (`{{` `}}`); there is no `\{`.
+
+**`STRING` versus `ISTRING`.** A `"…"` or `"""…"""` literal containing no unescaped `{` is a `STRING`; one containing at least one interpolation is an `ISTRING`. Only `STRING` may appear in a pattern, an attribute argument, or after `بره`; an `ISTRING` there is rejected with «النص ده فيه {…}، ومش مسموح هنا».
+
+**Multi-line strings.** For `"""` … `"""`: (1) a newline immediately after the opening `"""` is dropped; (2) the indentation of the line that holds the closing `"""` is the reference — that many leading whitespace characters are removed from every inner line, and a line with less indentation is an error; (3) the newline before the closing `"""` is kept. So
+
+```
+    خلي طويل = """
+        سطر أول
+        سطر تاني
+        """
+```
+
+is `"سطر أول\nسطر تاني\n"`. A `{…}` interpolation inside a multi-line string may not span lines.
 
 ### 4.1 Interpolation
 
-Inside `"…"` and `"""…"""`, `{تعبير}` inserts a value and `{تعبير:مواصفة}` inserts it with a format specification; `{{` and `}}` are literal braces. The lexer emits an `ISTRING` token holding the literal pieces and the source text of each expression, which the parser re-lexes and parses as ordinary expressions (they may contain nested strings, calls and `؟`). The format specification begins at the first `:` at bracket depth zero inside the braces, so `{ف(اسم: ٣)}` has no specification and `{س زي ط٣٢:٠٤X}` does. The format specification `مواصفة` is `[fill][align][width][.precision][radix][ع]`:
+Inside `"…"` and `"""…"""`, `{تعبير}` inserts a value and `{تعبير:مواصفة}` inserts it with a format specification; `{{` and `}}` are literal braces. The lexer emits an `ISTRING` token holding the literal pieces and the source text of each expression, which the parser re-lexes and parses as ordinary expressions (they may contain nested strings, calls and `؟`).
+
+**Finding the end of the expression and the format specification.** Starting after the opening `{`, the lexer scans forward keeping a depth count of `(` `[` `{` (decremented by `)` `]` `}`) and skipping over nested string, character and byte literals entirely (their contents never count). The expression ends at the first `}` at depth zero; the format specification, if any, begins at the first `:` at depth zero. So `{ف(اسم: ٣)}` has no specification, `{س زي ط٣٢:٠٤X}` and `{ف("أ:ب")}` do what they look like, and a cast to a function-pointer type must be parenthesized because its `:` sits at depth zero: `{(م زي دالة(): فاضي)}`. An interpolation expression may not begin with `{` (that is a literal brace); parenthesize a block or a `لو` expression: `{(لو س { أ } والا { ب })}`.
+
+The format specification `مواصفة` is `[fill][align][width][.precision][radix][ع]`:
 
 | Item | Meaning |
 |---|---|
 | `٠` / `0` fill, then width: `{س:٠٤}` | zero-pad to width 4 |
 | `<` `>` `^` then width: `{س:>٦}` | align left / right / centre in the field (logical order) |
-| `.٢` | 2 fraction digits for floats |
+| `.٢` | 2 fraction digits for floats (rounded to nearest, ties to even, on the exact binary value — the same digits as C's `printf("%.2f")`) |
 | `x` `X` `b` `o` | hexadecimal (lower/upper), binary, octal for integers |
 | `ع` | render digits as Arabic-Indic `٠–٩` |
 
@@ -112,25 +154,27 @@ Tokens, in logical order. Where an Arabic form is canonical, the ASCII form is a
 | `&` `*` (prefix) | address-of, dereference |
 | `...` | C varargs marker in `بره` declarations |
 
-Word operators: `و` `أو` `مش` (logical), `زي` (cast), `والا` (or-else), `يبقى` (arm). `و` must be whitespace-separated: `س وص` lexes as the identifier `وص`, and the checker's "unknown identifier" error suggests `و ص`. `&&`, `||` and `!` are **not** accepted as aliases (`!` appears only inside `!=`).
+Word operators: `و` `أو` `مش` (logical; `مش` binds just below the comparisons, so `مش س == ص` negates the whole comparison — Part 3 §6), `زي` (cast), `والا` (or-else), `يبقى` (arm). `&&`, `||` and `!` are **not** accepted as aliases (`!` appears only inside `!=`).
+
+**`و` must be whitespace-separated.** Every Egyptian writes `و` attached to the next word (`وبعدين`, `ولو`), and the lexer cannot know that `وص` in `س وص` means `و ص` rather than a name. The rules that soften this: the parser, on meeting an identifier that begins with `و` where no expression may start (`لو أ وب {`), reports «قصدك `أ و ب`؟»; the checker gives the same hint when `وX` does not resolve but `X` does, or when `وX` resolves to something that is not `منطقي` in a boolean position; and the formatter rewrites `وX` to `و X` whenever `X` resolves and `وX` does not. Tutorial material should warn about the habit in its first chapter.
 
 ## 7. Multi-word keywords
 
-The lexer merges `طول ما` into one `WHILE` token (any whitespace between the words, same line). All other multi-word forms (`لحد ما`, `على مسؤوليتي`, `والا لو`, `بعدين لو مشكلة`, `لو فيه`, `طول ما فيه`, `هات من`) are sequences of reserved tokens recognized by the parser.
+The lexer merges `طول ما` into one `WHILE` token and `على مسؤوليتي` into one `UNSAFE` token (any whitespace between the words, same line). All other multi-word forms (`لحد ما`, `والا لو`, `بعدين لو مشكلة`, `لو فيه`, `طول ما فيه`, `هات من`) are sequences of tokens recognized by the parser.
 
 ## 8. Statement termination
 
 Statements are newline-terminated. A `NL` token ends the current statement **unless**:
 
-1. the lexer is inside an unclosed `(` or `[` (not `{`) — newlines there are plain whitespace; or
-2. the last token on the line is a binary operator, `،`, `=` (or a compound assignment), `:`, `زي`, `والا`, `يبقى`, or an opening bracket; or
-3. the next non-blank, non-comment line starts with `.` (method chain), `والا`, `يبقى`, or a closing bracket.
+1. the innermost unclosed bracket is `(` or `[` — newlines there are plain whitespace. The lexer keeps a *stack* of open brackets: a `{` opened inside a `(` or `[` restores statement mode until its matching `}`, so a multi-line closure, `شوف`, `لو` or `على مسؤوليتي` block written inside an argument list keeps its statement terminators; or
+2. the last token on the line is a binary operator (symbolic, or one of the words `و أو زي والا`), a prefix `مش`, `،`, `=` (or a compound assignment), `:`, `يبقى`, `|`, or an opening bracket; or
+3. the next non-blank, non-comment line starts with `.` (method chain), `والا`, `يبقى`, or a closing bracket `)` `]` `}`.
 
-`؛` separates two statements on one line; a trailing `؛` is a lint warning. Because a line starting with `-`, `*` or `&` never continues the previous line, prefix operators at line start are never ambiguous with binary ones.
+A run of blank and comment-only lines produces at most one `NL`. Rule 3 suppresses the `NL` before a closing bracket precisely because the grammar (Part 3) lets the last item of every bracketed list go unterminated; a `؛` before `}` is therefore never needed. `؛` separates two statements on one line; a trailing `؛` is a lint warning. Because a line starting with `-`, `*` or `&` never continues the previous line, prefix operators at line start are never ambiguous with binary ones.
 
 ## 9. The keyword table
 
-Transliteration uses Egyptian pronunciation (ج = g, ق = ʾ, ث = t/s as Egyptians say it). "Rejected" names the alternatives the panel considered, with the reason.
+Transliteration uses Egyptian pronunciation (ج = g, ق = ʾ, ث = s/t as Egyptians say it). "Rejected" names the alternatives the panel considered, with the reason.
 
 ### 9.1 Declarations and bindings
 
@@ -138,21 +182,21 @@ Transliteration uses Egyptian pronunciation (ج = g, ق = ʾ, ث = t/s as Egypti
 |---|---|---|---|---|
 | `خلي` | khalli | "let it be" | immutable binding: `خلي س = ٥` | The unmarked short word must be the safe default, and "خلّي س يساوي خمسة" is how a Cairene dictates code. Rejected: `ثابت` for runtime locals (linguist proposal — inverted the modern default), MSA `ليكن`/`دع`. |
 | `حط` | ḥoṭṭ | "put" | mutable binding for locals and globals (`حط عداد = ٠`), mutable parameter copy (`حط ن: ص٣٢`), mutable by-value receiver (`حط ده`) | "Put a value in a slot" implies you can put again. Rejected: `متغير` (a noun, not speech), `خلي` for mutable. |
-| `ثابت` | thābet | "fixed" | compile-time constant (`ثابت حد = ١٠٢٤`); read-only qualifier after `*`, `&`, `[]` (`*ثابت ت`) | "ده ثابت" for anything that never changes; `*ثابت ت` mirrors C's `const T*` for the C++ audience. Rejected: `&حط ت` (modern — unreadable aloud), `ثابت` for runtime locals. |
+| `ثابت` | sābet | "fixed" | compile-time constant (`ثابت حد = ١٠٢٤`); read-only qualifier after `*`, `&`, `[]` (`*ثابت ت`) | "ده ثابت" for anything that never changes; `*ثابت ت` mirrors C's `const T*` for the C++ audience. Rejected: `&حط ت` (modern — unreadable aloud), `ثابت` for runtime locals. |
 | `دالة` | dāla | "function" | function declaration, closure literal, function-pointer type | The one MSA noun every Egyptian engineer says aloud. Rejected: `وظيفة` ("job"). |
 | `رجّع` | raggaʿ | "give it back" | `return` | The Egyptian causative for returning a value; `رجع` compiles (shadda stripped). Rejected: `أعد`, `ارجع` (intransitive "go back"). |
 | `نوع` | nōʿ | "kind / type" | introduces every nominal type: struct `نوع نقطة { … }`, tagged union `نوع شكل { يا … }`, alias `نوع بايت = ط٨`, associated type `نوع عنصر` in a trait | One keyword for all nominal types keeps the language small; the body shape says which kind. Rejected: `هيكل` ("skeleton", formal), `شكل` (collides with the commonest identifier, the proposals' own samples had to rename their shape enum), `اختيار` (reads as "optional", confusable with `ت؟`), `تعداد` (MSA calque). |
 | `يا` | ya | "either … or …" (vocative) | variant marker inside a `نوع` body: `يا دايرة(نق: ع٦٤) يا مربع` | "يا دايرة يا مربع" is literally how Egyptians enumerate alternatives; it is a one-token peek for the parser and lets variants sit on one line with no separators. Nobody names a variable `يا`. |
-| `اتحاد` | ittiḥād | "union" | untagged C union; reading a field needs `على مسؤوليتي` | The CS term Egyptian students actually say for `union`. Rejected: `خليط` ("mixture", unfamiliar in this sense). |
+| `اتحاد` | ettiḥād | "union" | untagged C union; reading a field needs `على مسؤوليتي` | The CS term Egyptian students actually say for `union`. Rejected: `خليط` ("mixture", unfamiliar in this sense). |
 | `صفة` | ṣifa | "quality / trait" | trait (interface with default methods and associated types) | "ليها صفة إنها تتطبع". Rejected: `واجهة` ("façade"), `سمة`. |
 | `طبّق` | ṭabbaʾ | "apply" | impl block: `طبّق مطبوع على نقطة { }`; inherent methods `طبّق على نقطة { }` | "طبّق القاعدة على الحالة دي". `على` always precedes the target type, so the grammar is uniform. Rejected: `نفّذ` ("execute"), `لـ` (needs a tatweel token). |
-| `على` | ʿala | "on" | target of `طبّق`; part of `على مسؤوليتي` | Plain preposition. |
-| `للكل` | lel-koll | "for everyone" | public visibility (default is private to the module) | "ده للكل". Rejected: `عام` (also means "year"), `خاص` (unneeded — private is the default). |
+| `على` (contextual) | ʿala | "on" | target of `طبّق`; first half of `على مسؤوليتي` | Plain preposition. Contextual (§2.2) so that the name `علي`, which folds to the same key, stays usable. |
+| `عام` | ʿāmm | "public / general" | public visibility (default is private to the module): `عام دالة …`, `عام نوع …`, `عام س: ص٣٢`; `عام(قراءة)` on a field or global = readable everywhere, writable only in its module | "الدالة دي عامة" is the everyday word for public (`قطاع عام`, `مكان عام`); Egyptians say `سنة` for year, so the MSA "year" reading never comes up. Rejected: `للكل` (one lam away from `لكل`, and both words open lines in the same file), `خاص` (unneeded — private is the default), `ظاهر` ("visible" — less standard). Library names keep `عام` out of the way by using `عمومي` for "general" (`مخصص_عمومي`). |
 | `هات` | hāt | "bring it" | import: `هات نظام.ملفات`، `هات نظام.ملفات باسم ملفات`، `هات من نظام.ملفات { افتح، اقفل }` | The most Egyptian imperative there is. Rejected: `استورد` (import goods). |
-| `من` | men | "from" | selective import `هات من … { … }` | Plain preposition. |
+| `من` | men | "from" | selective import `هات من … { … }` | Plain preposition. Reserved everywhere, which is why the conversion trait is `جاي_من` and no library parameter is called `من`. |
 | `باسم` | b-esm | "under the name" | import alias | Rejected: `زي` (already the cast), `كـ` (tatweel). |
-| `بره` | barra | "outside" | extern block: `بره "kernel32" { … }` | "الدالة دي جاية من بره". Rejected: `خارجي` (MSA), `من بره` (two words for no gain). |
-| `على مسؤوليتي` | ʿala masʾoleyti | "on my own responsibility" | unsafe block / unsafe function | Exactly the phrase an Egyptian says before doing something risky; long and rare on purpose. Rejected: `خطر` ("danger" — a warning label, not a promise), `غير آمن`. |
+| `بره` | barra | "outside" | extern block: `بره "kernel32" { … }` | "الدالة دي جاية من بره". The common spelling `برا` is accepted and rewritten. Rejected: `خارجي` (MSA), `من بره` (two words for no gain). |
+| `على مسؤوليتي` | ʿala masʾoleyti | "on my own responsibility" | unsafe block / unsafe function; one `UNSAFE` token | Exactly the phrase an Egyptian says before doing something risky; long and rare on purpose. Rejected: `خطر` ("danger" — a warning label, not a promise), `غير آمن`. |
 | `بعدين` | baʿdēn | "later" | defer: `بعدين ملف.اقفل()`; `بعدين لو مشكلة …` = errdefer | One word, the most iconic Egyptian word in the table, learned in one sentence like Go's `defer`. Rejected: `في الآخر` (two words, reserves `الآخر`), `أجّل`. |
 
 ### 9.2 Control flow
@@ -162,27 +206,27 @@ Transliteration uses Egyptian pronunciation (ج = g, ق = ʾ, ث = t/s as Egypti
 | `لو` | law | "if" | `لو شرط { }`; `لو فيه س = تعبير { }` unwraps an optional or result | The Egyptian conditional. Rejected: `إذا`, `إن`. |
 | `والا` | walla | "or else" | `else`; `والا لو` = else-if; the or-else operator on optionals and results: `س والا ٠`, `س والا { … }`, `ف() والا \|غ\| { … }` | One "otherwise" for `if`, optionals and results reads exactly like speech ("لو مفيش، والا صفر"). Canonical spelling `والا`; `وإلا` folds to it; `ولا` is accepted as an alias and rewritten by the formatter (after `}` or an expression it cannot mean "nor"). Rejected: `بدل` (systems — "س بدل ٠" says x replaces 0, backwards), `غير كده`. |
 | `طول ما` | ṭūl ma | "as long as" | while loop; `طول ما فيه ع = تعبير { }` while-let | "طول ما فيه سطور اقرا" is pure Cairo; the lexer merges the two words only when adjacent, so `.طول` stays the length field. Rejected: `طالما` (understood but formal), `بينما` (means "whereas"). |
-| `لحد ما` | laḥad ma | "until" | until loop: runs while the condition is false | "استنى لحد ما يخلص". Rejected: `حتى` (also "even"). |
+| `لحد ما` | leḥadd ma | "until" | until loop: runs while the condition is false | "استنى لحد ما يخلص". Rejected: `حتى` (also "even"). |
 | `ما` | ma | (particle) | reserved for `طول ما` / `لحد ما` only | — |
 | `لف` | leff | "go around" | infinite loop; may yield a value with `اخرج قيمة` | "لف تاني". Rejected: `كرر` (MSA "repeat"). |
 | `لكل` | le-koll | "for each" | `لكل ع في تعبير { }`; with index `لكل ع، ي في س`; by reference `لكل &ع في س` | "لكل واحد في القايمة". Rejected: `لأجل`, `من … لحد` range sugar (one way to write a range). |
 | `في` | fi | "in" | in `لكل … في` | Plain preposition. |
 | `اخرج` | okhrog | "get out" | `break`; `اخرج اسم` to a labeled loop; `اخرج قيمة` from `لف` | "اخرج من اللفة" is precise. Rejected: `خلاص` (ambiguous between break, return and halt when spoken), `اكسر` (calque of *break*). |
 | `كمّل` | kammel | "keep going" | `continue`; `كمّل اسم` | "كمّل، متقفش". Rejected: `استمر`. |
-| `شوف` | shūf | "look at" | `match`: `شوف قيمة { نمط يبقى تعبير … }` | "شوف القيمة دي إيه". Rejected: `بص على` (two words, reserves `على` in expression position), `طابق`. |
+| `شوف` | shūf | "look at" | `match`: `شوف قيمة { نمط يبقى تعبير … }` | "شوف القيمة دي إيه". Rejected: `بص على` (two words), `طابق`. |
 | `يبقى` | yebʾa | "then it is" | separates a pattern (and optional `لو` guard) from its arm | "لو دايرة يبقى مساحتها…" is the Egyptian consequence particle; no arrow token, no bidi trouble. Rejected: `=>`. |
 | `فيه` | fīh | "there is" | `لو فيه` / `طول ما فيه` binding; pattern and constructor `فيه(س)` | "لو فيه نتيجة استخدمها". Rejected: `بعض(س)` (Rust calque), `لو خلي`. |
-| `مفيش` | mafīsh | "there is none" | the none value of an optional; the null of `*ت؟` | The most famous Egyptian word. Rejected: `فاضي` for none (systems — kept for void), `لا شيء`, `عدم`. |
-| `و` / `أو` / `مش` | we / aw / mesh | and / or / not | short-circuit logical operators | `مش` is the Egyptian negator. Rejected: `ليس`, `لا`, `!`, `&&`/`\|\|` aliases. |
-| `زي` | zayy | "like" | cast: `س زي ص٦٤`, `م زي *بايت` | "اتعامل معاه زي رقم"; gender-invariant, one syllable. Rejected: `كأنه` (needs `كأنها` for feminine types), `كـ`. |
+| `مفيش` | mafīsh | "there is none" | the none value of an optional; the null of `*ت؟` | The most famous Egyptian word. The equally common spelling `مافيش` is accepted and rewritten. Rejected: `فاضي` for none (systems — kept for void), `لا شيء`, `عدم`. |
+| `و` / `أو` / `مش` | we / aw / mesh | and / or / not | short-circuit logical operators; `مش` negates a whole comparison (`مش س == ص`) | `مش` is the Egyptian negator, and in speech it comes before the whole comparison, so it binds below `==` (Part 3 §6). Rejected: `ليس`, `لا`, `!`, `&&`/`\|\|` aliases. |
+| `زي` | zayy | "like" | cast: `س زي ص٦٤`, `م زي *بايت` | "اتعامل معاه زي رقم"; gender-invariant, one syllable. A result type after `زي` needs parentheses: `س زي (ت والا غ)` (Part 3 §2). Rejected: `كأنه` (needs `كأنها` for feminine types), `كـ`. |
 
 ### 9.3 Values and types
 
 | Keyword | Translit. | Literal meaning | Programming meaning | Rationale / rejected |
 |---|---|---|---|---|
-| `صح` / `غلط` | ṣaḥḥ / ghalaṭ | right / wrong | `true` / `false` | "صح ولا غلط؟". Rejected: `صحيح`/`خطأ`. `غلط` is never used as an error noun (that is `مشكلة`). |
+| `صح` / `غلط` | ṣaḥḥ / ghalaṭ | right / wrong | `true` / `false`; also patterns in `شوف` | "صح ولا غلط؟". Rejected: `صحيح`/`خطأ`. `غلط` is never used as an error noun (that is `مشكلة`). |
 | `ده` | da | "this" | the receiver in methods (`ده`, `&ده`, `حط ده`) and the `Self` type in type position | Egyptians say ده/دي about an object, never `أنا` ("I"). One spelling: `دي` is not a keyword; diagnostics choose ده/دي by the type name's gender. Rejected: `أنا`, `هذا`, `ذات`, `نفسي`. |
-| `أي` | ayy | "any" | trait object `&أي مطبوع`; opaque return type `أي مكرر` | "أي حاجة مطبوعة" = any printable thing. Rejected: `*ديناميكي`, `&اتحاد` (reads as union). |
+| `أي` | ayy | "any" | trait object `&أي مطبوع`; opaque return type `أي لفّاف`; in parameter position sugar for an anonymous bounded type parameter (`اطبع(س: أي مطبوع)`) | "أي حاجة مطبوعة" = any printable thing. Rejected: `*ديناميكي`, `&اتحاد` (reads as union). |
 | `ياخد` | yākhod | "takes (with it)" | closure by-value capture list: `دالة() ياخد(ع) { … }` (stage 1) | "الدالة بتاخد ع معاها". Rejected: `يخطف` ("snatch"), `اتحرك` (calque of *move*). |
 | `_` | — | — | wildcard pattern, discard binding, discard assignment `_ = ف()` | The only default arm; `غير كده` was dropped so `كده` stays a free identifier. |
 
@@ -200,25 +244,34 @@ Transliteration uses Egyptian pronunciation (ج = g, ق = ʾ, ث = t/s as Egypti
 | `نص` | immutable UTF-8 string slice (`*ثابت بايت` + `مقاس`) | "text" |
 | `فاضي` | void / unit type; its single value is `()` | "empty" — "بترجع فاضي" |
 
+`ص١٢٨` and `ط١٢٨` are reserved names for stage 1.
+
 Prelude names (not keywords, shadowable): `اطبع اكتب اطبع_خطأ وقّف اتأكد أكيد نتيجة تمام مشكلة قايمة قاموس مسودة مخصص نظام ذاكرة`.
 
 ### 9.5 Attributes and intrinsics (`@`, not keywords)
 
-One sigil. Before a declaration or field `@اسم(…)` is an attribute; in expression position it is a compiler intrinsic.
+One sigil. Before a declaration, a field or a `خلي`/`حط` statement `@اسم(…)` is an attribute; in expression position it is a compiler intrinsic; `@بدون_فحص { … }` is an attributed block. Negated names use the Egyptian negators `مش` and `بدون`, never MSA `بلا`/`غير`.
 
 | Attribute | Meaning |
 |---|---|
 | `@تخطيط(سي)` `@تخطيط(عين)` `@تخطيط(شفاف)` | C layout (the default; on a tagged union forces `struct { tag; union }`), compiler-reordered layout, single-field newtype |
-| `@مضغوط` `@محاذاة(ن)` `@تمثيل(ط٨)` | packed, alignment, tag width of a payload-less union |
-| `@نداء(سي)` `@نداء(عين)` `@نداء(مقاطعة)` `@نداء(نواة)` `@بدون_مقدمة` | calling conventions; interrupt handler; naked |
+| `@مضغوط` `@مضغوط(ن)` `@محاذاة(ن)` `@تمثيل(ط٨)` | packed (alignment 1) / packed to a maximum alignment of `ن`, alignment (types, fields, globals and locals), tag width of a payload-less union |
+| `@نداء(سي)` `@نداء(عين)` `@نداء(مقاطعة)` `@نداء(نواة)` `@بدون_مقدمة` | calling conventions (also on function-pointer types); interrupt handler; naked |
 | `@اسم("WriteFile")` `@تصدير` `@آمن` `@قسم(".data.boot")` `@محلي_للخيط` | link name, PE export, safe-to-call extern, section, thread-local |
-| `@بلا_فحص` `@ضمّن` `@اختبار` `@اشتق(مطبوع، متساوي، نسخ)` `@نسخ` | wrapping arithmetic, inline, test, derive, cheap-to-copy marker |
-| `@مش_بيرجع` | the function never returns (`ExitProcess`, panic hooks); its call has the diverging type |
+| `@بدون_فحص` `@ضمّن` `@اختبار` `@اشتق(مطبوع، متساوي، نسخ)` `@نسخ` | wrapping arithmetic (function, block or statement), inline, test, derive, cheap-to-copy marker |
+| `@مش_بترجع` | the function never returns (`ExitProcess`, panic hooks); its call has the diverging type. Feminine, because it always describes a `دالة` |
 
 | Intrinsic | Meaning |
 |---|---|
 | `@حجم(ت)` `@محاذاة(ت)` `@إزاحة(نوع، حقل)` | sizeof, alignof, offsetof (compile-time constants) |
-| `@اقلب(ت، س)` `@ضيّق(ت، س)` `@جمع_بفيض(أ، ب)` | bitcast, checked narrowing (traps), add returning `(قيمة، فاض)` |
-| `@غير_مهيأ` `@توقف()` | explicit uninitialized value; trap |
-| `@اقرا_متقلب(م)` `@اكتب_متقلب(م، ق)` `@تجميع("…")` | volatile load/store, inline assembly (stage 1) |
-| `@ذرّي_زوّد(م، ن)` … | atomics (year two) |
+| `@فسّر(ت، س)` `@ضيّق(ت، س)` | bitcast ("interpret as"; same size, see Part 4 §15), checked integer narrowing (traps) |
+| `@جمع_بفيض(أ، ب)` `@طرح_بفيض(أ، ب)` `@ضرب_بفيض(أ، ب)` | add / subtract / multiply returning `(قيمة، فاض: منطقي)` |
+| `@مش_مهيأ` `@فخ()` | explicit uninitialized value (untyped, adopts the context type); trap (diverging type) |
+| `@هاش(س)` | the compiler's hash of an integer, `حرف`, `منطقي`, `نص`, pointer or payload-less union (عين-٠; the `هاش` trait from stage 1) |
+| `@عدّ_أصفار_البداية(س)` `@عدّ_أصفار_النهاية(س)` `@عدّ_الواحدات(س)` | count leading zeros, count trailing zeros, popcount — all integer widths, one arm64 instruction each |
+| `@لف_شمال(س، ن)` `@لف_يمين(س، ن)` `@اقلب_بايتات(س)` `@ضرب_عالي(أ، ب)` | rotate left / right, byte swap, high half of the full product |
+| `@اقرا_متقلب(م)` `@اكتب_متقلب(م، ق)` `@اقرا_مش_محاذي(م)` `@اكتب_مش_محاذي(م، ق)` | volatile load/store; unaligned load/store |
+| `@تجميع("…"، مخرجات: […]، مدخلات: […]، يبوظ: […])` `@حاجز(نوع)` | inline assembly, memory fence (stage 1; Part 4 §15) |
+| `@ذرّي_اقرا(م، ترتيب)` `@ذرّي_اكتب(م، ق، ترتيب)` `@ذرّي_زوّد(م، ن، ترتيب)` `@ذرّي_بدّل_لو(م، قديم، جديد، ترتيب)` | atomics (stage 1; Part 4 §21) |
+
+**Type positions.** The first argument of `@حجم`, `@محاذاة`, `@إزاحة`, `@فسّر` and `@ضيّق` is a type (parsed by the type-or-expression routine of Part 3 §7.3, so `@حجم([٣][٣]ص٣٢)` and `@حجم(*ثابت بايت)` are fine); the second argument of `@إزاحة` is a field name; every other argument is an expression.

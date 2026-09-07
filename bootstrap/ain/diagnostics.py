@@ -53,6 +53,12 @@ __all__ = [
     # -- the standard message set -------------------------------------------
     "lex_error",
     "bidi_control_rejected",
+    "rejected_code_point",
+    "persian_digits",
+    "empty_identifier",
+    "reserved_word",
+    "waw_split",
+    "istring_not_allowed",
     "unterminated",
     "mixed_digit_scripts",
     "bad_escape",
@@ -425,17 +431,83 @@ def bidi_control_rejected(char: str, span: Span) -> Diagnostic:
     )
 
 
+def rejected_code_point(char: str, span: Span, why: str = "") -> Diagnostic:
+    """Part 2 §1: a code point that may not appear outside a string literal.
+
+    Word joiner, soft hyphen, a stray BOM, the ornate parentheses, the Quranic
+    symbols -- everything the code-point table marks "rejected".
+    """
+    tail = f" ({why})" if why else ""
+    return Diagnostic(
+        "error",
+        f"الحرف U+{ord(char):04X} ممنوع بره النصوص{tail}",
+        span,
+        code="rejected-code-point",
+    )
+
+
+def persian_digits(span: Span) -> Diagnostic:
+    """Part 2 §1: Extended Arabic-Indic digits ``۰-۹`` are rejected, with a fix-it."""
+    return Diagnostic(
+        "error",
+        "أرقام فارسية: استخدم ٠–٩ أو 0–9",
+        span,
+        code="persian-digits",
+    )
+
+
+def empty_identifier(span: Span) -> Diagnostic:
+    """Part 2 §2: a raw word that folds to nothing (``ـــ``, a lone ``ء``)."""
+    return Diagnostic("error", "اسم فاضي بعد التطبيع", span, code="empty-identifier")
+
+
+def reserved_word(word: str, keyword: str, span: Span) -> Diagnostic:
+    """Part 2 §2.1: an identifier that folds onto a keyword's key.
+
+    The message names the keyword and offers the trailing-underscore escape,
+    exactly as the specification writes it: «`او` كلمة محجوزة (`أو`)؛ استخدم `او_`».
+    """
+    return Diagnostic(
+        "error",
+        f"{quote(word)} كلمة محجوزة ({quote(keyword)})؛ استخدم {quote(word + '_')}",
+        span,
+        code="reserved-word",
+    )
+
+
+def waw_split(name: str, span: Span) -> Diagnostic:
+    """Part 2 §6: ``أ وب`` was almost certainly meant as ``أ و ب``."""
+    rest = name[1:] if name.startswith("و") else name
+    return Diagnostic(
+        "error",
+        f"مش عارف الاسم {quote(name)}",
+        span,
+        notes=[f"قصدك {quote('و ' + rest)}؟ «و» لازم تكون منفصلة بمسافة"],
+        code="waw-split",
+    )
+
+
+def istring_not_allowed(span: Span) -> Diagnostic:
+    """Part 2 §4: an ``ISTRING`` in a pattern, an attribute argument or after ``بره``."""
+    return Diagnostic(
+        "error",
+        "النص ده فيه {…}، ومش مسموح هنا",
+        span,
+        code="istring-not-allowed",
+    )
+
+
 def unterminated(what: str, span: Span) -> Diagnostic:
     return Diagnostic("error", f"{what} مقفلش", span, code="unterminated")
 
 
 def mixed_digit_scripts(span: Span) -> Diagnostic:
-    """Part 1 §5.3: a single literal never mixes digit scripts."""
+    """Part 2 §3: one literal uses one digit script throughout, exponent included."""
     return Diagnostic(
         "error",
         "الرقم ده خالط أكتر من نوع أرقام (digit scripts)",
         span,
-        notes=["استعمل نوع واحد بس: ٠-٩ أو ۰-۹ أو 0-9"],
+        notes=["استعمل نوع واحد بس: ٠-٩ أو 0-9"],
         code="mixed-digits",
     )
 
@@ -445,7 +517,10 @@ def bad_escape(text: str, span: Span) -> Diagnostic:
         "error",
         f"الهروب {quote(text)} مش معروف (escape)",
         span,
-        notes=[r"المسموح: \n \t \r \0 \\ \" \' \{ \} \u{…}"],
+        notes=[
+            r"المسموح: \n \t \r \0 \\ \" \' \u{…}"
+            "، و\\xNN جوه ب'…' وسي\"…\" وب\"…\" بس؛ للأقواس اكتب {{ و }}"
+        ],
         code="bad-escape",
     )
 

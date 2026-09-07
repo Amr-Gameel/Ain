@@ -33,7 +33,7 @@ This document set is written in English so that the design can be reviewed by no
 
 Three proposals (linguist-first, systems-first, modern-ergonomics-first) and a lead sketch were scored by a three-judge panel. The linguist proposal won on aggregate and is the backbone for keywords and RTL discipline; the systems proposal supplies the bootstrap subset, layout and ABI; the modern proposal supplies the year-two ownership plan, traits, iterators and the string-interpolation lowering. Every place where the judges disagreed is decided in Part 2 (keyword table, "rationale" column) or Part 4, with the reason recorded.
 
-The guiding rule for ties: **one keyword per construct.** The only accepted spelling alias is `ولا` → `والا` (Part 2 §6.1); every other orthographic variance is absorbed by the normalization table (§6), not by synonyms.
+The guiding rule for ties: **one keyword per construct.** The only accepted spelling aliases are `ولا` → `والا`, `مافيش` → `مفيش` and `برا` → `بره` (Part 2 §2.2) — the three keywords Egyptians spell two ways with different letters, not different diacritics; every other orthographic variance is absorbed by the normalization table (§5.5), not by synonyms.
 
 ## 5. The RTL and Unicode story
 
@@ -56,9 +56,10 @@ Prefix type sigils (`[]ت`, `[٨]ت`, `*ت`, `&ت`) are typed before the type na
 
 ### 5.3 Digits
 
-- Integer and float literals may use Western digits `0–9`, Arabic-Indic digits `٠–٩` (U+0660–U+0669) or Extended Arabic-Indic `۰–۹` (U+06F0–U+06F9). A single literal never mixes scripts (`١٢3` is an error — it is always a typo).
-- Digits render left-to-right inside RTL text (bidi class AN/EN), which is what every Egyptian newspaper reader expects: the most significant digit is typed first and appears leftmost.
-- Decimal separator: `.` or `٫` (U+066B). Grouping: `_` only. The Arabic thousands separator `٬` (U+066C) is **rejected** because it is visually identical to the argument separator `،`.
+- Integer and float literals may use Western digits `0–9` or Arabic-Indic digits `٠–٩` (U+0660–U+0669) — the two scripts an Egyptian keyboard produces. A single literal never mixes scripts (`١٢3` is an error — it is always a typo). The Extended Arabic-Indic block `۰–۹` (U+06F0–U+06F9, Persian/Urdu) is rejected outside strings and comments with a fix-it: it has a different bidi class (EN) from `٠–٩` (AN), so a signed literal would render differently depending on which "Arabic" digits were typed, and no Egyptian keyboard emits it.
+- Digits render left-to-right inside RTL text, which is what every Egyptian newspaper reader expects: the most significant digit is typed first and appears leftmost. The unary `-` is a separate token; the VS Code extension isolates each token, so `-١٢` and `-12` render alike there. Other editors may place the sign on either side of the run — an editor problem the tooling budget (§5.7) exists for.
+- Decimal separator: `.` with either script, or `٫` (U+066B) between Arabic-Indic digits. Grouping: `_` only. The Arabic thousands separator `٬` (U+066C) is **rejected** because it is visually identical to the argument separator `،`.
+  *Decision:* `٫` is kept although it is nearly as confusable with `،` as `٬` is, because `٣٫١٤` is how Egyptian schoolbooks print a decimal and refusing it would be the "hostile" behaviour §5.5 rejects. The mitigations: a `٫` must be immediately followed by a digit (the diagnostic asks «قصدك `،`؟»), the formatter always writes a space after `،`, and `عين افحص` warns on a `٫` inside an argument list that is not surrounded by digits.
 - Radix prefixes are ASCII only: `0x1F`, `0b1010`, `0o17`, with ASCII digits after them (an RTL run containing `0x` followed by Arabic-Indic digits is unreadable).
 - The formatter never rewrites digit script; a project lint may.
 
@@ -77,7 +78,7 @@ Arabic forms are canonical, ASCII forms are accepted (keyboard layouts differ), 
 
 ### 5.5 Normalization (summary; the full table is Part 2 §2)
 
-Egyptian orthography is not standardized: `رجّع/رجع`, `أكتب/اكتب`, `على/علي`, `قائمة/قايمة`, `مسؤوليتي/مسئوليتي` are the same word on different days. Refusing to compile over a hamza is hostile, so identifiers **and keywords** are looked up after a fixed, documented fold: strip tashkeel and tatweel, fold hamza carriers (`أ إ آ ٱ → ا`, `ؤ → و`, `ئ → ي`, standalone `ء` dropped), `ى → ي`, Persian `ک ی ھ → ك ي ه`, decompose Arabic Presentation Forms, and fold both Arabic digit scripts to ASCII inside identifiers. `ة` and `ه` stay **distinct** in identifiers (folding them merges different words); the keyword table accepts `داله` for `دالة`. The compiler keeps the first-seen spelling of every identifier for diagnostics; `عين نضّف` (the formatter) flags non-canonical spellings.
+Egyptian orthography is not standardized: `رجّع/رجع`, `أكتب/اكتب`, `على/علي`, `قائمة/قايمة`, `مسؤوليتي/مسئوليتي` are the same word on different days. Refusing to compile over a hamza is hostile, so identifiers **and keywords** are looked up after a fixed, documented fold: strip tashkeel and tatweel, fold hamza carriers (`أ إ آ ٱ → ا`, `ؤ → و`, `ئ → ي`, standalone `ء` dropped), `ى → ي`, Persian `ک ی ھ → ك ي ه`, decompose Arabic Presentation Forms, and fold Arabic-Indic digits to ASCII inside identifiers. `ة` and `ه` stay **distinct** in identifiers (folding them merges different words); the keyword table accepts `داله` for `دالة` and `صفه` for `صفة`. Because `على` and the given name `علي` fold to the same key, `على` is a *contextual* keyword (Part 2 §2.2) and `علي` is a legal name. The compiler keeps the first-seen spelling of every identifier for diagnostics; `عين نسّق` (the formatter) flags non-canonical spellings.
 
 ### 5.6 Bidi control characters (Trojan Source)
 
@@ -87,15 +88,18 @@ U+200E/U+200F (LRM/RLM) are whitespace outside string literals. The explicit emb
 
 Every proposal named editor support as adoption risk number one, and it is not a compiler problem, so it is budgeted separately and ships with stage 1:
 
-- `عين نضّف` — the formatter: canonical punctuation, `≤ ≥ ≠`, canonical keyword spelling (with shadda on `رجّع كمّل طبّق`), one extern parameter per line, RLM on Latin-leading lines, removal of stray bidi marks.
+- `عين نسّق` — the formatter ("format", as every Egyptian office says `نسّق الملف`): canonical punctuation, `≤ ≥ ≠`, canonical keyword spelling (with shadda on `رجّع كمّل طبّق`, and `والا مفيش بره` for their aliases), a space after every `،`, one extern parameter per line, RLM on Latin-leading lines, removal of stray bidi marks, and `و X` for an attached `وX` that names nothing.
 - A VS Code extension that renders `.عين` files as RTL paragraphs with per-token isolates and mirrored brackets; the language server renders diagnostics in logical order wrapped in U+2066–U+2069 isolates.
 - Compiler diagnostics are Egyptian: `ناقصك: مثلث، نقطة` ("you are missing: triangle, point"). The pronoun `ده/دي` in messages is chosen from a small gender table of type-name endings; `دي` is never a keyword.
 
 ## 6. Naming conventions
 
 - Words are separated by `_`. Arabic has no letter case, so there is no camelCase and no ALL_CAPS for constants.
-- Types are nouns (`قايمة`, `قاموس`, `ملف`); functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`); predicates are present-tense verbs or adjectives (`يبدأ_بـ`, `موجود`, `فاضي`); error types are `مشكلة_…`; generic parameters are single letters (`ت` type, `غ` error, `م` key, `ق` value).
-- Never `get_`/`set_` prefixes; a field is read as a field.
+- Types are nouns (`قايمة`, `قاموس`, `ملف`); functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`); predicates are present-tense verbs or adjectives (`يبدأ_ب`, `موجود`, `مفيش_فيه`); error types are `مشكلة_…`; generic parameters are single letters (`ت` type, `غ` error, `م` key, `ق` value).
+- The canonical spelling is the Egyptian one, hamza and all: `راس` (not `رأس`), `اقرا` (not `اقرأ`), `املا`, `يبدأ_ب` (no tatweel — the fold strips it anyway). The formatter flags the MSA spellings as non-canonical.
+- Library names are gender-invariant labels, not adjectives that agree: the constructor of every type is `جديد` (`قايمة[ت].جديد(مخ)`, `مسودة.جديد(مخ)`, `نقطة.جديد(…)`), never `جديدة`, so generic code can name one associated function.
+- Never `get_`/`set_` prefixes; a field is read as a field. A word that the language already uses is never reused for something else: `نضّف` is the destructor hook only (trimming is `قلّم`), `فاضي` is the unit type only, `اجمع` is `+` only (folding is `راكم`).
+- Parameter and field names are identifiers and are checked against the keyword table like any other (so `من`, `لحد`, `في` are never parameter names — the core library's signatures are part of the golden tests).
 - Latin identifiers are legal (case-sensitive) but reserved by convention for FFI; the preferred style is an Arabic name with `@اسم("WriteFile")`.
 
 ## 7. Document map

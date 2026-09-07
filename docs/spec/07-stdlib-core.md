@@ -2,21 +2,23 @@
 
 Egyptian names and signatures for the core library. Signatures use the full language; the عين-٠ library (Part 6 §4) provides the subset marked **[٠]** with `&مخصص` (a concrete struct) wherever `&أي مخصص` appears below.
 
-Naming rules: functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`); predicates are present-tense verbs or adjectives (`يبدأ_ب`, `موجود`, `فاضي`); types are nouns (`قايمة`, `قاموس`, `ملف`); errors are `مشكلة_…`; no `get_`/`set_`; words separated by `_`. Library names never collide with keywords (`ضيف` not `حط`, `موجود` not `فيه`, `جيب` not `هات`).
+Naming rules: functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`); predicates are present-tense verbs or adjectives (`يبدأ_ب`, `موجود`, `مفيش_فيه`); types are nouns (`قايمة`, `قاموس`, `ملف`); errors are `مشكلة_…`; no `get_`/`set_`; words separated by `_`. **Constructors are always `جديد`** — a gender-invariant label, not an adjective that agrees with the noun (`قايمة[ت].جديد`, `مسودة.جديد`, `قناة[ت].جديد`), so a caller never has to know the type's gender and generic code can name one associated function. Library names never collide with keywords, in parameter position too (`ضيف` not `حط`, `موجود` not `فيه`, `جيب` not `هات`, `مصدر`/`هدف` not `من`/`إلى`, `بداية`/`نهاية` not `من`/`لحد`); every signature in this part is compiled as a golden test. One word, one meaning: `نضّف` is the destructor hook only (trim is `قلّم`), `اجمع` is `+` only (fold is `راكم`), `فاضي` is the unit type only, `اقلب` is reverse only (bitcast is `@فسّر`, swap is `بدّل`).
 
 ## 1. Prelude (imported into every module)
 
 | Name | Signature | Reads as |
 |---|---|---|
-| `اطبع` [٠] | `اطبع(س: أي مطبوع)` — prints with a newline; `اطبع("{س}")` interpolates | "print" |
+| `اطبع` [٠] | `اطبع(س: أي مطبوع)` — prints with a newline; `اطبع("{س}")` interpolates (`أي مطبوع` in a parameter is an anonymous bound, Part 4 §7; in عين-٠ the function is compiler-known and takes one `نص`) | "print" |
 | `اكتب` [٠] | `اكتب(س: أي مطبوع)` — no newline | "write" |
-| `اطبع_خطأ` [٠] | to stderr, with newline | "print an error message" |
-| `وقّف` [٠] | `وقّف(رسالة: نص)` — prints and aborts (or calls the panic hook); type diverges | "stop it" |
+| `اطبع_خطأ` [٠] | to standard error, with newline | "print an error message" |
+| `وقّف` [٠] | `وقّف(رسالة: نص)` — prints `file:line:col: message` to standard error and exits with code 3 through the trap routine (or calls the panic hook); type diverges | "stop it" |
 | `اتأكد` [٠] | `اتأكد(شرط: منطقي، رسالة: نص)` — traps when false, in every build | "make sure" |
 | `أكيد` [٠] | `أكيد(س: ت؟): ت`, `أكيد(س: ت والا غ): ت` — unwraps or traps (compiler-known) | "surely" |
-| `نتيجة[ت، غ]` [٠] | `نوع { يا تمام(ت) يا مشكلة(غ) }`; `ت والا غ` is its sugar | "result: ok / problem" |
+| `نتيجة[ت، غ]` [٠] | `نوع { يا تمام(ت) يا مشكلة(غ) }`; `ت والا غ` is its sugar; tag 0 = `تمام` | "result: ok / problem" |
 | `ترتيب` | `نوع { يا أصغر يا مساوي يا أكبر }`; `ترتيب.قارن(أ، ب)` for primitives | "ordering" |
 | `مشكلة_ذاكرة` [٠] | `نوع { يا خلصت }` | "memory ran out" |
+| `فيض[ت]` [٠] | `نوع { عام قيمة: ت ، عام فاض: منطقي }` — what `@جمع_بفيض` and friends return in عين-٠ (a tuple from stage 1) | "overflow" |
+| `مدى[ت]` | the value of `أ..ب` / `أ..=ب` outside index and `لكل` position (stage 1) | "range" |
 | `قايمة`, `قاموس`, `مسودة`, `مخصص` | see §4, §5, §3, §6 | |
 | modules `نظام`, `ذاكرة` | see §6, §8 | |
 
@@ -31,7 +33,7 @@ Naming rules: functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`
 | `نسخ` | marker: cheap bitwise copy without a lint | `@اشتق(نسخ)` |
 | `جمع` `طرح` `ضرب` `قسمة` `باقي` | `دالة اجمع(ده، تاني: ده): ده` … | `+ - * / %` on user types |
 | `فهرسة[م]` | `نوع ناتج`; `دالة عند(ده، م: م): &ناتج`; `عند_متغير(&ده، م): &ناتج` | `س[ي]` |
-| `مكرر` | `نوع عنصر`; `دالة بعده(&ده): عنصر؟`; adapters `حوّل صفّي اجمع لمّ عدّ أول آخر مرقّم بخطوة` | `لكل` |
+| `لفّاف` | `نوع عنصر`; `دالة بعده(&ده): عنصر؟`; adapters `حوّل صفّي راكم لمّ عدّ أول آخر مرقّم بخطوة` ("the thing that loops" — pairs with `لف`; `مكرر` was dropped because without tashkeel it reads as "duplicated"; `راكم` = fold, so `اجمع` stays the `+` method) | `لكل` |
 | `جاي_من[غ]` | `دالة جاي_من(غ: غ): ده` — "coming from" (`من` alone is reserved) | `؟` error widening |
 | `تنضيف` (year two) | `دالة نضّف(&ده)` | compiler-inserted at scope exit |
 | `مخصص` | §6 | every container |
@@ -47,18 +49,19 @@ Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` an
 | `.طول` [٠] | field, bytes, O(1) | "length" |
 | `.مؤشر` [٠] | field, `*ثابت بايت` | "pointer" |
 | `.بايتات()` [٠] | `[]ثابت بايت` | "bytes" |
-| `.عدد_الحروف()` | `مقاس`, O(n) | "number of letters" |
-| `.حروف()` [٠] | iterator of `حرف` (an index loop in عين-٠) | "letters" |
-| `.سطور()` [٠] | iterator of `نص` split on `\n` (and `\r\n`) | "lines" |
+| `.عدد_الحروف()` | `مقاس`, O(n), lenient decoding (U+FFFD per invalid byte) | "number of letters" |
+| `.حروف()` [٠] | `لفّاف_حروف` — a struct with `بعده(&ده): حرف؟` (implements `لفّاف` from stage 1; عين-٠'s `لكل` accepts it structurally) | "letters" |
+| `.سطور()` [٠] | `لفّاف_سطور` — `بعده(&ده): نص؟`, split on `\n` (and `\r\n`) | "lines" |
+| `.حرف_عند(ي)` [٠] | `حرف؟` — decodes the scalar that starts at byte `ي` (`مفيش` when out of range or invalid); with `حرف.طول_بالبايت(ده): مقاس` (1–4) this is the hand-written lexer's loop | "the letter at" |
 | `.يساوي(س)` / `==` [٠] | byte equality | "equals" |
 | `.قارن(س)` [٠] | `ترتيب`, byte order | "compare" |
 | `.يبدأ_ب(س)` `.ينتهي_ب(س)` [٠] | `منطقي` | "starts / ends with" |
 | `.موجود(س)` [٠] | `منطقي` — substring present | "is present" |
 | `.دوّر(س)` [٠] | `مقاس؟` — byte index of the first occurrence | "search for" |
-| `.نضّف()` [٠] | trims ASCII and Arabic whitespace, returns a sub-view | "clean" |
+| `.قلّم()` [٠] | trims ASCII and Arabic whitespace, returns a sub-view (`قلّم` = trim, as in `قلّم ضوافره`; `نضّف` is the destructor hook) | "trim" |
 | `.اقسم(فاصل)` | iterator of `نص` | "divide" |
-| `.اقسم_مرة(فاصل)` [٠] | `(نص، نص)؟` — in عين-٠ returns `زوج_نص؟` | "divide once" |
-| `.قص(من، لحد)` | `نص؟` — byte range validated to char boundaries | "cut" |
+| `.اقسم_مرة(فاصل)` [٠] | `(نص، نص)؟` — in عين-٠ returns `زوج_نص؟` where `نوع زوج_نص { عام الأول: نص ، عام التاني: نص }` | "divide once" |
+| `.قص(بداية، نهاية)` | `نص؟` — byte range validated to char boundaries | "cut" |
 | `.بدّل(قديم، جديد، مخ)` | `نص_مملوك والا مشكلة_ذاكرة` | "swap" |
 | `.كبّر(مخ)` `.صغّر(مخ)` | Latin case only | "upper / lower" |
 | `.نسخة_سي(مخ)` | `*ثابت بايت والا مشكلة_ذاكرة` — NUL-terminated copy | "C copy" |
@@ -66,39 +69,41 @@ Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` an
 | `نص.من_بايتات(ش)` [٠] | `نص؟` — validates UTF-8 | |
 | `نص.من_يونيكود١٦(ش، مخ)` [٠] | `نص_مملوك والا مشكلة_ذاكرة` | |
 | `نص.لزّق(أجزاء: []ثابت نص، فاصل، مخ)` | `نص_مملوك والا مشكلة_ذاكرة` | "glue" |
-| `ص٦٤.من_نص(س)` [٠], `ط٦٤.من_نص`, `ع٦٤.من_نص` | `ت؟` (decimal, `0x`, both digit scripts) | |
+| `ص٦٤.من_نص(س)` [٠], `ط٦٤.من_نص`, `ع٦٤.من_نص` | `ت؟` (decimal, `0x`, Western or Arabic-Indic digits) | |
+| `حرف.من_رقم(ن: ط٣٢)` [٠] | `حرف؟` — `مفيش` for surrogates and values above U+10FFFF (the cast `ن زي حرف` traps instead) | |
 
-`مسودة` (builder) [٠]: `مسودة.جديدة(مخ: &أي مخصص): مسودة`; `.ضيف(س: نص)`, `.ضيف_حرف(ح)`, `.ضيف_رقم(ن: ص٦٤)`, `.ضيف_بايتات(ش)` — appends never fail; an allocation failure is remembered and reported by `.نص(): نص والا مشكلة_ذاكرة` (a view) or `.اقفل(): نص_مملوك والا مشكلة_ذاكرة` (transfers ownership); `.طول`, `.فضّي()`, `.سيب()`.
+`مسودة` (builder) [٠]: `مسودة.جديد(مخ: &أي مخصص): مسودة`; `.ضيف(س: نص)`, `.ضيف_حرف(ح)`, `.ضيف_رقم(ن: ص٦٤)`, `.ضيف_بايتات(ش)` — appends never fail; an allocation failure is remembered and reported by `.نص(): نص والا مشكلة_ذاكرة` (a view) or `.اقفل(): نص_مملوك والا مشكلة_ذاكرة` (transfers ownership); `.طول`, `.فضّي()`, `.سيب()`.
 
-`نص_مملوك`: `.نص()`, `.طول`, `.سيب()`; implements `مطبوع`, `متساوي`, `هاش`, `تنضيف` (year two).
+`نص_مملوك`: `.نص()`, `.طول`, `.سيب()`; implements `مطبوع`, `متساوي`, `هاش`, `تنضيف` (year two). `نص.طول` and `نص.مؤشر` are compiler-known read-only fields; an empty `نص` (including `""`) has a non-null pointer (Part 4 §12).
 
-Default formatting (`مطبوع` of primitives): integers in Western digits; floats as the shortest round-trip representation always with a fraction (`1.0`, `2.5`); `منطقي` as `صح`/`غلط`; `حرف` as itself; pointers as `0x…`; `مفيش` as `مفيش`; optionals and results as their payload. `:ع` switches any number to Arabic-Indic digits.
+Default formatting (`مطبوع` of primitives): integers in Western digits; floats as the shortest round-trip representation always with a fraction (`1.0`, `2.5`); with `.ن` precision, the exact binary value rounded to nearest, ties to even (the digits C's `printf("%.nf")` prints, so golden files agree with C, Rust and Python); `منطقي` as `صح`/`غلط`; `حرف` as itself; pointers as `0x…`; `مفيش` as `مفيش`; optionals and results as their payload. `:ع` switches any number to Arabic-Indic digits.
 
 ## 4. Lists: `قايمة[ت]` [٠]
 
 | Method | Signature | Reads as |
 |---|---|---|
-| `قايمة[ت].جديدة(مخ)` | `قايمة[ت]` | "new" |
+| `قايمة[ت].جديد(مخ)` | `قايمة[ت]` | "new" |
 | `.ضيف(ع)` | `فاضي والا مشكلة_ذاكرة` | "add" |
 | `.شيل()` | `ت؟` — pops the last | "take off" |
 | `.دخّل(ي، ع)` | `فاضي والا مشكلة_ذاكرة` | "put in at" |
 | `.شيل_من(ي)` | `ت` — removes at index, shifts | "take off from" |
-| `.طول` `.سعة` | fields | "length", "capacity" |
-| `ق[ي]` | `&ت` via `فهرسة` (compiler-known in عين-٠), bounds-checked | |
+| `.طول` `.سعة` | `عام(قراءة)` fields: readable everywhere, written only by `قايمة` itself | "length", "capacity" |
+| `ق[ي]` | `&ت` via `فهرسة` (compiler-known in عين-٠), bounds-checked against `.طول` | |
 | `.شريحة()` | `[]ت` over the live elements | "slice" |
-| `.موجود(ع)` `.دوّر(ع)` | `منطقي`, `مقاس؟` (`متساوي`) | |
-| `.رتّب()` `.رتّب_ب(ف)` | in place (`مقارن`, or a comparator) | "arrange" |
+| `.موجود(ع)` `.دوّر(ع)` [٠] | `منطقي`, `مقاس؟` (`متساوي`; in عين-٠ the per-instantiation `==`) | |
+| `.رتّب()` | in place (`مقارن`) | "arrange" |
+| `.رتّب_ب(ف: دالة(&ثابت ت، &ثابت ت): ص٣٢)` [٠] | in place with a comparator (negative / zero / positive); stable | "arrange by" |
 | `.اقلب()` | in place | "flip" |
 | `.فضّي()` | length 0, keeps capacity | "empty it" |
 | `.احجز_سعة(ن)` | `فاضي والا مشكلة_ذاكرة` | "reserve" |
 | `.سيب()` | frees storage | "let go" |
-| `.مكرر()` | iterator of `ت`; `لكل ع، ي في ق` gives indices | |
+| `.لفّاف()` | iterator of `ت`; `لكل ع، ي في ق` gives indices | |
 
-`قايمة[ت]` is exactly Part 5 §20. `مجموعة[ت]` (hash set) and `طابور[ت]` (ring-buffer queue) follow the same vocabulary.
+`قايمة[ت]` is exactly Part 5 §20. `مجموعة[ت]` (hash set) and `طابور[ت]` (ring-buffer queue) follow the same vocabulary, `جديد` included.
 
 ## 5. Maps: `قاموس[م، ق]` [٠]
 
-Open addressing with linear probing; keys need `هاش + متساوي` (in عين-٠: `نص` or integers, compiler-known).
+Open addressing with linear probing; keys need `هاش + متساوي` (in عين-٠ the body uses `@هاش(م)` and `==` on the type parameter, which resolve per instantiation for `نص`, integers, `حرف`, pointers and payload-less unions — Part 6 §2.4).
 
 | Method | Signature | Reads as |
 |---|---|---|
@@ -110,7 +115,7 @@ Open addressing with linear probing; keys need `هاش + متساوي` (in عي�
 | `.موجود(م)` | `منطقي` | "is present" |
 | `.طول` | field | |
 | `.فضّي()` `.سيب()` | | |
-| `.مكرر()` | iterator of `(م، ق)`; `لكل (م، ق) في قاموس` (compiler-known in عين-٠) | |
+| `.لفّاف()` | iterator of `(م، ق)`; `لكل (م، ق) في قاموس` (compiler-known in عين-٠) | |
 
 ## 6. Memory: `ذاكرة` and allocators
 
@@ -119,7 +124,7 @@ Open addressing with linear probing; keys need `هاش + متساوي` (in عي�
     دالة احجز_خام(&ده، بايتات: مقاس، محاذاة: مقاس): *بايت والا مشكلة_ذاكرة
     دالة كبّر_خام(&ده، قديم: *بايت، حجم_قديم: مقاس، حجم_جديد: مقاس، محاذاة: مقاس): *بايت والا مشكلة_ذاكرة
     دالة سيب_خام(&ده، م: *بايت، بايتات: مقاس، محاذاة: مقاس)
-    // مساعدات عامة بتعريف افتراضي فوق الخام — بتتنادى على &أي مخصص كمان
+    // مساعدات نوعية بتعريف افتراضي فوق الخام — مش في الـ vtable، وبتتنادى على &أي مخصص كمان
     دالة احجز[ت](&ده، ن: مقاس): []ت والا مشكلة_ذاكرة
     دالة احجز_واحد[ت](&ده): *ت والا مشكلة_ذاكرة
     دالة كبّر[ت](&ده، ش: []ت، ن: مقاس): []ت والا مشكلة_ذاكرة
@@ -127,28 +132,29 @@ Open addressing with linear probing; keys need `هاش + متساوي` (in عي�
     دالة سيب_واحد[ت](&ده، م: *ت)
 }
 ```
-In عين-٠ `مخصص` is a concrete struct `{ سياق: *فاضي، احجز_خام: دالة(…)، كبّر_خام: دالة(…)، سيب_خام: دالة(…) }` with the same helper methods; containers hold `&مخصص`.
+The three `_خام` methods are the required, object-safe ones and form the vtable; the generic helpers are default methods instantiated at each call site over them, which is why `&أي مخصص` can call `احجز[ت]` (Part 4 §7). In عين-٠ `مخصص` is a concrete struct `{ سياق: *فاضي، احجز_خام: دالة(…)، كبّر_خام: دالة(…)، سيب_خام: دالة(…) }` with the same helper methods, calling its fields as `ده.احجز_خام(…)`; containers hold `&مخصص`.
 
 | Item | Meaning |
 |---|---|
-| `نظام.مخصص_عام` [٠] | general-purpose allocator: size classes over `ذاكرة.صفحات` |
+| `نظام.مخصص_عمومي` [٠] | general-purpose allocator: size classes over `ذاكرة.صفحات` (`عمومي` = general-purpose, as in `دكتور عمومي`; `عام` is the visibility keyword) |
 | `ذاكرة.صفحات` [٠] | raw OS pages (`VirtualAlloc`/`mmap`) |
-| `ذاكرة.ساحة` [٠] | arena/bump allocator: `ساحة.جديدة(&أساس)`, `.مخصص()`, `.سيب_الكل()` — frees everything at once; the stage-1 compiler uses one arena per phase |
+| `ذاكرة.ساحة` [٠] | arena/bump allocator: `ساحة.جديد(&أساس)`, `.مخصص()`, `.سيب_الكل()` — frees everything at once; the stage-1 compiler uses one arena per phase |
 | `ذاكرة.مخزن` | fixed-buffer allocator over a `[]بايت` |
 | `ذاكرة.مراقب` | debug allocator: quarantine, `0xAA` poison, allocation sites, leak report at exit |
-| `ذاكرة.انسخ(إلى: *بايت، من: *ثابت بايت، ن)` [٠] | memcpy (compiler-known loop in stage 0) |
-| `ذاكرة.املا(م: *بايت، قيمة: بايت، ن)` [٠] | memset |
+| `ذاكرة.انسخ(هدف: *بايت، مصدر: *ثابت بايت، ن: مقاس)` [٠] | memcpy (compiler-known loop in stage 0) |
+| `ذاكرة.املا(م: *بايت، قيمة: بايت، ن: مقاس)` [٠] | memset |
 | `ذاكرة.صفّر(م، ن)` [٠] | zero |
-| `ذاكرة.قارن(أ: *ثابت بايت، ب: *ثابت بايت، ن): ص٣٢` [٠] | memcmp |
-| `ذاكرة.شريحة_من(م: *ت، ن: مقاس): []ت` [٠] | `على مسؤوليتي دالة` — pointer + length → slice |
+| `ذاكرة.قارن(أ: *ثابت بايت، ب: *ثابت بايت، ن: مقاس): ص٣٢` [٠] | memcmp |
+| `ذاكرة.شريحة_من(م: *ت، ن: مقاس): []ت` [٠] | `على مسؤوليتي دالة` — pointer + length → slice; `ن == ٠` yields the dangling empty slice; `م` is a non-null `*ت` by type |
 | `صندوق[ت]` | heap box: `صندوق[ت].جديد(مخ، قيمة)`, `.قيمة`, `.سيب()` |
 | `عداد_مرجعي[ت]` (year two) | explicit reference counting over `تنضيف` |
 
 ## 7. Files: `نظام.ملفات` [٠]
 
 ```
-نوع مشكلة_ملف { يا مش_موجود يا ممنوع يا مقطوع يا مسار_بايظ يا نظام(كود: ط٣٢) }
+نوع مشكلة_ملف { يا مش_موجود يا ممنوع يا مسار_بايظ يا نظام(كود: ط٣٢) }
 ```
+(`مش_موجود` carries no path — the caller passed it; `نظام` carries the OS error code; a broken pipe or a disconnected device surfaces as `نظام(كود)`. Part 4 §4 quotes this definition.)
 
 | Function | Signature | Reads as |
 |---|---|---|
@@ -164,7 +170,7 @@ In عين-٠ `مخصص` is a concrete struct `{ سياق: *فاضي، احجز_�
 | `ملف.حجم(ده)` | `ط٦٤ والا مشكلة_ملف` | "size" |
 | `ملف.روح_ل(&ده، موضع: ط٦٤)` | seek | "go to" |
 | `ملف.اقفل(&ده)` | | "close" |
-| `نظام.دخل` `نظام.خرج` `نظام.خطأ` | the standard handles as `ملف` | |
+| `نظام.إدخال` `نظام.إخراج` `نظام.أخطاء` [٠] | the standard handles as `ملف` (input / output / the error *stream*, plural so it never reads as one `مشكلة`; `دخل` means income and `خرج` is a past-tense verb) | |
 | `نظام.اقرا_سطر(مخ)` | `نص_مملوك؟ والا مشكلة_ملف` from stdin | |
 
 Paths are `نص` (UTF-8); the Windows layer converts to UTF-16 internally. `مشكلة_ملف` and `مشكلة_ذاكرة` implement `مطبوع` and `متساوي`, so user error types that wrap them can be `@اشتق(مطبوع)`.
@@ -173,14 +179,14 @@ Paths are `نص` (UTF-8); the Windows layer converts to UTF-16 internally. `مش
 
 | Function | Signature | Reads as |
 |---|---|---|
-| `نظام.وسائط(مخ)` [٠] | `[]نص والا مشكلة_ذاكرة` — argv (UTF-16 → UTF-8 on Windows) | "arguments" |
+| `نظام.وسيطات(مخ)` [٠] | `[]نص والا مشكلة_ذاكرة` — argv (UTF-16 → UTF-8 on Windows); `وسيط` is the CS word for an argument, `وسائط` would read as "media" | "arguments" |
 | `نظام.بيئة(اسم: نص)` | `نص؟` | "environment" |
 | `نظام.اطلع(كود: ص٣٢)` [٠] | exits immediately; diverges | "leave" |
-| `نظام.عند_الوقف(ف: دالة(نص))` | installs the panic hook (kernels) | |
+| `نظام.عند_الوقف(ف: دالة(نص))` | installs the panic hook (kernels; also what the trap routine calls in a freestanding build) | |
 | `وقت.دلوقتي()` | `ط٦٤` — monotonic nanoseconds | "now" |
 | `وقت.نام(ملي: ط٦٤)` | sleep | "sleep" |
 | `وقت.الساعة()` | wall clock as `تاريخ` | |
-| `رياضة.جذر` `مطلق` `أكبر` `أصغر` `قوة` `قرّب` `أرضية` `سقف` | on `ع٦٤`/`ع٣٢` (and integers where meaningful) | sqrt, abs, max, min, pow, round, floor, ceil |
+| `رياضيات.جذر` [٠] `مطلق` [٠] `أكبر` [٠] `أصغر` [٠] `قوة` `قرّب` `أرضية` `سقف` | on `ع٦٤`/`ع٣٢` (and integers where meaningful); the module is `رياضيات` — `رياضة` means sports to every modern Egyptian | sqrt, abs, max, min, pow, round, floor, ceil |
 | `عشوائي.جديد(بذرة)`, `.رقم()`, `.في(أ..ب)` | PRNG | |
 
 ## 9. Threads and synchronization: `خيوط` (year two)
@@ -189,15 +195,15 @@ Paths are `نص` (UTF-8); the Windows layer converts to UTF-16 internally. `مش
 |---|---|---|
 | `خيوط.شغّل(ف)` | `خيط والا مشكلة_خيط`; `ف` must capture by value (`ياخد`) | "run" |
 | `خيط.استنى(ده)` | join | "wait for" |
-| `خيوط.قناة[ت].جديدة(مخ، سعة)` | `قناة[ت] والا مشكلة_ذاكرة` | "channel" |
-| `قناة.ابعت(ع)` `قناة.استقبل(): ت` `قناة.اقفل()` | blocking send / receive | "send / receive" |
+| `خيوط.قناة[ت].جديد(مخ، سعة)` | `قناة[ت] والا مشكلة_ذاكرة` | "channel" |
+| `قناة.ابعت(ع)` `قناة.استلم(): ت` `قناة.اقفل()` | blocking send / receive (`ابعت`/`استلم` is the everyday pair: "ابعتلي وأنا هستلم") | "send / receive" |
 | `خيوط.قفل.جديد()` `قفل.امسك(): ماسك` `ماسك.سيب()` | mutex | "lock / grab / let go" |
 | `خيوط.إشارة` | condition variable: `استنى`, `نبّه`, `نبّه_الكل` | |
-| `خيوط.ذرّي[ت].جديد(ق)` `.اقرا()` `.اكتب(ق)` `.زوّد(ن)` `.بدّل_لو(قديم، جديد)` | atomics with sequentially-consistent default | |
+| `خيوط.ذرّي[ت].جديد(ق)` `.اقرا()` `.اكتب(ق)` `.زوّد(ن)` `.بدّل_لو(قديم، جديد)` | atomics with sequentially-consistent default over the stage-1 intrinsics (Part 4 §21); each takes an optional trailing ordering `مرتاح`/`اكتساب`/`إطلاق`/`متتابع` | |
 | `خيوط.مجموعة(ف)` | structured scope: all spawned threads join before it returns | |
 
 Kernels get the same names over spinlocks and IRQ masking (`نواة.قفل_دوّار`, `نواة.امنع_المقاطعات`).
 
 ## 10. Testing and tooling
 
-`@اختبار` functions plus `اتأكد`, `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(تعبير)`; run with `عين اختبر`. CLI verbs: `عين ابني` (build), `عين شغّل` (run), `عين اختبر` (test), `عين نضّف` (format), `عين افحص` (check only), `عين وثّق` (docs). Package file: `عين.حزمة`.
+`@اختبار` functions plus `اتأكد`, `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(تعبير)`; run with `عين اختبر`. CLI verbs: `عين ابني` (build; `--مكدس=` sets the stack reserve, `--بدون_نظام` builds freestanding), `عين شغّل` (run), `عين اختبر` (test), `عين نسّق` (format — `نسّق` is what Egyptians say for formatting a document; `نضّف` would suggest deleting things), `عين افحص` (check only, with the lints named in Parts 1–2), `عين وثّق` (docs). Package file: `عين.حزمة` (dependency directories, `مكدس`).

@@ -213,6 +213,13 @@ def move_wide_preferred(value: int, is64: bool) -> bool:
 
     A value is a single MOVZ when all of its bits lie in one 16-bit chunk, and a single
     MOVN when the bits of its complement (within the register width) do.
+
+    Note (round 3): the manual's *field-based* pseudocode of the same name gates the MOVN
+    case with ``S >= width - 15`` (at most 14 zeros), which contradicts its own prose for
+    the 18 masks with exactly 15 or 16 zeros inside one halfword (e.g.
+    0xffffffffffff0000, a single ``movn x0, #0xffff``): the pseudocode would print the MOV
+    alias, the prose -- and LLVM's and binutils' disassemblers -- keep ``orr``.  This
+    module follows the prose.  Only the alias text is affected, never an encoding.
     """
     width = 64 if is64 else 32
     mask = (1 << width) - 1

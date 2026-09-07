@@ -42,6 +42,24 @@ Round 2 (adversarial) adds, on top of the semantic comparison:
 * ``mov_imm`` sequences must read back as ``mov Rd, #value`` (single word) or MOVZ/MOVN plus
   non-redundant MOVKs; all 2*64*64 64-bit bitmask field combinations are enumerated.
 
+Round 3 (adversarial) attacks the one blind spot a two-party round trip has -- a misreading
+of the manual shared by encoder and oracle -- with a THIRD reference that never looks at
+fields the way either of them does:
+
+* ``tests/arm64_sim.py`` executes raw instruction words following the Arm ARM *operation*
+  pseudocode (``AddWithCarry``, ``DecodeBitMasks`` wmask/tmask, ``ShiftReg``, ``ExtendReg``,
+  ``ConditionHolds``, ``VFPExpandImm``, ``FPToFixed`` ...).  ``expected_state`` computes, from
+  the ARGUMENTS of an encoder call alone, the register/flag/memory/PC effect that the
+  function's docstring promises (``lsl_imm`` shifts, ``ubfx`` extracts, ``bfi`` inserts,
+  ``cset`` yields 1 exactly when the condition holds, ``ldr_pre`` writes the base back,
+  ``adrp`` clears the page bits, ...).  Both must agree on every sampled case of every
+  function, on whole field sweeps, and on every ``mov_imm`` sequence.
+* ``GOLDEN3``: instruction words recalled from real assembler/objdump output (compiler
+  prologues, atomics, system registers, ...) and re-derived from the encoding diagrams; the
+  encoder must produce them, the oracle must disassemble them, the interpreter must run them.
+* Contradictory arguments (``ldr_imm(..., size=4, is64=True)``) are rejected instead of being
+  silently ignored, so a caller's bug can never hide behind a W-register access.
+
 Run from the ``bootstrap`` directory::
 
     py -3.14 -m unittest discover -s tests -v
@@ -55,6 +73,7 @@ from __future__ import annotations
 
 import inspect
 import itertools
+import math
 import os
 import random
 import sys
@@ -70,6 +89,7 @@ for _path in (_ROOT, _HERE):
 
 from ain.backend.arm64 import encoder as enc  # noqa: E402
 import arm64_decoder as dec  # noqa: E402
+import arm64_sim as sim  # noqa: E402
 
 SEED = 1234
 EDGE_REGS: Tuple[int, ...] = (0, 1, 15, 29, 30, 31)
@@ -2935,6 +2955,1148 @@ class TestLogicalImmExhaustive64(unittest.TestCase):
                 self.assertEqual(got, canonical[value])
             else:
                 self.assertIsNone(got, "%#x is not a bitmask immediate but the encoder gave %r" % (value, got))
+
+
+# ----------------------------------------------------------------------------------------
+# Round 3: a third reference -- execute every word on the Arm ARM pseudocode interpreter
+# ----------------------------------------------------------------------------------------
+#
+# ``expected_state`` derives the machine effect of an encoder call from its ARGUMENTS and the
+# arithmetic definition in the function's docstring.  It never reads instruction fields,
+# never consults the oracle and, for the bitfield class, uses the manual's alias
+# *definitions* (UBFX = src<imms:immr>, UBFIZ = src<imms:0> << (bits-immr), ...) instead of
+# the wmask/tmask machinery the interpreter implements; flags are defined arithmetically
+# (C = unsigned carry / no borrow, V = signed overflow) rather than through AddWithCarry.
+# ``tests/arm64_sim.py`` executes the raw word.  The two must agree on every general
+# register, SP, PC, NZCV, vector register, memory byte, system register and the exclusive
+# monitor -- so a field the encoder places wrongly, an immediate it scales wrongly or an
+# alias formula it gets wrong shows up as a wrong VALUE even if the oracle shares the error.
+
+M64 = 0xFFFFFFFFFFFFFFFF
+_COND_INDEX: Dict[str, int] = {name: i for i, name in enumerate(COND_NAMES)}
+_COND_INDEX.update({"hs": 2, "lo": 3})
+_EXT_WIDTH: Dict[str, int] = {"B": 8, "H": 16, "W": 32, "X": 64}
+
+
+def _ones(n: int) -> int:
+    return (1 << n) - 1
+
+
+def _sx(v: int, n: int) -> int:
+    v &= _ones(n)
+    return v - (1 << n) if v >> (n - 1) else v
+
+
+def _cond_code(cond: Any) -> int:
+    return cond if isinstance(cond, int) else _COND_INDEX[cond.lower()]
+
+
+def _shift_name(shift: Any) -> str:
+    return SHIFT_NAMES[shift] if isinstance(shift, int) else shift.upper()
+
+
+def cond_holds(cond: int, nzcv: int) -> bool:
+    """The condition-code table of the Arm ARM (C1.2.4), written out flag by flag."""
+    n, z, c, v = bool(nzcv & 8), bool(nzcv & 4), bool(nzcv & 2), bool(nzcv & 1)
+    table = (z, not z, c, not c, n, not n, v, not v, c and not z, not (c and not z),
+             n == v, n != v, (not z) and n == v, z or n != v, True, True)
+    return table[cond]
+
+
+def flags_add(a: int, b: int, bits: int) -> int:
+    """NZCV of a + b: C = unsigned carry out, V = signed overflow (arithmetic definitions)."""
+    r = (a + b) & _ones(bits)
+    lo, hi = -(1 << (bits - 1)), (1 << (bits - 1)) - 1
+    n, z = (r >> (bits - 1)) & 1, int(r == 0)
+    c = int(a + b > _ones(bits))
+    v = int(not lo <= _sx(a, bits) + _sx(b, bits) <= hi)
+    return (n << 3) | (z << 2) | (c << 1) | v
+
+
+def flags_sub(a: int, b: int, bits: int) -> int:
+    """NZCV of a - b: C = no borrow (a >= b unsigned), V = signed overflow."""
+    r = (a - b) & _ones(bits)
+    lo, hi = -(1 << (bits - 1)), (1 << (bits - 1)) - 1
+    n, z = (r >> (bits - 1)) & 1, int(r == 0)
+    c = int(a >= b)
+    v = int(not lo <= _sx(a, bits) - _sx(b, bits) <= hi)
+    return (n << 3) | (z << 2) | (c << 1) | v
+
+
+def flags_logic(r: int, bits: int) -> int:
+    return (((r >> (bits - 1)) & 1) << 3) | (int(r == 0) << 2)
+
+
+def shifted(v: int, shift_type: str, amount: int, bits: int) -> int:
+    v &= _ones(bits)
+    if shift_type == "LSL":
+        return (v << amount) & _ones(bits)
+    if shift_type == "LSR":
+        return v >> amount
+    if shift_type == "ASR":
+        return (_sx(v, bits) >> amount) & _ones(bits)
+    amount %= bits
+    return ((v >> amount) | (v << (bits - amount))) & _ones(bits)
+
+
+def extended(v: int, extend: str, amount: int, bits: int) -> int:
+    """``<Rm>, <extend> #<amount>`` of add/sub (extended register) by its definition."""
+    ext = extend.upper()
+    if ext == "LSL":
+        ext = "UXTX" if bits == 64 else "UXTW"
+    width = _EXT_WIDTH[ext[-1]]
+    val = v & _ones(width)
+    if ext[0] == "S":
+        val = _sx(val, width)
+    return (val << amount) & _ones(bits)
+
+
+def ldst_offset(v: int, extend: str, amount: int) -> int:
+    """Register-offset ``<extend> #<amount>`` of loads/stores (LSL is UXTX)."""
+    ext = extend.upper()
+    if ext in ("LSL", "SXTX"):
+        val = v & M64
+    elif ext == "UXTW":
+        val = v & 0xFFFFFFFF
+    else:  # SXTW
+        val = _sx(v, 32)
+    return (val << amount) & M64
+
+
+def _seed_mem(before: sim.State, addr: int, nbytes: int, rng: random.Random) -> int:
+    """Fill ``nbytes`` at ``addr`` with random bytes and return their little-endian value."""
+    value = 0
+    for i in range(nbytes):
+        byte = rng.getrandbits(8)
+        before.mem[(addr + i) & M64] = byte
+        value |= byte << (8 * i)
+    return value
+
+
+def _store(st: sim.State, addr: int, nbytes: int, value: int) -> None:
+    for i in range(nbytes):
+        st.mem[(addr + i) & M64] = (value >> (8 * i)) & 0xFF
+
+
+def _nice_double(rng: random.Random) -> float:
+    sign = -1.0 if rng.random() < 0.5 else 1.0
+    return math.ldexp((rng.random() + 1.0) * sign, rng.randint(-200, 200))
+
+
+def _nice_single(rng: random.Random) -> float:
+    """A single-precision value with at most 11 significant bits: sums and products of two of
+    them are exact in double precision, so the one final rounding to single precision is the
+    hardware's rounding."""
+    sign = -1.0 if rng.random() < 0.5 else 1.0
+    return math.ldexp(float(rng.randint(1, 2047)) * sign, rng.randint(-12, 12))
+
+
+def _seed_fp(before: sim.State, reg: int, is_double: bool, value: float) -> None:
+    before.v[reg] = sim.f64_bits(value) if is_double else sim.f32_bits(value)
+
+
+def _read_fp(before: sim.State, reg: int, is_double: bool) -> float:
+    return sim.bits_f64(before.v[reg]) if is_double else sim.bits_f32(before.v[reg])
+
+
+def _fp_bits(value: float, is_double: bool) -> int:
+    return sim.f64_bits(value) if is_double else sim.f32_bits(value)
+
+
+def random_state(rng: random.Random) -> sim.State:
+    st = sim.State()
+    st.x = [rng.getrandbits(64) for _ in range(31)]
+    st.sp = (1 << 40) | (rng.getrandbits(32) & ~0xF)
+    st.pc = (1 << 32) | (rng.getrandbits(28) & ~0x3)
+    st.nzcv = rng.getrandbits(4)
+    st.v = [rng.getrandbits(128) for _ in range(32)]
+    return st
+
+
+def bound_args(case: Case) -> Dict[str, Any]:
+    b = inspect.signature(getattr(enc, case.func)).bind(*case.args)
+    b.apply_defaults()
+    return dict(b.arguments)
+
+
+_LDST_INT = ("ldr_imm", "str_imm", "ldr_pre", "ldr_post", "str_pre", "str_post", "ldur", "stur",
+             "ldr_reg", "str_reg", "ldrsb", "ldrsh", "ldrsw", "ldrsb_reg", "ldrsh_reg", "ldrsw_reg",
+             "ldursb", "ldursh", "ldursw")
+_LDST_FP = ("ldr_fp", "str_fp", "ldr_fp_pre", "ldr_fp_post", "str_fp_pre", "str_fp_post", "ldur_fp",
+            "stur_fp", "ldr_fp_reg", "str_fp_reg")
+_SIGNED_SIZES = {"ldrsb": 1, "ldrsh": 2, "ldrsw": 4, "ldrsb_reg": 1, "ldrsh_reg": 2, "ldrsw_reg": 4,
+                 "ldursb": 1, "ldursh": 2, "ldursw": 4}
+
+
+def expected_state(case: Case, before: sim.State, rng: random.Random) -> sim.State:
+    """State promised by ``case.func``'s docstring for ``case.args``, starting from ``before``.
+
+    Seeds ``before`` where needed (memory at the address the case must access, FP operands,
+    system registers, the exclusive monitor) so that the effect is observable; the caller
+    runs the interpreter on ``before`` afterwards.  Raises ``sim.Trap`` for svc/brk/hlt.
+    """
+    f = case.func
+    kw = bound_args(case)
+    is64 = bool(kw.get("is64", True))
+    bits = 64 if is64 else 32
+    m = _ones(bits)
+    pc = before.pc
+
+    def R(n: int, w: int = bits) -> int:  # register read, 31 = zero register
+        return 0 if n == 31 else before.x[n] & _ones(w)
+
+    def RS(n: int, w: int = bits) -> int:  # register read, 31 = SP
+        return (before.sp if n == 31 else before.x[n]) & _ones(w)
+
+    def start() -> sim.State:
+        st = before.copy()
+        st.pc = (pc + 4) & M64
+        return st
+
+    def W(st: sim.State, n: int, val: int, w: int = bits) -> None:  # 31 discards
+        if n != 31:
+            st.x[n] = val & _ones(w)
+
+    def WSP(st: sim.State, n: int, val: int, w: int = bits) -> None:  # 31 is SP
+        if n == 31:
+            st.sp = val & _ones(w)
+        else:
+            st.x[n] = val & _ones(w)
+
+    # ---- data processing (immediate) -------------------------------------------------
+    if f in ("movz", "movn", "movk"):
+        st = start()
+        chunk = kw["imm16"] << kw["shift"]
+        if f == "movz":
+            val = chunk
+        elif f == "movn":
+            val = ~chunk
+        else:
+            val = (R(kw["rd"]) & ~(0xFFFF << kw["shift"])) | chunk
+        W(st, kw["rd"], val)
+        return st
+    if f in ("add_imm", "adds_imm", "sub_imm", "subs_imm", "cmp_imm", "cmn_imm", "mov_sp"):
+        st = start()
+        imm = kw.get("imm12", 0) << (12 if kw.get("shift12") else 0)
+        a = RS(kw["rn"])
+        sub = f in ("sub_imm", "subs_imm", "cmp_imm")
+        res = a - imm if sub else a + imm
+        if f in ("adds_imm", "subs_imm", "cmp_imm", "cmn_imm"):
+            st.nzcv = flags_sub(a, imm, bits) if sub else flags_add(a, imm, bits)
+            W(st, kw.get("rd", 31), res)
+        else:
+            WSP(st, kw["rd"], res)
+        return st
+    if f in ("and_imm", "orr_imm", "eor_imm", "ands_imm", "tst_imm"):
+        st = start()
+        a, v = R(kw["rn"]), kw["value"] & m
+        res = {"and": a & v, "orr": a | v, "eor": a ^ v, "ands": a & v, "tst": a & v}[f[:-4]]
+        if f in ("ands_imm", "tst_imm"):
+            st.nzcv = flags_logic(res, bits)
+            W(st, kw.get("rd", 31), res)
+        else:
+            WSP(st, kw["rd"], res)
+        return st
+    if f in ("sbfm", "bfm", "ubfm"):
+        # Arm ARM alias definitions: imms >= immr is the BFX/BFXIL family (src<imms:immr>
+        # moved to bit 0), imms < immr the BFIZ/BFI family (src<imms:0> moved to bit
+        # bits-immr); LSL/LSR/ASR/SXT*/UXT* are special cases of those.
+        st = start()
+        immr, imms = kw["immr"], kw["imms"]
+        src, dst = R(kw["rn"]), R(kw["rd"])
+        if imms >= immr:
+            width = imms - immr + 1
+            fld = (src >> immr) & _ones(width)
+            if f == "ubfm":
+                res = fld
+            elif f == "sbfm":
+                res = _sx(fld, width)
+            else:
+                res = (dst & ~_ones(width)) | fld
+        else:
+            width, lsb = imms + 1, bits - immr
+            fld = src & _ones(width)
+            if f == "ubfm":
+                res = fld << lsb
+            elif f == "sbfm":
+                res = _sx(fld, width) << lsb
+            else:
+                res = (dst & ~(_ones(width) << lsb)) | (fld << lsb)
+        W(st, kw["rd"], res)
+        return st
+    if f in ("lsl_imm", "lsr_imm", "asr_imm", "ubfx", "sbfx", "ubfiz", "bfi", "bfxil",
+             "sxtb", "sxth", "sxtw", "uxtb", "uxth", "extr", "ror_imm"):
+        if f in ("uxtb", "uxth"):
+            bits, m = 32, _ones(32)
+        st = start()
+        rd, rn = kw["rd"], kw["rn"]
+        src = R(rn, bits)
+        if f == "lsl_imm":
+            res = src << kw["shift"]
+        elif f == "lsr_imm":
+            res = src >> kw["shift"]
+        elif f == "asr_imm":
+            res = _sx(src, bits) >> kw["shift"]
+        elif f == "ubfx":
+            res = (src >> kw["lsb"]) & _ones(kw["width"])
+        elif f == "sbfx":
+            res = _sx((src >> kw["lsb"]) & _ones(kw["width"]), kw["width"])
+        elif f == "ubfiz":
+            res = (src & _ones(kw["width"])) << kw["lsb"]
+        elif f == "bfi":
+            res = (R(rd) & ~(_ones(kw["width"]) << kw["lsb"])) | ((src & _ones(kw["width"])) << kw["lsb"])
+        elif f == "bfxil":
+            res = (R(rd) & ~_ones(kw["width"])) | ((src >> kw["lsb"]) & _ones(kw["width"]))
+        elif f in ("sxtb", "sxth", "sxtw"):
+            w = {"sxtb": 8, "sxth": 16, "sxtw": 32}[f]
+            res = _sx(src & _ones(w), w)
+        elif f in ("uxtb", "uxth"):
+            res = src & _ones(8 if f == "uxtb" else 16)
+        elif f == "extr":
+            res = ((src << bits) | R(kw["rm"])) >> kw["lsb"]
+        else:  # ror_imm
+            s = kw["shift"]
+            res = (src >> s) | (src << (bits - s))
+        W(st, rd, res, bits)
+        return st
+    if f in ("adr", "adrp"):
+        st = start()
+        imm = kw["imm21"]
+        W(st, kw["rd"], (pc + imm) if f == "adr" else ((pc & ~0xFFF) + (imm << 12)), 64)
+        return st
+
+    # ---- data processing (register) --------------------------------------------------
+    if f in ("and_reg", "bic_reg", "orr_reg", "orn_reg", "eor_reg", "eon_reg", "ands_reg", "bics_reg",
+             "tst_reg", "mov_reg", "mvn"):
+        st = start()
+        b = shifted(R(kw["rm"]), _shift_name(kw.get("shift_type", "LSL")), kw.get("amount", 0), bits)
+        if f in ("bic_reg", "orn_reg", "eon_reg", "bics_reg", "mvn"):
+            b = ~b & m
+        a = R(kw.get("rn", 31))
+        if f in ("and_reg", "bic_reg", "ands_reg", "bics_reg", "tst_reg"):
+            res = a & b
+        elif f in ("eor_reg", "eon_reg"):
+            res = a ^ b
+        else:
+            res = a | b
+        if f in ("ands_reg", "bics_reg", "tst_reg"):
+            st.nzcv = flags_logic(res, bits)
+        W(st, kw.get("rd", 31), res)
+        return st
+    if f in ("add_reg", "adds_reg", "sub_reg", "subs_reg", "cmp_reg", "cmn_reg", "neg", "negs"):
+        st = start()
+        b = shifted(R(kw["rm"]), _shift_name(kw.get("shift_type", "LSL")), kw.get("amount", 0), bits)
+        a = R(kw.get("rn", 31))
+        sub = f in ("sub_reg", "subs_reg", "cmp_reg", "neg", "negs")
+        res = a - b if sub else a + b
+        if f in ("adds_reg", "subs_reg", "cmp_reg", "cmn_reg", "negs"):
+            st.nzcv = flags_sub(a, b, bits) if sub else flags_add(a, b, bits)
+        W(st, kw.get("rd", 31), res)
+        return st
+    if f in ("add_ext", "adds_ext", "sub_ext", "subs_ext"):
+        st = start()
+        a = RS(kw["rn"])
+        b = extended(R(kw["rm"], 64), kw["extend"], kw["amount"], bits)
+        sub = f.startswith("sub")
+        res = a - b if sub else a + b
+        if f in ("adds_ext", "subs_ext"):
+            st.nzcv = flags_sub(a, b, bits) if sub else flags_add(a, b, bits)
+            W(st, kw["rd"], res)
+        else:
+            WSP(st, kw["rd"], res)
+        return st
+    if f in ("madd", "msub", "mul", "mneg"):
+        st = start()
+        p = R(kw["rn"]) * R(kw["rm"])
+        acc = R(kw.get("ra", 31))
+        W(st, kw["rd"], acc - p if f in ("msub", "mneg") else acc + p)
+        return st
+    if f in ("smaddl", "smsubl", "smull", "umaddl", "umsubl", "umull", "smulh", "umulh"):
+        st = start()
+        if f in ("smulh", "umulh"):
+            a, b = R(kw["rn"], 64), R(kw["rm"], 64)
+            if f == "smulh":
+                a, b = _sx(a, 64), _sx(b, 64)
+            W(st, kw["rd"], (a * b) >> 64, 64)
+            return st
+        a, b = R(kw["rn"], 32), R(kw["rm"], 32)
+        if f.startswith("s"):
+            a, b = _sx(a, 32), _sx(b, 32)
+        acc = R(kw.get("ra", 31), 64)
+        W(st, kw["rd"], acc - a * b if f in ("smsubl", "umsubl") else acc + a * b, 64)
+        return st
+    if f in ("udiv", "sdiv"):
+        st = start()
+        a, b = R(kw["rn"]), R(kw["rm"])
+        if f == "sdiv":
+            a, b = _sx(a, bits), _sx(b, bits)
+            q = 0 if b == 0 else (abs(a) // abs(b)) * (-1 if (a < 0) != (b < 0) else 1)
+        else:
+            q = 0 if b == 0 else a // b
+        W(st, kw["rd"], q)
+        return st
+    if f in ("lslv", "lsrv", "asrv", "rorv"):
+        st = start()
+        W(st, kw["rd"], shifted(R(kw["rn"]), f[:3].upper(), R(kw["rm"]) % bits, bits))
+        return st
+    if f in ("rbit", "rev16", "rev32", "rev", "clz", "cls"):
+        st = start()
+        v = R(kw["rn"])
+        if f == "rbit":
+            res = int(format(v, "0%db" % bits)[::-1], 2)
+        elif f in ("rev16", "rev32", "rev"):
+            group = {"rev16": 2, "rev32": 4, "rev": bits // 8}[f]
+            raw = v.to_bytes(bits // 8, "little")
+            res = int.from_bytes(b"".join(raw[i:i + group][::-1] for i in range(0, bits // 8, group)), "little")
+        elif f == "clz":
+            res = bits - v.bit_length()
+        else:  # cls: leading bits equal to the sign bit, not counting the sign bit itself
+            sign = v >> (bits - 1)
+            res = 0
+            for i in range(bits - 2, -1, -1):
+                if (v >> i) & 1 != sign:
+                    break
+                res += 1
+        W(st, kw["rd"], res)
+        return st
+    if f in ("csel", "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cneg", "cinv"):
+        st = start()
+        holds = cond_holds(_cond_code(kw["cond"]), before.nzcv)
+        if f in ("csel", "csinc", "csinv", "csneg"):
+            a, b = R(kw["rn"]), R(kw["rm"])
+            res = a if holds else {"csel": b, "csinc": b + 1, "csinv": ~b, "csneg": -b}[f]
+        elif f == "cset":
+            res = 1 if holds else 0
+        elif f == "csetm":
+            res = m if holds else 0
+        else:
+            a = R(kw["rn"])
+            res = {"cinc": a + 1, "cneg": -a, "cinv": ~a}[f] if holds else a
+        W(st, kw["rd"], res)
+        return st
+
+    # ---- branches, exceptions, system ------------------------------------------------
+    if f in ("b", "bl"):
+        st = start()
+        st.pc = (pc + 4 * kw["imm26"]) & M64
+        if f == "bl":
+            st.x[30] = (pc + 4) & M64
+        return st
+    if f == "b_cond":
+        st = start()
+        if cond_holds(_cond_code(kw["cond"]), before.nzcv):
+            st.pc = (pc + 4 * kw["imm19"]) & M64
+        return st
+    if f in ("cbz", "cbnz"):
+        st = start()
+        v = R(kw["rt"])
+        if (v == 0) if f == "cbz" else (v != 0):
+            st.pc = (pc + 4 * kw["imm19"]) & M64
+        return st
+    if f in ("tbz", "tbnz"):
+        st = start()
+        bit = (R(kw["rt"], 64) >> kw["bit"]) & 1
+        if (bit == 0) if f == "tbz" else (bit == 1):
+            st.pc = (pc + 4 * kw["imm14"]) & M64
+        return st
+    if f in ("br", "blr", "ret"):
+        st = start()
+        st.pc = R(kw["rn"], 64)
+        if f == "blr":
+            st.x[30] = (pc + 4) & M64
+        return st
+    if f in ("svc", "brk", "hlt"):
+        raise sim.Trap(f, kw["imm16"])
+    if f in ("nop", "dmb", "dsb", "isb", "dmb_ish", "dsb_ish"):
+        return start()
+    if f in ("mrs", "msr", "mrs_tpidr_el0", "msr_tpidr_el0", "mrs_nzcv", "msr_nzcv"):
+        if f in ("mrs", "msr"):
+            key = (kw["op0"], kw["op1"], kw["crn"], kw["crm"], kw["op2"])
+        elif "tpidr" in f:
+            key = (3, 3, 13, 0, 2)
+        else:
+            key = (3, 3, 4, 2, 0)
+        reg = kw.get("rt", kw.get("rd", kw.get("rn")))
+        if f.startswith("mrs"):
+            if key != sim.NZCV_KEY:
+                before.sysreg[key] = rng.getrandbits(64)
+            st = start()
+            W(st, reg, (before.nzcv << 28) if key == sim.NZCV_KEY else before.sysreg[key], 64)
+        else:
+            st = start()
+            v = R(reg, 64)
+            if key == sim.NZCV_KEY:
+                st.nzcv = (v >> 28) & 0xF
+            else:
+                st.sysreg[key] = v
+        return st
+
+    # ---- loads and stores ------------------------------------------------------------
+    if f in _LDST_INT or f in _LDST_FP:
+        fp = f in _LDST_FP
+        rt, rn = kw["rt"], kw["rn"]
+        if fp:
+            size = 8 if kw["is_double"] else 4
+        else:
+            size = kw.get("size", _SIGNED_SIZES.get(f, 8))
+        signed = f in _SIGNED_SIZES
+        if signed:
+            regw = 64 if f in ("ldrsw", "ldrsw_reg", "ldursw") or kw.get("is64", True) else 32
+        else:
+            regw = 64 if size == 8 else 32
+        base = RS(rn, 64)
+        wb: Optional[int] = None
+        if f.endswith("_pre"):
+            addr = (base + kw["simm9"]) & M64
+            wb = addr
+        elif f.endswith("_post"):
+            addr = base
+            wb = (base + kw["simm9"]) & M64
+        elif "simm9" in kw:  # ldur / stur / ldurs*
+            addr = (base + kw["simm9"]) & M64
+        elif f.endswith("_reg"):
+            amount = (size.bit_length() - 1) if kw["scaled"] else 0
+            addr = (base + ldst_offset(R(kw["rm"], 64), kw["extend"], amount)) & M64
+        else:
+            addr = (base + kw["imm"]) & M64
+        if f.startswith("ld"):
+            value = _seed_mem(before, addr, size, rng)
+            st = start()
+            if fp:
+                st.v[rt] = value
+            else:
+                if signed:
+                    value = _sx(value, size * 8)
+                W(st, rt, value, regw)
+        else:
+            st = start()
+            _store(st, addr, size, (before.v[rt] if fp else R(rt, 64)) & _ones(size * 8))
+        if wb is not None:
+            WSP(st, rn, wb, 64)
+        return st
+    if f in ("stp", "ldp", "stp_fp", "ldp_fp"):
+        fp = f.endswith("_fp")
+        size = 8 if (kw["is_double"] if fp else kw["is64"]) else 4
+        rt, rt2, rn, mode = kw["rt"], kw["rt2"], kw["rn"], kw["mode"]
+        base = RS(rn, 64)
+        addr = base if mode == "post" else (base + kw["imm"]) & M64
+        if f.startswith("ld"):
+            v1 = _seed_mem(before, addr, size, rng)
+            v2 = _seed_mem(before, (addr + size) & M64, size, rng)
+            st = start()
+            if fp:
+                st.v[rt], st.v[rt2] = v1, v2
+            else:
+                W(st, rt, v1, size * 8)
+                W(st, rt2, v2, size * 8)
+        else:
+            st = start()
+            for reg, a in ((rt, addr), (rt2, (addr + size) & M64)):
+                _store(st, a, size, (before.v[reg] if fp else R(reg, 64)) & _ones(size * 8))
+        if mode != "offset":
+            WSP(st, rn, base + kw["imm"], 64)
+        return st
+    if f in ("ldr_literal", "ldrsw_literal", "ldr_literal_fp"):
+        addr = (pc + 4 * kw["imm19"]) & M64
+        if f == "ldrsw_literal":
+            size = 4
+        else:
+            size = 8 if kw.get("is64", kw.get("is_double", True)) else 4
+        value = _seed_mem(before, addr, size, rng)
+        st = start()
+        if f == "ldr_literal_fp":
+            st.v[kw["rt"]] = value
+        elif f == "ldrsw_literal":
+            W(st, kw["rt"], _sx(value, 32), 64)
+        else:
+            W(st, kw["rt"], value, size * 8)
+        return st
+    if f in ("ldar", "stlr", "ldaxr", "ldxr", "stlxr", "stxr"):
+        size = kw["size"]
+        rt, rn = kw["rt"], kw["rn"]
+        addr = RS(rn, 64)
+        if f in ("ldar", "ldaxr", "ldxr"):
+            value = _seed_mem(before, addr, size, rng)
+            st = start()
+            W(st, rt, value, size * 8)
+            if f != "ldar":
+                st.exclusive = True
+            return st
+        if f in ("stlxr", "stxr"):
+            before.exclusive = True
+        st = start()
+        _store(st, addr, size, R(rt, 64) & _ones(size * 8))
+        if f in ("stlxr", "stxr"):
+            W(st, kw["ws"], 0, 32)
+            st.exclusive = False
+        return st
+
+    # ---- scalar floating point -------------------------------------------------------
+    dbl = bool(kw.get("is_double", True))
+    esize = 64 if dbl else 32
+    if f in ("fmul", "fdiv", "fadd", "fsub", "fmax", "fmin", "fmaxnm", "fminnm", "fnmul", "fsqrt"):
+        rn = kw["rn"]
+        rm = kw.get("rm", rn)
+        pick = _nice_double if dbl else _nice_single
+        a, b = pick(rng), pick(rng)
+        if f == "fsqrt":
+            a = abs(a) if dbl else abs(a) * abs(a)  # perfect squares: exact single-precision roots
+            b = a  # rm is rn for the one-source form: seed the same value twice
+        if f == "fdiv" and not dbl:
+            b = math.ldexp(1.0 if b > 0 else -1.0, rng.randint(-12, 12))  # exact quotients
+        _seed_fp(before, rn, dbl, a)
+        _seed_fp(before, rm, dbl, b)
+        a, b = _read_fp(before, rn, dbl), _read_fp(before, rm, dbl)
+        st = start()
+        if f == "fmul":
+            y = a * b
+        elif f == "fdiv":
+            y = a / b
+        elif f == "fadd":
+            y = a + b
+        elif f == "fsub":
+            y = a - b
+        elif f in ("fmax", "fmaxnm"):
+            y = max(a, b)
+        elif f in ("fmin", "fminnm"):
+            y = min(a, b)
+        elif f == "fnmul":
+            y = -(a * b)
+        else:
+            y = math.sqrt(a)
+        st.v[kw["rd"]] = _fp_bits(y, dbl)
+        return st
+    if f in ("fmov_reg", "fabs", "fneg"):
+        st = start()
+        v = before.v[kw["rn"]] & _ones(esize)
+        sign = 1 << (esize - 1)
+        st.v[kw["rd"]] = {"fmov_reg": v, "fabs": v & ~sign, "fneg": v ^ sign}[f]
+        return st
+    if f in ("fcvt_d2s", "fcvt_s2d"):
+        src_double = f == "fcvt_d2s"
+        src, dst = (kw["dn"], kw["sd"]) if src_double else (kw["sn"], kw["dd"])
+        if rng.random() < 0.5:
+            value = _nice_single(rng)  # exactly representable in both precisions
+        else:
+            value = math.ldexp((rng.random() + 1.0) * (-1.0 if rng.random() < 0.5 else 1.0), rng.randint(-100, 100))
+        _seed_fp(before, src, src_double, value)
+        value = _read_fp(before, src, src_double)
+        st = start()
+        st.v[dst] = _fp_bits(value, not src_double)
+        return st
+    if f in ("fcmp", "fcmpe", "fcmp_zero", "fcmpe_zero"):
+        rn = kw["rn"]
+        pick = _nice_double if dbl else _nice_single
+        a = pick(rng)
+        r = rng.random()
+        if r < 0.1:
+            a = float("nan")
+        elif r < 0.2:
+            a = 0.0 if rng.random() < 0.5 else -0.0
+        _seed_fp(before, rn, dbl, a)
+        if f in ("fcmp", "fcmpe"):
+            rm = kw["rm"]
+            _seed_fp(before, rm, dbl, pick(rng) if rng.random() < 0.7 else a)
+            a, b = _read_fp(before, rn, dbl), _read_fp(before, rm, dbl)
+        else:
+            a, b = _read_fp(before, rn, dbl), 0.0
+        st = start()
+        if math.isnan(a) or math.isnan(b):
+            st.nzcv = 0b0011
+        elif a == b:
+            st.nzcv = 0b0110
+        elif a < b:
+            st.nzcv = 0b1000
+        else:
+            st.nzcv = 0b0010
+        return st
+    if f in ("scvtf", "ucvtf"):
+        w = 64 if kw["is64_src"] else 32
+        i = R(kw["xn"], w)
+        if f == "scvtf":
+            i = _sx(i, w)
+        st = start()
+        st.v[kw["dd"]] = _fp_bits(sim.int_to_fp(i, dbl), dbl)
+        return st
+    if f in ("fcvtzs", "fcvtzu", "fcvtas", "fcvtms"):
+        w = 64 if kw["is64_dst"] else 32
+        r = rng.random()
+        if r < 0.05:
+            value = float("nan")
+        elif r < 0.1:
+            value = math.ldexp(1.0, 100) * (-1.0 if rng.random() < 0.5 else 1.0)  # saturates
+        else:
+            limit = 1 << (40 if (w == 64 and dbl) else 20)
+            value = float(rng.randint(-limit, limit)) + rng.choice((0.0, 0.25, 0.5, 0.75, -0.5))
+        _seed_fp(before, kw["dn"], dbl, value)
+        value = _read_fp(before, kw["dn"], dbl)
+        rounding = {"fcvtzs": "zero", "fcvtzu": "zero", "fcvtas": "nearest_away", "fcvtms": "floor"}[f]
+        st = start()
+        W(st, kw["xd"], sim.fp_to_int(value, f == "fcvtzu", w, rounding), w)
+        return st
+    if f == "fmov_to_gp":
+        st = start()
+        W(st, kw["xd"], before.v[kw["dn"]] & _ones(esize), esize)
+        return st
+    if f == "fmov_from_gp":
+        st = start()
+        st.v[kw["dd"]] = R(kw["xn"], esize)
+        return st
+    if f == "fmov_imm":
+        st = start()
+        st.v[kw["dd"]] = _fp_bits(float(kw["value"]), dbl)
+        return st
+    if f == "fcsel":
+        st = start()
+        src = kw["rn"] if cond_holds(_cond_code(kw["cond"]), before.nzcv) else kw["rm"]
+        st.v[kw["rd"]] = before.v[src] & _ones(esize)
+        return st
+    raise AssertionError("no expectation model for encoder function %r" % f)
+
+
+def state_diff(expected: sim.State, actual: sim.State) -> List[str]:
+    out: List[str] = []
+    for i in range(31):
+        if expected.x[i] != actual.x[i]:
+            out.append("x%d: expected %#x, got %#x" % (i, expected.x[i], actual.x[i]))
+    if expected.sp != actual.sp:
+        out.append("sp: expected %#x, got %#x" % (expected.sp, actual.sp))
+    if expected.pc != actual.pc:
+        out.append("pc: expected %#x, got %#x" % (expected.pc, actual.pc))
+    if expected.nzcv != actual.nzcv:
+        out.append("nzcv: expected %04b, got %04b" % (expected.nzcv, actual.nzcv))
+    for i in range(32):
+        if expected.v[i] != actual.v[i]:
+            out.append("v%d: expected %#x, got %#x" % (i, expected.v[i], actual.v[i]))
+    if expected.mem != actual.mem:
+        addrs = sorted(set(expected.mem) | set(actual.mem))
+        diffs = [a for a in addrs if expected.mem.get(a) != actual.mem.get(a)]
+        out.append("memory differs at %s" % ", ".join("%#x (expected %r, got %r)" % (a, expected.mem.get(a), actual.mem.get(a)) for a in diffs[:4]))
+    if expected.sysreg != actual.sysreg:
+        out.append("system registers: expected %r, got %r" % (expected.sysreg, actual.sysreg))
+    if expected.exclusive != actual.exclusive:
+        out.append("exclusive monitor: expected %r, got %r" % (expected.exclusive, actual.exclusive))
+    return out
+
+
+def check_semantics(case: Case, rng: random.Random) -> Optional[str]:
+    """Run one case on the interpreter; ``None`` when it matches the expectation model."""
+    try:
+        word = case.call()
+    except ValueError:
+        return None  # operand sets the encoder rejects are reported by the round-trip tests
+    if word is None:
+        return None
+    before = random_state(rng)
+    expected: Any
+    actual: Any
+    try:
+        expected = expected_state(case, before, rng)
+    except sim.Trap as trap:
+        expected = trap
+    try:
+        actual = sim.step(before, word)
+    except sim.Trap as trap:
+        actual = trap
+    except sim.Unsupported as exc:
+        return "%s -> %#010x (%s): interpreter rejects the word: %s" % (case.describe(), word, dec.disasm(word), exc)
+    if isinstance(expected, sim.Trap) or isinstance(actual, sim.Trap):
+        if (isinstance(expected, sim.Trap) and isinstance(actual, sim.Trap)
+                and (expected.kind, expected.imm16) == (actual.kind, actual.imm16)):
+            return None
+        return "%s -> %#010x: expected %r, interpreter gave %r" % (case.describe(), word, expected, actual)
+    diff = state_diff(expected, actual)
+    if diff:
+        return "%s -> %#010x (%s): %s" % (case.describe(), word, dec.disasm(word), "; ".join(diff[:4]))
+    return None
+
+
+def run_semantics(cases: Sequence[Case], what: str) -> Tuple[int, int, List[str]]:
+    rng = random.Random("%d/semantics/%s" % (SEED, what))
+    problems: List[str] = []
+    by_func: Dict[str, int] = {}
+    executed = 0
+    for case in cases:
+        problem = check_semantics(case, rng)
+        executed += 1
+        if problem:
+            by_func[case.func] = by_func.get(case.func, 0) + 1
+            if by_func[case.func] <= 3:
+                problems.append(problem)
+    return executed, sum(by_func.values()), problems
+
+
+class TestSemantics(unittest.TestCase):
+    """Arguments -> promised effect  ==  raw word -> Arm ARM pseudocode effect."""
+
+    PER_FUNCTION = 250
+
+    def _run(self, cases: Sequence[Case], what: str, minimum: int) -> None:
+        executed, bad, problems = run_semantics(cases, what)
+        self.assertGreaterEqual(executed, minimum, what)
+        if problems:
+            self.fail("%d of %d %s cases disagree with the interpreter\n%s" % (bad, executed, what, "\n".join(problems)))
+
+    def test_every_function_sampled(self) -> None:
+        by_func: Dict[str, List[Case]] = {}
+        for c in build_cases():
+            by_func.setdefault(c.func, []).append(c)
+        rng = random.Random(SEED + 3)
+        picks: List[Case] = []
+        for name in sorted(by_func):
+            group = by_func[name]
+            if len(group) <= self.PER_FUNCTION:
+                picks.extend(group)
+            else:
+                picks.extend(group[:25])
+                picks.extend(rng.sample(group[25:], self.PER_FUNCTION - 25))
+        self.assertEqual(sorted(by_func), sorted(SPECS))
+        self._run(picks, "sampled", 25000)
+
+    def test_bitfield_sweep(self) -> None:
+        self._run(sweep_bitfield(), "bitfield", 3 * (64 * 64 + 32 * 32))
+
+    def test_logical_immediate_sweep(self) -> None:
+        self._run([c for c in sweep_logical_imm() if c.func in ("and_imm", "ands_imm")], "logical-imm", 2 * (5334 + 1302))
+
+    def test_register_operand_sweeps(self) -> None:
+        self._run(sweep_shifted_regs() + sweep_extended_regs(), "shifted/extended", 5000)
+
+    def test_memory_sweeps(self) -> None:
+        cases = sweep_ldst_reg() + sweep_pairs() + sweep_ldst_imm9()
+        cases += [c for i, c in enumerate(sweep_ldst_uimm12()) if i % 4 == 0]
+        self._run(cases, "memory", 25000)
+
+    def test_branch_and_small_field_sweeps(self) -> None:
+        self._run(sweep_branches() + sweep_small_fields() + sweep_movewide()[::7], "branches/small", 12000)
+
+
+class TestMovImmOnInterpreter(unittest.TestCase):
+    def test_sequences(self) -> None:
+        rng = random.Random(SEED + 4)
+        values = [0, 1, -1, 0xFFFF, 0x10000, 0xFFFF0000, 0x12345678, 0xDEADBEEF, 0x8000000000000001,
+                  0xFFFF00000000FFFF, 0x0000FFFF0000FFFF, 0x123456789ABCDEF0, -(1 << 63), 0x7FFFFFFFFFFFFFFF]
+        values += [rng.getrandbits(64) for _ in range(300)] + [_signed_rand(rng, 64) for _ in range(300)]
+        for value in values:
+            for is64 in (True, False):
+                if not is64 and not -(1 << 31) <= value <= 0xFFFFFFFF:
+                    continue
+                rd = rng.randrange(32)
+                words = enc.mov_imm(rd, value, is64)
+                before = random_state(rng)
+                expected = before.copy()
+                expected.pc = (before.pc + 4 * len(words)) & M64
+                if rd != 31:
+                    expected.x[rd] = value & _mask(is64)
+                after = sim.run(before, words)
+                self.assertEqual(state_diff(expected, after), [], "mov_imm(%d, %#x, %r)" % (rd, value, is64))
+
+
+class TestArgumentContradictions(unittest.TestCase):
+    """An argument the encoder cannot honour must raise, never be ignored."""
+
+    def test_ldst_width_must_agree_with_size(self) -> None:
+        for fn in (enc.ldr_imm, enc.str_imm):
+            for size in (1, 2, 4):
+                with self.assertRaises(ValueError):
+                    fn(0, 1, 0, size, True)
+                self.assertEqual(fn(0, 1, 0, size, False), fn(0, 1, 0, size))
+            with self.assertRaises(ValueError):
+                fn(0, 1, 0, 8, False)
+            self.assertEqual(fn(0, 1, 0, 8, True), fn(0, 1, 0, 8))
+            self.assertEqual(fn(0, 1), fn(0, 1, 0, 8, True))
+
+
+# ----------------------------------------------------------------------------------------
+# Round 3: instruction words recalled from real assembler / objdump output
+# ----------------------------------------------------------------------------------------
+#
+# Typical compiler output (frame setup, spills, address materialisation, atomics, system
+# register reads) as it appears in disassembly listings, re-derived from the encoding
+# diagrams in the comments where the word is not obvious.  The encoder must produce every
+# word, the oracle must print the listed text, the interpreter must execute the word.
+# One entry was corrected during the round: ``orr x8, xzr, #0xffffffff`` had been written
+# in its canonical spelling, but 0xffffffff (S = 31) is neither a single MOVZ nor a single
+# MOVN, so MoveWidePreferred() is FALSE and the MOV alias is the preferred rendering.
+
+GOLDEN3: List[Tuple[str, int, Callable[[], Optional[int]]]] = [
+    # frame setup / teardown: imm7 = -4 -> 0x7C << 15 = 0x3E0000 on 0xA9800000 (pre-index)
+    ("stp x29, x30, [sp, #-32]!", 0xA9BE7BFD, lambda: enc.stp(29, 30, 31, -32, "pre")),
+    ("ldp x29, x30, [sp], #32", 0xA8C27BFD, lambda: enc.ldp(29, 30, 31, 32, "post")),
+    ("sub sp, sp, #48", 0xD100C3FF, lambda: enc.sub_imm(31, 31, 48)),
+    ("add sp, sp, #48", 0x9100C3FF, lambda: enc.add_imm(31, 31, 48)),
+    ("str x19, [sp, #16]", 0xF9000BF3, lambda: enc.str_imm(19, 31, 16, 8)),
+    ("ldr x19, [sp, #16]", 0xF9400BF3, lambda: enc.ldr_imm(19, 31, 16, 8)),
+    ("str xzr, [sp, #8]", 0xF90007FF, lambda: enc.str_imm(31, 31, 8, 8)),
+    ("stp w8, w9, [sp, #16]", 0x290227E8, lambda: enc.stp(8, 9, 31, 16, "offset", False)),
+    ("ldp d8, d9, [sp, #16]", 0x6D4127E8, lambda: enc.ldp_fp(8, 9, 31, 16)),
+    ("str d0, [sp, #8]", 0xFD0007E0, lambda: enc.str_fp(0, 31, 8)),
+    ("ldr d0, [sp, #8]", 0xFD4007E0, lambda: enc.ldr_fp(0, 31, 8)),
+    ("ldr x8, [sp], #16", 0xF84107E8, lambda: enc.ldr_post(8, 31, 16, 8)),
+    ("str x8, [sp, #-16]!", 0xF81F0FE8, lambda: enc.str_pre(8, 31, -16, 8)),
+    # address materialisation and indirect calls (Windows import thunks)
+    ("adrp x8, #+0", 0x90000008, lambda: enc.adrp(8, 0)),
+    ("adr x8, #+16", 0x10000088, lambda: enc.adr(8, 16)),
+    ("ldr x8, [x8]", 0xF9400108, lambda: enc.ldr_imm(8, 8, 0, 8)),
+    ("blr x8", 0xD63F0100, lambda: enc.blr(8)),
+    ("mov x0, #0x1234", 0xD2824680, lambda: enc.movz(0, 0x1234)),
+    ("movk x0, #0x5678, lsl #16", 0xF2AACF00, lambda: enc.movk(0, 0x5678, 16)),
+    ("mov x8, #0xffffffffffffffff", 0x92800008, lambda: enc.movn(8, 0)),
+    ("mov w8, #0xffffffff", 0x12800008, lambda: enc.movn(8, 0, 0, False)),
+    ("mov x8, #0xffffffff", 0xB2407FE8, lambda: enc.orr_imm(8, 31, 0xFFFFFFFF)),
+    ("mov x8, #0x8000000000000000", 0xD2F00008, lambda: enc.movz(8, 0x8000, 48)),
+    # loads / stores of every width
+    ("ldr w8, [x0, #4]", 0xB9400408, lambda: enc.ldr_imm(8, 0, 4, 4)),
+    ("strb w8, [x0]", 0x39000008, lambda: enc.str_imm(8, 0, 0, 1)),
+    ("ldrb w8, [x0, #1]", 0x39400408, lambda: enc.ldr_imm(8, 0, 1, 1)),
+    ("ldrh w8, [x0, #2]", 0x79400408, lambda: enc.ldr_imm(8, 0, 2, 2)),
+    ("strh w8, [x0]", 0x79000008, lambda: enc.str_imm(8, 0, 0, 2)),
+    ("ldrsb w8, [x0]", 0x39C00008, lambda: enc.ldrsb(8, 0, 0, False)),
+    ("ldrsh w8, [x0]", 0x79C00008, lambda: enc.ldrsh(8, 0, 0, False)),
+    ("ldrsw x8, [x0, #4]", 0xB9800408, lambda: enc.ldrsw(8, 0, 4)),
+    ("ldr x0, [x9, x8, lsl #3]", 0xF8687920, lambda: enc.ldr_reg(0, 9, 8, 8, True)),
+    ("ldr w8, [x9, w8, uxtw #2]", 0xB8685928, lambda: enc.ldr_reg(8, 9, 8, 4, True, "UXTW")),
+    ("ldrsw x8, [x9, w8, sxtw #2]", 0xB8A8D928, lambda: enc.ldrsw_reg(8, 9, 8, True, "SXTW")),
+    ("ldur x8, [x0, #-8]", 0xF85F8008, lambda: enc.ldur(8, 0, -8, 8)),
+    ("stur w8, [x0, #-4]", 0xB81FC008, lambda: enc.stur(8, 0, -4, 4)),
+    # arithmetic and logic on W registers
+    ("and w8, w8, #0xff", 0x12001D08, lambda: enc.and_imm(8, 8, 0xFF, False)),
+    ("orr w8, w8, #0x1", 0x32000108, lambda: enc.orr_imm(8, 8, 1, False)),
+    ("eor w8, w8, #0x1", 0x52000108, lambda: enc.eor_imm(8, 8, 1, False)),
+    ("tst w8, #0x1", 0x7200011F, lambda: enc.tst_imm(8, 1, False)),
+    # 61 ones from bit 3: N=1 immr=61 (0x3D0000) imms=60 (0xF000)
+    ("and x8, x8, #0xfffffffffffffff8", 0x927DF108, lambda: enc.and_imm(8, 8, -8)),
+    ("cmp w8, #0", 0x7100011F, lambda: enc.cmp_imm(8, 0, False, False)),
+    ("sub w8, w8, #1", 0x51000508, lambda: enc.sub_imm(8, 8, 1, False, False)),
+    ("add w8, w8, #1", 0x11000508, lambda: enc.add_imm(8, 8, 1, False, False)),
+    ("neg w8, w8", 0x4B0803E8, lambda: enc.neg(8, 8, False)),
+    ("bic w8, w8, w9", 0x0A290108, lambda: enc.bic_reg(8, 8, 9, "LSL", 0, False)),
+    ("orn w8, w8, w9", 0x2A290108, lambda: enc.orn_reg(8, 8, 9, "LSL", 0, False)),
+    ("eon w8, w8, w9", 0x4A290108, lambda: enc.eon_reg(8, 8, 9, "LSL", 0, False)),
+    ("ands w8, w8, w9", 0x6A090108, lambda: enc.ands_reg(8, 8, 9, "LSL", 0, False)),
+    ("adds w8, w8, w9", 0x2B090108, lambda: enc.adds_reg(8, 8, 9, "LSL", 0, False)),
+    ("subs w8, w8, w9", 0x6B090108, lambda: enc.subs_reg(8, 8, 9, "LSL", 0, False)),
+    ("cmn w8, w9", 0x2B09011F, lambda: enc.cmn_reg(8, 9, "LSL", 0, False)),
+    ("add x8, x9, x8, lsl #3", 0x8B080D28, lambda: enc.add_reg(8, 9, 8, "LSL", 3)),
+    # shifts, bitfields, extends
+    ("sxtw x8, w8", 0x93407D08, lambda: enc.sxtw(8, 8)),
+    ("lsl x8, x8, #3", 0xD37DF108, lambda: enc.lsl_imm(8, 8, 3)),
+    ("lsr w8, w8, #1", 0x53017D08, lambda: enc.lsr_imm(8, 8, 1, False)),
+    ("asr w8, w8, #31", 0x131F7D08, lambda: enc.asr_imm(8, 8, 31, False)),
+    ("ubfx w8, w8, #4, #4", 0x53041D08, lambda: enc.ubfx(8, 8, 4, 4, False)),
+    ("extr x8, x9, x8, #8", 0x93C82128, lambda: enc.extr(8, 9, 8, 8)),
+    ("ror x8, x8, #8", 0x93C82108, lambda: enc.ror_imm(8, 8, 8)),
+    ("clz w8, w8", 0x5AC01108, lambda: enc.clz(8, 8, False)),
+    ("rbit w8, w8", 0x5AC00108, lambda: enc.rbit(8, 8, False)),
+    ("rev w8, w8", 0x5AC00908, lambda: enc.rev(8, 8, False)),
+    ("rev16 w8, w8", 0x5AC00508, lambda: enc.rev16(8, 8, False)),
+    # multiply / divide
+    ("mul w8, w9, w8", 0x1B087D28, lambda: enc.mul(8, 9, 8, False)),
+    ("msub w8, w8, w9, w10", 0x1B09A908, lambda: enc.msub(8, 8, 9, 10, False)),
+    ("smull x8, w8, w9", 0x9B297D08, lambda: enc.smull(8, 8, 9)),
+    ("umulh x8, x8, x9", 0x9BC97D08, lambda: enc.umulh(8, 8, 9)),
+    ("udiv w8, w8, w9", 0x1AC90908, lambda: enc.udiv(8, 8, 9, False)),
+    ("sdiv w8, w8, w9", 0x1AC90D08, lambda: enc.sdiv(8, 8, 9, False)),
+    # conditional
+    ("csinc w0, w8, wzr, ne", 0x1A9F1500, lambda: enc.csinc(0, 8, 31, "ne", False)),
+    ("cset w8, lt", 0x1A9FA7E8, lambda: enc.cset(8, "lt", False)),
+    ("csel w8, w9, w8, eq", 0x1A880128, lambda: enc.csel(8, 9, 8, "eq", False)),
+    ("cneg w8, w9, eq", 0x5A891528, lambda: enc.cneg(8, 9, "eq", False)),
+    ("csetm w8, eq", 0x5A9F13E8, lambda: enc.csetm(8, "eq", False)),
+    # branches
+    ("cbnz w9, #-8", 0x35FFFFC9, lambda: enc.cbnz(9, -2, False)),
+    ("tbnz w8, #0, #+8", 0x37000048, lambda: enc.tbnz(8, 0, 2)),
+    ("tbz x8, #63, #+8", 0xB6F80048, lambda: enc.tbz(8, 63, 2)),
+    ("cbz x8, #+8", 0xB4000048, lambda: enc.cbz(8, 2)),
+    ("b #+16", 0x14000004, lambda: enc.b(4)),
+    ("bl #+16", 0x94000004, lambda: enc.bl(4)),
+    # floating point
+    ("scvtf d0, w8", 0x1E620100, lambda: enc.scvtf(0, 8, True, False)),
+    ("ucvtf d0, x8", 0x9E630100, lambda: enc.ucvtf(0, 8)),
+    ("fcvtzs w8, d0", 0x1E780008, lambda: enc.fcvtzs(8, 0, False, True)),
+    ("fadd d0, d0, d1", 0x1E612800, lambda: enc.fadd(0, 0, 1)),
+    ("fmul d0, d0, d1", 0x1E610800, lambda: enc.fmul(0, 0, 1)),
+    ("fdiv d0, d0, d1", 0x1E611800, lambda: enc.fdiv(0, 0, 1)),
+    ("fsub d0, d0, d1", 0x1E613800, lambda: enc.fsub(0, 0, 1)),
+    ("fmov s0, w8", 0x1E270100, lambda: enc.fmov_from_gp(0, 8, False)),
+    ("fmov w8, s0", 0x1E260008, lambda: enc.fmov_to_gp(8, 0, False)),
+    ("fmov d0, #2.0", 0x1E601000, lambda: enc.fmov_imm(0, 2.0)),
+    ("fcsel d0, d1, d2, gt", 0x1E62CC20, lambda: enc.fcsel(0, 1, 2, "gt")),
+    ("fsqrt d0, d1", 0x1E61C020, lambda: enc.fsqrt(0, 1)),
+    ("fneg d0, d0", 0x1E614000, lambda: enc.fneg(0, 0)),
+    ("fcvt s0, d0", 0x1E624000, lambda: enc.fcvt_d2s(0, 0)),
+    ("fcvt d0, s0", 0x1E22C000, lambda: enc.fcvt_s2d(0, 0)),
+    # atomics, barriers, system
+    ("ldaxr w8, [x0]", 0x885FFC08, lambda: enc.ldaxr(8, 0, 4)),
+    ("stlxr w9, w8, [x0]", 0x8809FC08, lambda: enc.stlxr(9, 8, 0, 4)),
+    ("ldar w8, [x0]", 0x88DFFC08, lambda: enc.ldar(8, 0, 4)),
+    ("stlr w8, [x0]", 0x889FFC08, lambda: enc.stlr(8, 0, 4)),
+    ("dmb ishld", 0xD50339BF, lambda: enc.dmb("ISHLD")),
+    ("dsb sy", 0xD5033F9F, lambda: enc.dsb("SY")),
+    ("brk #61440", 0xD43E0000, lambda: enc.brk(0xF000)),
+    ("mrs x8, tpidr_el0", 0xD53BD048, lambda: enc.mrs_tpidr_el0(8)),
+    # system registers: 1101010100 1 1 o0 op1 CRn CRm op2 Rt = 0xD5300000 | o0<<19 | op1<<16 | CRn<<12 | CRm<<8 | op2<<5
+    ("mrs x0, cntvct_el0", 0xD53BE040, lambda: enc.mrs(0, 3, 3, 14, 0, 2)),
+    ("mrs x0, cntfrq_el0", 0xD53BE000, lambda: enc.mrs(0, 3, 3, 14, 0, 0)),
+    ("mrs x0, tpidrro_el0", 0xD53BD060, lambda: enc.mrs(0, 3, 3, 13, 0, 3)),
+    ("mrs x0, fpcr", 0xD53B4400, lambda: enc.mrs(0, 3, 3, 4, 4, 0)),
+    ("mrs x0, fpsr", 0xD53B4420, lambda: enc.mrs(0, 3, 3, 4, 4, 1)),
+    ("mrs x0, midr_el1", 0xD5380000, lambda: enc.mrs(0, 3, 0, 0, 0, 0)),
+    ("mrs x0, ctr_el0", 0xD53B0020, lambda: enc.mrs(0, 3, 3, 0, 0, 1)),
+    ("mrs x0, dczid_el0", 0xD53B00E0, lambda: enc.mrs(0, 3, 3, 0, 0, 7)),
+    ("msr fpcr, x1", 0xD51B4401, lambda: enc.msr(3, 3, 4, 4, 0, 1)),
+]
+
+
+class TestGoldenVectors3(unittest.TestCase):
+    def test_table_shape(self) -> None:
+        self.assertGreaterEqual(len(GOLDEN3), 100)
+        words = [w for _, w, _ in GOLDEN3]
+        self.assertEqual(len(words), len(set(words)), "duplicate words")
+        self.assertEqual(set(words) & {w for _, w, _ in GOLDEN}, set(), "already covered by GOLDEN")
+
+    def test_encoder_matches(self) -> None:
+        bad = ["%-32s expected %#010x, encoder gave %s" % (t, w, "None" if g is None else "%#010x" % g)
+               for t, w, thunk in GOLDEN3 for g in [thunk()] if g != w]
+        self.assertEqual(bad, [], "\n" + "\n".join(bad))
+
+    def test_oracle_disassembles(self) -> None:
+        bad = ["%#010x expected %r, oracle gave %r" % (w, t, d) for t, w, _ in GOLDEN3 for d in [dec.disasm(w)] if d != t]
+        self.assertEqual(bad, [], "\n" + "\n".join(bad))
+
+    def test_interpreter_executes_every_golden_word(self) -> None:
+        rng = random.Random(SEED + 5)
+        for text, word, _ in GOLDEN + GOLDEN3:
+            state = random_state(rng)
+            state.exclusive = True
+            try:
+                after = sim.step(state, word)
+            except sim.Trap:
+                continue
+            except sim.Unsupported as exc:
+                self.fail("%#010x (%s): %s" % (word, text, exc))
+            self.assertNotEqual(dec.decode(word).mnemonic, "unknown", text)
+            # a branch may land anywhere (even on itself); everything else advances by one word
+            if not text.split()[0].startswith(("b", "cb", "tb", "ret")):
+                self.assertEqual(after.pc, (state.pc + 4) & M64, text)
+
+
+class TestInterpreterSanity(unittest.TestCase):
+    """Hand-computed effects of hand-assembled words guard the third reference itself."""
+
+    def _fresh(self) -> sim.State:
+        st = sim.State()
+        st.pc, st.sp = 0x10000, 0x7FFF0
+        for i in range(31):
+            st.x[i] = (0x1111111111111111 * (i + 1)) & M64
+        return st
+
+    def test_integer(self) -> None:
+        st = self._fresh()
+        st = sim.step(st, 0xD2824680)          # mov x0, #0x1234
+        st = sim.step(st, 0xF2AACF00)          # movk x0, #0x5678, lsl #16
+        self.assertEqual(st.x[0], 0x56781234)
+        st = sim.step(st, 0x9100C3FF)          # add sp, sp, #48
+        self.assertEqual(st.sp, 0x7FFF0 + 48)
+        st.x[8] = 1
+        st = sim.step(st, 0x71000508)          # subs w8, w8, #1
+        self.assertEqual((st.x[8], st.nzcv), (0, 0b0110))
+        st.x[8] = 0x123456789ABF
+        st = sim.step(st, 0x927DF108)          # and x8, x8, #-8
+        self.assertEqual(st.x[8], 0x123456789AB8)
+        st.x[8] = 0x8000000000000001
+        st = sim.step(st, 0xD37DF108)          # lsl x8, x8, #3  (ubfm #61, #60)
+        self.assertEqual(st.x[8], 8)
+        st.x[8] = 0x80000000
+        st = sim.step(st, 0x131F7D08)          # asr w8, w8, #31
+        self.assertEqual(st.x[8], 0xFFFFFFFF)
+        st.x[8] = 0x1234567880000000
+        st = sim.step(st, 0x93407D08)          # sxtw x8, w8
+        self.assertEqual(st.x[8], 0xFFFFFFFF80000000)
+        st.x[0], st.x[1] = M64, 0x12
+        st = sim.step(st, 0xB3781C20)          # bfi x0, x1, #8, #8
+        self.assertEqual(st.x[0], 0xFFFFFFFFFFFF12FF)
+        st.x[9], st.x[8] = 0x1122334455667788, 0x99AABBCCDDEEFF00
+        st = sim.step(st, 0x93C82128)          # extr x8, x9, x8, #8
+        self.assertEqual(st.x[8], 0x8899AABBCCDDEEFF)
+        st.pc = 0x10ABC
+        st = sim.step(st, 0xB0000008)          # adrp x8, #+1
+        self.assertEqual(st.x[8], 0x11000)
+        st.x[1], st.x[2] = 10, 0xFF
+        st = sim.step(st, 0x0B228820)          # add w0, w1, w2, sxtb #2  (0xFF -> -1 << 2)
+        self.assertEqual(st.x[0], 6)
+        st.x[8], st.x[9] = 0xFFFFFFFE, 3
+        st = sim.step(st, 0x9B297D08)          # smull x8, w8, w9
+        self.assertEqual(st.x[8], (-6) & M64)
+        st.x[8], st.x[9] = (-7) & 0xFFFFFFFF, 2
+        st = sim.step(st, 0x1AC90D08)          # sdiv w8, w8, w9
+        self.assertEqual(st.x[8], (-3) & 0xFFFFFFFF)
+        st.x[1] = 0xFFFFFFFFFFFFFFF0
+        st = sim.step(st, 0xDAC01420)          # cls x0, x1
+        self.assertEqual(st.x[0], 59)
+        st.nzcv = 0b1000
+        st = sim.step(st, 0x1A9FA7E8)          # cset w8, lt  (N != V)
+        self.assertEqual(st.x[8], 1)
+        st.nzcv = 0b0100
+        st = sim.step(st, 0x54000041)          # b.ne #+8 not taken
+        self.assertEqual(st.pc, st.pc)
+        pc = st.pc
+        st.nzcv = 0
+        st = sim.step(st, 0x54000041)          # b.ne #+8 taken
+        self.assertEqual(st.pc, pc + 8)
+
+    def test_memory_and_system(self) -> None:
+        st = self._fresh()
+        st.x[29], st.x[30] = 0xAAAA, 0xBBBB
+        st = sim.step(st, 0xA9BE7BFD)          # stp x29, x30, [sp, #-32]!
+        self.assertEqual(st.sp, 0x7FFF0 - 32)
+        st.x[29] = st.x[30] = 0
+        st = sim.step(st, 0xA8C27BFD)          # ldp x29, x30, [sp], #32
+        self.assertEqual((st.sp, st.x[29], st.x[30]), (0x7FFF0, 0xAAAA, 0xBBBB))
+        st.x[9], st.x[8] = 0x3000, 0xFFFFFFFF
+        _store(st, 0x2FFC, 4, 0x7FFFFFFF)
+        st = sim.step(st, 0xB8A8D928)          # ldrsw x8, [x9, w8, sxtw #2]  (w8 = -1)
+        self.assertEqual(st.x[8], 0x7FFFFFFF)
+        st.x[0] = 0x5000
+        _store(st, 0x5000, 4, 0x11)
+        st = sim.step(st, 0x885FFC08)          # ldaxr w8, [x0]
+        self.assertEqual((st.x[8], st.exclusive), (0x11, True))
+        st.x[8] = 0x22
+        st = sim.step(st, 0x8809FC08)          # stlxr w9, w8, [x0]
+        self.assertEqual((st.x[9], st.mem[0x5000], st.exclusive), (0, 0x22, False))
+        st = sim.step(st, 0x8809FC08)          # fails without the monitor
+        self.assertEqual(st.x[9], 1)
+        st.x[2] = 0x60000000
+        st = sim.step(st, 0xD51B4202)          # msr nzcv, x2
+        self.assertEqual(st.nzcv, 0b0110)
+        st = sim.step(st, 0xD53B4200)          # mrs x0, nzcv
+        self.assertEqual(st.x[0], 0x60000000)
+        with self.assertRaises(sim.Trap):
+            sim.step(st, 0xD4000001)           # svc #0
+
+    def test_floating_point(self) -> None:
+        st = self._fresh()
+        st = sim.step(st, 0x1E601000)          # fmov d0, #2.0
+        st = sim.step(st, 0x1E6E1001)          # fmov d1, #1.0
+        st = sim.step(st, 0x1E612800)          # fadd d0, d0, d1
+        self.assertEqual(sim.bits_f64(st.v[0]), 3.0)
+        st = sim.step(st, 0x1E780008)          # fcvtzs w8, d0
+        self.assertEqual(st.x[8], 3)
+        st = sim.step(st, 0x1E612000)          # fcmp d0, d1 -> greater
+        self.assertEqual(st.nzcv, 0b0010)
+        st = sim.step(st, 0x1E2C1002)          # fmov s2, #0.5
+        st = sim.step(st, 0x1E220840)          # fmul s0, s2, s2
+        self.assertEqual((sim.bits_f32(st.v[0]), st.v[0] >> 32), (0.25, 0))
+        st.x[8] = (-5) & 0xFFFFFFFF
+        st = sim.step(st, 0x1E620100)          # scvtf d0, w8
+        self.assertEqual(sim.bits_f64(st.v[0]), -5.0)
+        st.v[0] = 0x0102030405060708
+        st = sim.step(st, 0xFD0007E0)          # str d0, [sp, #8]
+        st = sim.step(st, 0xBD400BE1)          # ldr s1, [sp, #8]
+        self.assertEqual(st.v[1], 0x05060708)
+        st.v[1] = sim.f64_bits(1.5)
+        st = sim.step(st, 0x1E624020)          # fcvt s0, d1
+        self.assertEqual(st.v[0], sim.f32_bits(1.5))
 
 
 # ----------------------------------------------------------------------------------------
