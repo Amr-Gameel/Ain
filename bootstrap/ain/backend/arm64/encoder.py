@@ -167,12 +167,53 @@ def _sfield(value: int, bits: int, name: str) -> int:
     return value & ((1 << bits) - 1)
 
 
+def _flag(value: object, name: str) -> bool:
+    """Validate a boolean flag argument (``True``/``False``; ``0``/``1`` accepted).
+
+    A flag selects an *encoding* -- register width, a shift, offset scaling --
+    so a non-boolean value in a flag position is almost always an argument that
+    landed in the wrong slot, and used to be swallowed by a plain truth test:
+    ``ldr_reg(rt, rn, rm, 8, "LSL")`` (the extend string in the ``scaled`` slot)
+    silently scaled the offset, ``stp(rt, rt2, rn, 16, "pre", 8)`` (a size in
+    the ``is64`` slot) silently encoded the 64-bit form.  Both now raise, in the
+    spirit of the ``ldr_imm(size=4, is64=True)`` contradiction check.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    raise ValueError(
+        f"{name} must be a bool, got {value!r}; it selects an encoding, not a value "
+        "(a misplaced positional argument?)"
+    )
+
+
+def _alias_flag(value: bool, alias: Optional[bool], name: str, alias_name: str, default: bool) -> bool:
+    """Resolve a flag that may also be given through a keyword-only alias.
+
+    Trailing flags are positional for backwards compatibility and their order is
+    not the same in every function (``fcvtzs(..., is64_dst, is_double)`` versus
+    ``scvtf(..., is_double, is64_src)``), so each such flag also has a
+    keyword-only alias with one canonical spelling.  The alias wins when given.
+    A contradiction that can be *proved* -- the positional flag differs from its
+    own default, so it was passed explicitly, and the alias says the opposite --
+    is rejected rather than silently resolved.
+    """
+    flag = _flag(value, name)
+    if alias is None:
+        return flag
+    resolved = _flag(alias, alias_name)
+    if flag != resolved and flag != default:
+        raise ValueError(f"{name}={value!r} contradicts {alias_name}={alias!r}")
+    return resolved
+
+
 def _sf(is64: bool) -> int:
-    return 1 if is64 else 0
+    return 1 if _flag(is64, "is64") else 0
 
 
 def _bits(is64: bool) -> int:
-    return 64 if is64 else 32
+    return 64 if _flag(is64, "is64") else 32
 
 
 def _cond(cond: Union[int, str]) -> int:
@@ -202,12 +243,12 @@ def _size_code(size: int) -> int:
 
 
 def _fp_size_code(is_double: bool) -> int:
-    return 3 if is_double else 2
+    return 3 if _flag(is_double, "is_double") else 2
 
 
 def _fp_type(is_double: bool) -> int:
     """``type`` field of the scalar FP data-processing classes (00 = S, 01 = D)."""
-    return 1 if is_double else 0
+    return 1 if _flag(is_double, "is_double") else 0
 
 
 # ---------------------------------------------------------------------------
@@ -260,6 +301,13 @@ def mov_imm(rd: int, value: int, is64: bool = True) -> List[int]:
     many 16-bit chunks are ``0x0000`` as are ``0xFFFF``, otherwise with MOVN,
     and one MOVK follows for every remaining chunk that the first instruction
     did not already produce.
+
+    This is the shortest *move-wide* sequence, which is not always the shortest
+    sequence: ``0x5555555555555555`` needs four MOVZ/MOVK words but is one
+    ``orr x0, xzr, #0x5555555555555555``, and a value that fits in 32 bits can
+    be cheaper written to Wd (a W write zero-extends into Xd).
+    :func:`ain.backend.arm64.asm.materialise_imm` picks the shortest of the
+    three; use it when code size matters and the instruction class does not.
     """
     _reg(rd, "rd")
     if not _is_int(value):
@@ -310,41 +358,55 @@ def _addsub_imm(op: int, s_flag: int, rd: int, rn: int, imm12: int, shift12: boo
         | (op << 30)
         | (s_flag << 29)
         | (0b100010 << 23)
-        | ((1 if shift12 else 0) << 22)
+        | ((1 if _flag(shift12, "shift12") else 0) << 22)
         | (_ufield(imm12, 12, "imm12") << 10)
         | (_reg(rn, "rn") << 5)
         | _reg(rd, "rd")
     )
 
 
-def add_imm(rd: int, rn: int, imm12: int, shift12: bool = False, is64: bool = True) -> int:
-    """ADD Rd|SP, Rn|SP, #imm12 {, LSL #12}."""
-    return _addsub_imm(0, 0, rd, rn, imm12, shift12, is64)
+def add_imm(rd: int, rn: int, imm12: int, shift12: bool = False, is64: bool = True, *,
+            lsl12: Optional[bool] = None) -> int:
+    """ADD Rd|SP, Rn|SP, #imm12 {, LSL #12}.
+
+    ``shift12`` may also be spelled ``lsl12=`` (keyword-only), which is what the
+    fourth positional argument means: ``add_imm(0, 1, 5, True)`` is
+    ``add x0, x1, #5, lsl #12`` and NOT ``add x0, x1, #5`` with a 64-bit
+    register -- write ``add_imm(0, 1, 5, lsl12=True)`` or ``is64=`` when that is
+    what you mean.  Offsets wider than 12 bits need two instructions; see
+    :func:`ain.backend.arm64.asm.addsub_imm_any`.
+    """
+    return _addsub_imm(0, 0, rd, rn, imm12, _alias_flag(shift12, lsl12, "shift12", "lsl12", False), is64)
 
 
-def adds_imm(rd: int, rn: int, imm12: int, shift12: bool = False, is64: bool = True) -> int:
-    """ADDS Rd, Rn|SP, #imm12 {, LSL #12}  (Rd = 31 is ZR)."""
-    return _addsub_imm(0, 1, rd, rn, imm12, shift12, is64)
+def adds_imm(rd: int, rn: int, imm12: int, shift12: bool = False, is64: bool = True, *,
+             lsl12: Optional[bool] = None) -> int:
+    """ADDS Rd, Rn|SP, #imm12 {, LSL #12}  (Rd = 31 is ZR; ``lsl12`` as for :func:`add_imm`)."""
+    return _addsub_imm(0, 1, rd, rn, imm12, _alias_flag(shift12, lsl12, "shift12", "lsl12", False), is64)
 
 
-def sub_imm(rd: int, rn: int, imm12: int, shift12: bool = False, is64: bool = True) -> int:
-    """SUB Rd|SP, Rn|SP, #imm12 {, LSL #12}."""
-    return _addsub_imm(1, 0, rd, rn, imm12, shift12, is64)
+def sub_imm(rd: int, rn: int, imm12: int, shift12: bool = False, is64: bool = True, *,
+            lsl12: Optional[bool] = None) -> int:
+    """SUB Rd|SP, Rn|SP, #imm12 {, LSL #12}  (``lsl12`` as for :func:`add_imm`)."""
+    return _addsub_imm(1, 0, rd, rn, imm12, _alias_flag(shift12, lsl12, "shift12", "lsl12", False), is64)
 
 
-def subs_imm(rd: int, rn: int, imm12: int, shift12: bool = False, is64: bool = True) -> int:
-    """SUBS Rd, Rn|SP, #imm12 {, LSL #12}  (Rd = 31 is ZR)."""
-    return _addsub_imm(1, 1, rd, rn, imm12, shift12, is64)
+def subs_imm(rd: int, rn: int, imm12: int, shift12: bool = False, is64: bool = True, *,
+             lsl12: Optional[bool] = None) -> int:
+    """SUBS Rd, Rn|SP, #imm12 {, LSL #12}  (Rd = 31 is ZR; ``lsl12`` as for :func:`add_imm`)."""
+    return _addsub_imm(1, 1, rd, rn, imm12, _alias_flag(shift12, lsl12, "shift12", "lsl12", False), is64)
 
 
-def cmp_imm(rn: int, imm12: int, shift12: bool = False, is64: bool = True) -> int:
-    """CMP Rn|SP, #imm12  ==  SUBS ZR, Rn, #imm12."""
-    return subs_imm(XZR, rn, imm12, shift12, is64)
+def cmp_imm(rn: int, imm12: int, shift12: bool = False, is64: bool = True, *,
+            lsl12: Optional[bool] = None) -> int:
+    """CMP Rn|SP, #imm12  ==  SUBS ZR, Rn, #imm12  (``lsl12`` as for :func:`add_imm`)."""
+    return subs_imm(XZR, rn, imm12, _alias_flag(shift12, lsl12, "shift12", "lsl12", False), is64)
 
 
-def cmn_imm(rn: int, imm12: int, shift12: bool = False, is64: bool = True) -> int:
-    """CMN Rn|SP, #imm12  ==  ADDS ZR, Rn, #imm12."""
-    return adds_imm(XZR, rn, imm12, shift12, is64)
+def cmn_imm(rn: int, imm12: int, shift12: bool = False, is64: bool = True, *,
+            lsl12: Optional[bool] = None) -> int:
+    """CMN Rn|SP, #imm12  ==  ADDS ZR, Rn, #imm12  (``lsl12`` as for :func:`add_imm`)."""
+    return adds_imm(XZR, rn, imm12, _alias_flag(shift12, lsl12, "shift12", "lsl12", False), is64)
 
 
 def mov_sp(rd: int, rn: int, is64: bool = True) -> int:
@@ -707,8 +769,35 @@ def tst_reg(rn: int, rm: int, shift_type: Union[int, str] = "LSL", amount: int =
     return ands_reg(XZR, rn, rm, shift_type, amount, is64)
 
 
-def mov_reg(rd: int, rm: int, is64: bool = True) -> int:
-    """MOV Rd, Rm  ==  ORR Rd, ZR, Rm.  (Not for SP: use :func:`mov_sp`.)"""
+def _check_not_sp(zr: bool, what: str, hint: str, **regs: int) -> None:
+    """Reject register 31 in an encoding class where 31 means ZR, not SP.
+
+    ``31`` is SP for add/sub-immediate, add/sub-extended-register and load/store
+    base registers, and ZR everywhere else, so the shifted-register and ORR
+    forms silently drop stack operations: ``add_reg(SP, SP, x1)`` encodes
+    ``add xzr, xzr, x1`` (a no-op), ``cmp_reg(SP, x1)`` encodes ``cmp xzr, x1``
+    (compares zero) and ``mov_reg(SP, x1)`` discards the move.  Pass ``zr=False``
+    to have those rejected; the default keeps the ZR forms usable (``mov x0,
+    xzr``, ``cmp x0, xzr``, ``neg``) exactly as before.
+    """
+    if zr:
+        return
+    named = [name for name, value in regs.items() if value == 31]
+    if named:
+        raise ValueError(
+            f"{what}: {', '.join(named)}=31 is the zero register here, not SP; "
+            f"{hint} (pass zr=True if the zero register is what you want)"
+        )
+
+
+def mov_reg(rd: int, rm: int, is64: bool = True, *, zr: bool = True) -> int:
+    """MOV Rd, Rm  ==  ORR Rd, ZR, Rm.  (Not for SP: use :func:`mov_sp`.)
+
+    ``zr=False`` rejects ``rd == 31`` (``mov xzr, Rm`` discards the move; the
+    stack-pointer form is :func:`mov_sp`).  ``rm == 31`` stays legal either way:
+    ``mov Rd, xzr`` is the canonical way to zero a register.
+    """
+    _check_not_sp(zr, "mov_reg", "use mov_sp(rd, rn) to move to or from SP", rd=rd)
     return orr_reg(rd, XZR, rm, "LSL", 0, is64)
 
 
@@ -743,8 +832,16 @@ def _addsub_reg(op: int, s_flag: int, rd: int, rn: int, rm: int,
     )
 
 
-def add_reg(rd: int, rn: int, rm: int, shift_type: Union[int, str] = "LSL", amount: int = 0, is64: bool = True) -> int:
-    """ADD Rd, Rn, Rm {, shift #amount}."""
+def add_reg(rd: int, rn: int, rm: int, shift_type: Union[int, str] = "LSL", amount: int = 0, is64: bool = True, *,
+            zr: bool = True) -> int:
+    """ADD Rd, Rn, Rm {, shift #amount}.
+
+    Register 31 is ZR in this class, so ``add_reg(SP, SP, x1)`` encodes
+    ``add xzr, xzr, x1`` -- a no-op that silently loses a stack adjustment.
+    Pass ``zr=False`` to have ``rd``/``rn`` = 31 rejected, or use
+    :func:`add_ext` (``add sp, sp, x1, uxtx``) / :func:`add_imm` for SP.
+    """
+    _check_not_sp(zr, "add_reg", "use add_ext(rd, rn, rm, 'UXTX') or add_imm for SP", rd=rd, rn=rn)
     return _addsub_reg(0, 0, rd, rn, rm, shift_type, amount, is64)
 
 
@@ -753,8 +850,14 @@ def adds_reg(rd: int, rn: int, rm: int, shift_type: Union[int, str] = "LSL", amo
     return _addsub_reg(0, 1, rd, rn, rm, shift_type, amount, is64)
 
 
-def sub_reg(rd: int, rn: int, rm: int, shift_type: Union[int, str] = "LSL", amount: int = 0, is64: bool = True) -> int:
-    """SUB Rd, Rn, Rm {, shift #amount}."""
+def sub_reg(rd: int, rn: int, rm: int, shift_type: Union[int, str] = "LSL", amount: int = 0, is64: bool = True, *,
+            zr: bool = True) -> int:
+    """SUB Rd, Rn, Rm {, shift #amount}  (``zr`` as for :func:`add_reg`).
+
+    ``zr=False`` rejects ``rd`` = 31; ``rn`` = 31 stays legal because
+    ``sub Rd, xzr, Rm`` is NEG (see :func:`neg`).
+    """
+    _check_not_sp(zr, "sub_reg", "use sub_ext(rd, rn, rm, 'UXTX') or sub_imm for SP", rd=rd)
     return _addsub_reg(1, 0, rd, rn, rm, shift_type, amount, is64)
 
 
@@ -763,8 +866,15 @@ def subs_reg(rd: int, rn: int, rm: int, shift_type: Union[int, str] = "LSL", amo
     return _addsub_reg(1, 1, rd, rn, rm, shift_type, amount, is64)
 
 
-def cmp_reg(rn: int, rm: int, shift_type: Union[int, str] = "LSL", amount: int = 0, is64: bool = True) -> int:
-    """CMP Rn, Rm  ==  SUBS ZR, Rn, Rm."""
+def cmp_reg(rn: int, rm: int, shift_type: Union[int, str] = "LSL", amount: int = 0, is64: bool = True, *,
+            zr: bool = True) -> int:
+    """CMP Rn, Rm  ==  SUBS ZR, Rn, Rm.
+
+    ``zr=False`` rejects ``rn`` = 31: ``cmp_reg(SP, x1)`` encodes ``cmp xzr, x1``
+    and compares zero, not the stack pointer (use ``subs_ext(XZR, SP, rm,
+    'UXTX')``).  ``rm`` = 31 stays legal (``cmp Rn, xzr``).
+    """
+    _check_not_sp(zr, "cmp_reg", "use subs_ext(XZR, SP, rm, 'UXTX') to compare SP", rn=rn)
     return subs_reg(XZR, rn, rm, shift_type, amount, is64)
 
 
@@ -1412,7 +1522,7 @@ def _ldst_regoff(size_code: int, v_bit: int, opc: int, rt: int, rn: int, rm: int
         | (1 << 21)
         | (_reg(rm, "rm") << 16)
         | (option << 13)
-        | ((1 if scaled else 0) << 12)
+        | ((1 if _flag(scaled, "scaled") else 0) << 12)
         | (0b10 << 10)
         | (_reg(rn, "rn") << 5)
         | _reg(rt, "rt")
@@ -1508,13 +1618,17 @@ def str_reg(rt: int, rn: int, rm: int, size: int = 8, scaled: bool = False, exte
 
 
 def ldrsb(rt: int, rn: int, imm: int = 0, is64: bool = True) -> int:
-    """LDRSB Rt, [Rn|SP, #imm]  (sign-extend byte to X or W)."""
-    return _ldst_uimm(0b00, 0, 0b10 if is64 else 0b11, rt, rn, _scaled_uimm(imm, 1))
+    """LDRSB Rt, [Rn|SP, #imm]  (sign-extend byte to X or W).
+
+    ``is64`` is the *fourth* argument here (there is no ``size``: the access is
+    always one byte), so ``ldrsb(rt, rn, 0, 4)`` is a misplaced size and raises.
+    """
+    return _ldst_uimm(0b00, 0, 0b10 if _flag(is64, "is64") else 0b11, rt, rn, _scaled_uimm(imm, 1))
 
 
 def ldrsh(rt: int, rn: int, imm: int = 0, is64: bool = True) -> int:
-    """LDRSH Rt, [Rn|SP, #imm]  (sign-extend halfword; imm multiple of 2)."""
-    return _ldst_uimm(0b01, 0, 0b10 if is64 else 0b11, rt, rn, _scaled_uimm(imm, 2))
+    """LDRSH Rt, [Rn|SP, #imm]  (sign-extend halfword; imm multiple of 2; ``is64`` as for :func:`ldrsb`)."""
+    return _ldst_uimm(0b01, 0, 0b10 if _flag(is64, "is64") else 0b11, rt, rn, _scaled_uimm(imm, 2))
 
 
 def ldrsw(rt: int, rn: int, imm: int = 0) -> int:
@@ -1524,12 +1638,12 @@ def ldrsw(rt: int, rn: int, imm: int = 0) -> int:
 
 def ldrsb_reg(rt: int, rn: int, rm: int, is64: bool = True, scaled: bool = False, extend: str = "LSL") -> int:
     """LDRSB Rt, [Rn|SP, Rm, extend {#0}]."""
-    return _ldst_regoff(0b00, 0, 0b10 if is64 else 0b11, rt, rn, rm, extend, scaled)
+    return _ldst_regoff(0b00, 0, 0b10 if _flag(is64, "is64") else 0b11, rt, rn, rm, extend, scaled)
 
 
 def ldrsh_reg(rt: int, rn: int, rm: int, is64: bool = True, scaled: bool = False, extend: str = "LSL") -> int:
     """LDRSH Rt, [Rn|SP, Rm, extend {#1}]."""
-    return _ldst_regoff(0b01, 0, 0b10 if is64 else 0b11, rt, rn, rm, extend, scaled)
+    return _ldst_regoff(0b01, 0, 0b10 if _flag(is64, "is64") else 0b11, rt, rn, rm, extend, scaled)
 
 
 def ldrsw_reg(rt: int, rn: int, rm: int, scaled: bool = False, extend: str = "LSL") -> int:
@@ -1539,12 +1653,12 @@ def ldrsw_reg(rt: int, rn: int, rm: int, scaled: bool = False, extend: str = "LS
 
 def ldursb(rt: int, rn: int, simm9: int = 0, is64: bool = True) -> int:
     """LDURSB Rt, [Rn|SP, #simm9]."""
-    return _ldst_imm9(0b00, 0, 0b10 if is64 else 0b11, rt, rn, simm9, 0b00)
+    return _ldst_imm9(0b00, 0, 0b10 if _flag(is64, "is64") else 0b11, rt, rn, simm9, 0b00)
 
 
 def ldursh(rt: int, rn: int, simm9: int = 0, is64: bool = True) -> int:
     """LDURSH Rt, [Rn|SP, #simm9]."""
-    return _ldst_imm9(0b01, 0, 0b10 if is64 else 0b11, rt, rn, simm9, 0b00)
+    return _ldst_imm9(0b01, 0, 0b10 if _flag(is64, "is64") else 0b11, rt, rn, simm9, 0b00)
 
 
 def ldursw(rt: int, rn: int, simm9: int = 0) -> int:
@@ -1597,21 +1711,25 @@ def _ldstpair(opc: int, v_bit: int, mode: str, l_bit: int, rt: int, rt2: int, rn
 
 def stp(rt: int, rt2: int, rn: int, imm: int = 0, mode: str = "offset", is64: bool = True) -> int:
     """STP Rt, Rt2, [Rn|SP, #imm] / [Rn, #imm]! / [Rn], #imm  (imm in bytes)."""
+    is64 = _flag(is64, "is64")
     return _ldstpair(0b10 if is64 else 0b00, 0, mode, 0, rt, rt2, rn, imm, 8 if is64 else 4)
 
 
 def ldp(rt: int, rt2: int, rn: int, imm: int = 0, mode: str = "offset", is64: bool = True) -> int:
     """LDP Rt, Rt2, [Rn|SP, #imm] / [Rn, #imm]! / [Rn], #imm  (imm in bytes)."""
+    is64 = _flag(is64, "is64")
     return _ldstpair(0b10 if is64 else 0b00, 0, mode, 1, rt, rt2, rn, imm, 8 if is64 else 4)
 
 
 def stp_fp(rt: int, rt2: int, rn: int, imm: int = 0, mode: str = "offset", is_double: bool = True) -> int:
     """STP Dt, Dt2 / St, St2, [Rn|SP, #imm] (mode as for :func:`stp`)."""
+    is_double = _flag(is_double, "is_double")
     return _ldstpair(0b01 if is_double else 0b00, 1, mode, 0, rt, rt2, rn, imm, 8 if is_double else 4)
 
 
 def ldp_fp(rt: int, rt2: int, rn: int, imm: int = 0, mode: str = "offset", is_double: bool = True) -> int:
     """LDP Dt, Dt2 / St, St2, [Rn|SP, #imm] (mode as for :func:`ldp`)."""
+    is_double = _flag(is_double, "is_double")
     return _ldstpair(0b01 if is_double else 0b00, 1, mode, 1, rt, rt2, rn, imm, 8 if is_double else 4)
 
 
@@ -1826,34 +1944,61 @@ def _fp_int(sf_bit: int, type_code: int, rmode: int, opcode: int, rd: int, rn: i
     )
 
 
-def scvtf(dd: int, xn: int, is_double: bool = True, is64_src: bool = True) -> int:
-    """SCVTF Vd, Xn|Wn  (signed integer -> FP)."""
-    return _fp_int(_sf(is64_src), _fp_type(is_double), 0b00, 0b010, dd, xn)
+def scvtf(dd: int, xn: int, is_double: bool = True, is64_src: bool = True, *,
+          int64: Optional[bool] = None) -> int:
+    """SCVTF Vd, Xn|Wn  (signed integer -> FP).
+
+    The two flags of a GP <-> FP conversion have a canonical keyword spelling:
+    ``int64=`` is the width of the general-purpose operand (X versus W) and
+    ``is_double=`` the width of the FP operand (D versus S), whichever way the
+    conversion goes.  The *positional* order differs between the two directions
+    (``scvtf(dd, xn, is_double, is64_src)`` but
+    ``fcvtzs(xd, dn, is64_dst, is_double)``) and swapping the two booleans
+    encodes a valid but different instruction, so prefer the keywords.
+    """
+    return _fp_int(_sf(_alias_flag(is64_src, int64, "is64_src", "int64", True)),
+                   _fp_type(is_double), 0b00, 0b010, dd, xn)
 
 
-def ucvtf(dd: int, xn: int, is_double: bool = True, is64_src: bool = True) -> int:
-    """UCVTF Vd, Xn|Wn  (unsigned integer -> FP)."""
-    return _fp_int(_sf(is64_src), _fp_type(is_double), 0b00, 0b011, dd, xn)
+def ucvtf(dd: int, xn: int, is_double: bool = True, is64_src: bool = True, *,
+          int64: Optional[bool] = None) -> int:
+    """UCVTF Vd, Xn|Wn  (unsigned integer -> FP; ``int64`` as for :func:`scvtf`)."""
+    return _fp_int(_sf(_alias_flag(is64_src, int64, "is64_src", "int64", True)),
+                   _fp_type(is_double), 0b00, 0b011, dd, xn)
 
 
-def fcvtzs(xd: int, dn: int, is64_dst: bool = True, is_double: bool = True) -> int:
-    """FCVTZS Xd|Wd, Vn  (FP -> signed integer, round toward zero)."""
-    return _fp_int(_sf(is64_dst), _fp_type(is_double), 0b11, 0b000, xd, dn)
+def fcvtzs(xd: int, dn: int, is64_dst: bool = True, is_double: bool = True, *,
+           int64: Optional[bool] = None) -> int:
+    """FCVTZS Xd|Wd, Vn  (FP -> signed integer, round toward zero).
+
+    ``is64_dst`` may also be spelled ``int64=`` (see :func:`scvtf`): the two
+    trailing booleans are in the opposite order to the integer -> FP direction,
+    and swapping them encodes a valid but different instruction
+    (``fcvtzs(0, 0, True, False)`` is ``fcvtzs x0, s0``).
+    """
+    return _fp_int(_sf(_alias_flag(is64_dst, int64, "is64_dst", "int64", True)),
+                   _fp_type(is_double), 0b11, 0b000, xd, dn)
 
 
-def fcvtzu(xd: int, dn: int, is64_dst: bool = True, is_double: bool = True) -> int:
-    """FCVTZU Xd|Wd, Vn  (FP -> unsigned integer, round toward zero)."""
-    return _fp_int(_sf(is64_dst), _fp_type(is_double), 0b11, 0b001, xd, dn)
+def fcvtzu(xd: int, dn: int, is64_dst: bool = True, is_double: bool = True, *,
+           int64: Optional[bool] = None) -> int:
+    """FCVTZU Xd|Wd, Vn  (FP -> unsigned integer, round toward zero; ``int64`` as for :func:`fcvtzs`)."""
+    return _fp_int(_sf(_alias_flag(is64_dst, int64, "is64_dst", "int64", True)),
+                   _fp_type(is_double), 0b11, 0b001, xd, dn)
 
 
-def fcvtas(xd: int, dn: int, is64_dst: bool = True, is_double: bool = True) -> int:
-    """FCVTAS Xd|Wd, Vn  (FP -> signed integer, round to nearest, ties away)."""
-    return _fp_int(_sf(is64_dst), _fp_type(is_double), 0b00, 0b100, xd, dn)
+def fcvtas(xd: int, dn: int, is64_dst: bool = True, is_double: bool = True, *,
+           int64: Optional[bool] = None) -> int:
+    """FCVTAS Xd|Wd, Vn  (FP -> signed int, round to nearest ties away; ``int64`` as for :func:`fcvtzs`)."""
+    return _fp_int(_sf(_alias_flag(is64_dst, int64, "is64_dst", "int64", True)),
+                   _fp_type(is_double), 0b00, 0b100, xd, dn)
 
 
-def fcvtms(xd: int, dn: int, is64_dst: bool = True, is_double: bool = True) -> int:
-    """FCVTMS Xd|Wd, Vn  (FP -> signed integer, round toward minus infinity)."""
-    return _fp_int(_sf(is64_dst), _fp_type(is_double), 0b10, 0b000, xd, dn)
+def fcvtms(xd: int, dn: int, is64_dst: bool = True, is_double: bool = True, *,
+           int64: Optional[bool] = None) -> int:
+    """FCVTMS Xd|Wd, Vn  (FP -> signed int, round toward -inf; ``int64`` as for :func:`fcvtzs`)."""
+    return _fp_int(_sf(_alias_flag(is64_dst, int64, "is64_dst", "int64", True)),
+                   _fp_type(is_double), 0b10, 0b000, xd, dn)
 
 
 def fmov_to_gp(xd: int, dn: int, is_double: bool = True) -> int:
@@ -1897,17 +2042,28 @@ def encode_fp_imm8(value: float) -> Optional[int]:
     return (sign << 7) | (b_bit << 6) | (cd << 4) | k
 
 
-def fmov_imm(dd: int, value: float, is_double: bool = True) -> Optional[int]:
+def fmov_imm(dd: int, value: float, is_double: bool = True, *, strict: bool = False) -> Optional[int]:
     """FMOV Vd, #value  or ``None`` if ``value`` is not an 8-bit FP immediate.
 
     ``M | 0 | S | 1 1 1 1 0 | type | 1 | imm8 | 1 0 0 | imm5 | Rd``
     ``31 | 30 | 29 | 28-24 | 23-22 | 21 | 20-13 | 12-10 | 9-5 | 4-0``
 
     imm5 = 00000.
+
+    Returning ``None`` is how a caller probes whether a constant is encodable
+    (``if fmov_imm(...) is None: load it from .rdata``), but feeding that
+    ``None`` straight to an assembler surfaces much later as "instruction word
+    must be an int ... got None".  Pass ``strict=True`` to raise ``ValueError``
+    here instead, like every other encoder function.
     """
     _reg(dd, "rd")
     imm8 = encode_fp_imm8(value)
     if imm8 is None:
+        if strict:
+            raise ValueError(
+                f"{value!r} is not an 8-bit FP immediate "
+                "(only +/- (16..31)/16 * 2**e with e in -3..4); load it from memory instead"
+            )
         return None
     return (0b11110 << 24) | (_fp_type(is_double) << 22) | (1 << 21) | (imm8 << 13) | (0b100 << 10) | dd
 
@@ -1932,13 +2088,13 @@ def fcsel(rd: int, rn: int, rm: int, cond: Union[int, str], is_double: bool = Tr
 
 def ldr_fp(rt: int, rn: int, imm: int = 0, is_double: bool = True) -> int:
     """LDR Dt / St, [Rn|SP, #imm]  (unsigned scaled offset, imm in bytes)."""
-    scale = 8 if is_double else 4
+    scale = 8 if _flag(is_double, "is_double") else 4
     return _ldst_uimm(_fp_size_code(is_double), 1, 0b01, rt, rn, _scaled_uimm(imm, scale))
 
 
 def str_fp(rt: int, rn: int, imm: int = 0, is_double: bool = True) -> int:
     """STR Dt / St, [Rn|SP, #imm]  (unsigned scaled offset, imm in bytes)."""
-    scale = 8 if is_double else 4
+    scale = 8 if _flag(is_double, "is_double") else 4
     return _ldst_uimm(_fp_size_code(is_double), 1, 0b00, rt, rn, _scaled_uimm(imm, scale))
 
 

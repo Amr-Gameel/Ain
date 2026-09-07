@@ -75,6 +75,20 @@ stores the 64-bit virtual address ``image_base + target_rva`` at the fixup
 location and emits an IMAGE_REL_BASED_DIR64 base relocation for it in a
 synthesised ``.reloc`` section, so the loader patches the pointer when the
 image is relocated.  Backends must never bake absolute addresses any other way.
+(``ain.backend.arm64.asm.Assembler.emit_abs64_sym`` is the arm64 spelling of
+that.)  Anything the backend's ``apply_fixup`` refuses is re-raised as
+:class:`FixupError` -- a :class:`LinkError` *and* a ``ValueError`` -- with the
+section, offset and symbol added.
+
+Data directories
+----------------
+:func:`link` fills in IMPORT (1), BASERELOC (5) and IAT (12) itself.  Every
+other directory is the caller's, through ``data_directories={index: (symbol,
+size)}``; the linker resolves the symbol after layout.  Directory 3 (EXCEPTION)
+matters on ARM64: ``RtlVirtualUnwind`` cannot walk a frame that has no
+``.pdata`` RUNTIME_FUNCTION entry, so without it an exception raised anywhere
+below one of our frames unwinds into nothing, and debuggers and crash dumps stop
+at the same place.  The table must be sorted by BeginAddress.
 """
 
 from __future__ import annotations
@@ -87,6 +101,7 @@ __all__ = [
     "Section",
     "Fixup",
     "LinkError",
+    "FixupError",
     "LinkResult",
     "link",
     "link_pe",
@@ -107,6 +122,14 @@ __all__ = [
     "IMAGE_SUBSYSTEM_WINDOWS_CUI",
     "default_characteristics",
     "default_dll_characteristics",
+    "IMAGE_DIRECTORY_ENTRY_IMPORT",
+    "IMAGE_DIRECTORY_ENTRY_EXCEPTION",
+    "IMAGE_DIRECTORY_ENTRY_BASERELOC",
+    "IMAGE_DIRECTORY_ENTRY_TLS",
+    "IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG",
+    "IMAGE_DIRECTORY_ENTRY_IAT",
+    "LINKER_OWNED_DIRECTORIES",
+    "IMPORT_SYMBOL_PREFIX",
 ]
 
 # --------------------------------------------------------------------------- #
@@ -169,10 +192,24 @@ BSS = IMAGE_SCN_CNT_UNINITIALIZED_DATA | IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRIT
 #: ``.reloc`` = INITIALIZED_DATA | DISCARDABLE | READ
 RELOC = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_DISCARDABLE | IMAGE_SCN_MEM_READ  # 0x42000040
 
+IMAGE_DIRECTORY_ENTRY_EXPORT = 0
 IMAGE_DIRECTORY_ENTRY_IMPORT = 1
+IMAGE_DIRECTORY_ENTRY_RESOURCE = 2
+#: ``.pdata``: the sorted RUNTIME_FUNCTION table.  Every non-leaf ARM64 function
+#: needs one, or RtlVirtualUnwind cannot walk through its frame.
+IMAGE_DIRECTORY_ENTRY_EXCEPTION = 3
 IMAGE_DIRECTORY_ENTRY_BASERELOC = 5
+IMAGE_DIRECTORY_ENTRY_DEBUG = 6
+IMAGE_DIRECTORY_ENTRY_TLS = 9
+IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG = 10
 IMAGE_DIRECTORY_ENTRY_IAT = 12
 NUMBER_OF_DIRECTORY_ENTRIES = 16
+#: Directories :func:`link` fills in itself; ``data_directories`` may not set them.
+LINKER_OWNED_DIRECTORIES = (
+    IMAGE_DIRECTORY_ENTRY_IMPORT,
+    IMAGE_DIRECTORY_ENTRY_BASERELOC,
+    IMAGE_DIRECTORY_ENTRY_IAT,
+)
 
 IMAGE_REL_BASED_ABSOLUTE = 0
 IMAGE_REL_BASED_DIR64 = 10
@@ -240,6 +277,16 @@ class LinkError(Exception):
     """Raised for any inconsistency in the link inputs."""
 
 
+class FixupError(LinkError, ValueError):
+    """A backend ``apply_fixup`` refused a fixup.
+
+    Both a :class:`LinkError` (so a compiler driver can catch every link failure
+    in one place) and a ``ValueError`` (so callers written before this class
+    existed keep working).  The message names the section, the offset and the
+    symbol, which the backend's own exception cannot know.
+    """
+
+
 @dataclass
 class Section:
     """One image section supplied by the caller.
@@ -247,9 +294,13 @@ class Section:
     ``data``            raw bytes of the section (copied; never mutated).
     ``characteristics`` IMAGE_SCN_* flags (use :data:`TEXT`, :data:`RDATA`,
                         :data:`DATA`, :data:`BSS`).
-    ``align``           alignment the section contents were laid out for.  Must
-                        be a power of two <= SectionAlignment; every section
-                        starts on a 0x1000 boundary so it is always satisfied.
+    ``align``           alignment the section contents were laid out for.  It
+                        is validated (a power of two <= SectionAlignment) and
+                        then *not used*: every section starts on a 0x1000
+                        boundary, which satisfies any value in that range, and
+                        alignment *inside* a section is the assembler's job
+                        (``asm.Assembler.align``).  It is documentation, not a
+                        placement request.
     ``uninitialized``   ``.bss``-like flag: ``len(data)`` bytes are reserved and
                         zero-filled by the loader, nothing is stored in the file
                         (SizeOfRawData = 0, PointerToRawData = 0).  ``data`` must
@@ -284,6 +335,13 @@ class Fixup:
     ``kind`` is opaque to the linker (except :data:`DIR64`) and forwarded to
     ``apply_fixup``.  Any object with these five attributes is accepted (duck
     typing), so a backend may use its own class.
+
+    ``ain.backend.arm64.asm.Fixup`` deliberately keeps a different *positional*
+    order (``offset, kind, symbol, addend, section_index`` -- an assembler knows
+    its own section), so the fields are type-checked here: building one with the
+    other's order puts a string where an int belongs, or an int where the kind
+    belongs, and is rejected instead of producing a plausible-looking wrong
+    fixup.
     """
 
     section_index: int
@@ -291,6 +349,18 @@ class Fixup:
     kind: Any
     symbol: str
     addend: int = 0
+
+    def __post_init__(self) -> None:
+        order = "ain.backend.pe.Fixup(section_index, offset, kind, symbol, addend)"
+        for name, value in (("section_index", self.section_index), ("offset", self.offset)):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise LinkError(f"fixup {name} must be a non-negative int, got {value!r}; the field order is {order}")
+        if isinstance(self.kind, int):  # bool is an int too
+            raise LinkError(f"fixup kind must not be an int, got {self.kind!r}; the field order is {order}")
+        if not isinstance(self.symbol, str) or not self.symbol:
+            raise LinkError(f"fixup symbol must be a non-empty str, got {self.symbol!r}; the field order is {order}")
+        if not isinstance(self.addend, int) or isinstance(self.addend, bool):
+            raise LinkError(f"fixup addend must be an int, got {self.addend!r}; the field order is {order}")
 
 
 FixupApplier = Callable[[bytearray, Any, int, int], None]
@@ -428,8 +498,15 @@ def _normalise_imports(imports: Mapping[str, Sequence[str]]) -> list[tuple[str, 
         ordered: list[str] = []
         for func in functions:
             _ascii(func, f"imported function name ({dll})")
+            _ordinal_of(func)  # validate the "#<n>" spelling up front
             if func not in ordered:
                 ordered.append(func)
+        if not ordered:
+            raise LinkError(
+                f"DLL {dll!r} is listed in imports but no function is imported from it; "
+                "an import descriptor whose tables hold only the terminator is never what a "
+                "code generator means -- drop the entry instead"
+            )
         result.append((dll, ordered))
     return result
 
@@ -438,8 +515,10 @@ def _ordinal_of(func: str) -> int | None:
     """``'#123'`` requests an import by ordinal; anything else is by name."""
     if func.startswith("#") and func[1:].isdigit():
         ordinal = int(func[1:])
-        if not 0 <= ordinal <= 0xFFFF:
-            raise LinkError(f"ordinal {func!r} out of range")
+        # Export ordinals are 1-based (the export directory's Base is normally 1),
+        # so #0 can never resolve; 16 bits is all IMAGE_ORDINAL_FLAG64 leaves.
+        if not 1 <= ordinal <= 0xFFFF:
+            raise LinkError(f"ordinal {func!r} out of range (export ordinals run 1..65535)")
         return ordinal
     return None
 
@@ -543,8 +622,21 @@ def link(
     characteristics: int | None = None,
     dll_characteristics: int | None = None,
     linker_version: tuple[int, int] = (0, 1),
+    data_directories: Mapping[int, tuple[str, int]] = {},
 ) -> LinkResult:
     """Lay out and emit a PE32+ image; see the module docstring for the layout.
+
+    ``data_directories`` maps an ``IMAGE_DIRECTORY_ENTRY_*`` index to
+    ``(symbol, size)``: the directory is filled with ``RVA(symbol)`` and
+    ``size``, after layout, once the symbol's address is known.  This is how a
+    backend points directory 3 (EXCEPTION) at its ``.pdata`` RUNTIME_FUNCTION
+    table -- required on Windows ARM64, where a frame without an unwind record
+    stops RtlVirtualUnwind and therefore every exception, debugger stack walk
+    and crash dump -- and later directories 9 (TLS) and 10 (LOAD_CONFIG).  The
+    ``.pdata`` table must be sorted by BeginAddress and the ``size`` a whole
+    number of records; the linker checks only that the range stays inside the
+    symbol's section.  Directories 1, 5 and 12 belong to the linker and are
+    rejected.
 
     Returns a :class:`LinkResult` whose ``image`` holds the file bytes.
     """
@@ -558,6 +650,16 @@ def link(
         raise LinkError("image_base too large for a 64-bit address space")
     if not 0 <= subsystem <= 0xFFFF:
         raise LinkError("subsystem out of range")
+    # Header fields have fixed widths; check them here so an out-of-range value is a
+    # LinkError naming the field, not a struct.error from the pack at the very end.
+    for _name, _value in (
+        ("stack_reserve", stack_reserve), ("stack_commit", stack_commit),
+        ("heap_reserve", heap_reserve), ("heap_commit", heap_commit),
+    ):
+        if not isinstance(_value, int) or isinstance(_value, bool) or not 0 <= _value < (1 << 64):
+            raise LinkError(f"{_name}={_value!r} does not fit the 64-bit header field")
+    if not isinstance(timestamp, int) or isinstance(timestamp, bool):
+        raise LinkError(f"timestamp={timestamp!r} must be an int")
     if stack_commit > stack_reserve or heap_commit > heap_reserve:
         raise LinkError("commit size must not exceed reserve size")
 
@@ -718,7 +820,15 @@ def link(
         blob, place_rva, target_rva = _locate(fx, 1)
         before = len(blob)
         assert apply_fixup is not None
-        apply_fixup(blob, fx, place_rva, target_rva)
+        try:
+            apply_fixup(blob, fx, place_rva, target_rva)
+        except LinkError:
+            raise
+        except ValueError as exc:
+            raise FixupError(
+                f"fixup in {names[fx.section_index]!r}+0x{fx.offset:X} (RVA 0x{place_rva:X}) "
+                f"-> {fx.symbol!r} (RVA 0x{target_rva:X}), kind {fx.kind!r}: {exc}"
+            ) from exc
         if len(blob) != before:
             raise LinkError(f"apply_fixup changed the size of section {names[fx.section_index]!r}")
 
@@ -800,6 +910,30 @@ def link(
     reloc_size = len(reloc_data)
     if has_reloc:
         directories[IMAGE_DIRECTORY_ENTRY_BASERELOC] = (rvas[reloc_index], reloc_size)
+
+    for index, entry in data_directories.items():
+        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < NUMBER_OF_DIRECTORY_ENTRIES:
+            raise LinkError(f"data directory index {index!r} out of range 0..{NUMBER_OF_DIRECTORY_ENTRIES - 1}")
+        if index in LINKER_OWNED_DIRECTORIES:
+            raise LinkError(
+                f"data directory {index} is filled in by the linker "
+                "(1 = IMPORT, 5 = BASERELOC, 12 = IAT); it cannot be set by hand"
+            )
+        try:
+            dir_symbol, dir_size = entry
+        except (TypeError, ValueError) as exc:
+            raise LinkError(f"data directory {index}: expected (symbol, size), got {entry!r}") from exc
+        if dir_symbol not in symbols:
+            raise LinkError(f"data directory {index}: {dir_symbol!r} is not a symbol defined in a caller section")
+        if not isinstance(dir_size, int) or isinstance(dir_size, bool) or not 0 <= dir_size < (1 << 32):
+            raise LinkError(f"data directory {index}: size {dir_size!r} does not fit the 32-bit header field")
+        dir_sec, dir_off = symbols[dir_symbol]
+        if dir_off + dir_size > vsizes[dir_sec]:
+            raise LinkError(
+                f"data directory {index}: {dir_symbol!r}+{dir_size} runs past the end of section "
+                f"{names[dir_sec]!r} (VirtualSize {vsizes[dir_sec]})"
+            )
+        directories[index] = (symbol_rvas[dir_symbol], dir_size)
 
     optional_header = struct.pack(
         _OPTIONAL_HEADER64_FMT,
@@ -910,7 +1044,8 @@ def link_pe(
     ``entry_symbol`` symbol whose RVA becomes AddressOfEntryPoint.
     ``fixups``       objects with ``section_index, offset, kind, symbol, addend``.
     ``apply_fixup``  ``(section_bytes, fixup, place_rva, target_rva) -> None``.
-    Extra keyword arguments are passed through to :func:`link`.
+    Extra keyword arguments (``data_directories``, ``characteristics``,
+    ``timestamp``, ...) are passed through to :func:`link`.
     """
     return link(
         machine=machine,
