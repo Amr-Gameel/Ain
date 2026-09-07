@@ -329,9 +329,12 @@ image that is not, so `pe.py` clears `RELOCS_STRIPPED` and sets `DYNAMIC_BASE`;
 * **an absolute 64-bit pointer in data does.** A `.rdata`/`.data` word holding
   the address of something in the image — the pointer half of a global `نص`
   or `ب"…"` constant (`ConstStr`), a `ConstFnPtr`, an entry of the trap message
-  table — is left **zero** by the code generator, which instead appends
-  `pe.Fixup(section_index=…, offset=…, kind=pe.DIR64, symbol="…", addend=0)` to
-  the same `fixups` list it hands to `pe.link_pe`. `pe.link` resolves `DIR64`
+  table — is left **zero** by the code generator and recorded as a relocation.
+  Prefer `Assembler.emit_abs64_sym(symbol, addend=0)` (alias `emit_u64_sym`),
+  which emits the eight zero bytes and the fixup together and enforces 8-byte
+  alignment; appending `pe.Fixup(section_index=…, offset=…, kind=pe.DIR64,
+  symbol="…", addend=0)` by hand to the `fixups` list handed to `pe.link_pe`
+  remains supported and equivalent. `pe.link` resolves `DIR64`
   itself (`apply_fixup` is never called for it), stores `ImageBase + RVA`, and
   synthesises the `.reloc` section and data directory 5. Never bake an absolute
   address any other way.
@@ -837,7 +840,7 @@ chapter means the specification was silent and the ruling was added to it.
 | 24 | Prelude contents | `فيض[ت]`, `رياضيات.جذر`, `قايمة.رتّب_ب`, `نص.حرف_عند`, `زوج_نص`, `لفّاف_حروف`/`لفّاف_سطور`, `IsDebuggerPresent` are in عين-٠; `ترتيب` and `مدى[ت]` are pre-declared but stage 1. | 02 §9.4 *Decision*, 06 §4, 07 §1 — `types.PRELUDE_NAMES` |
 | 25 | Console output | `GetConsoleMode` + `WriteConsoleW` are in the عين-٠ Windows bindings: a console handle gets UTF-16 through `WriteConsoleW`, everything else gets the UTF-8 bytes through `WriteFile`. Without this Arabic does not print on a Windows console. | 06 §4 *Decision*, 07 §7 |
 | 26 | Operators on a type parameter | `== ≠ < > ≤ ≥` and `@هاش` are legal in a generic body and resolved per instantiation; a bad instantiation is `no_operator_for_type_argument` at the **instantiation site**. | 04 §8, 06 §2.4 — §5 above |
-| 27 | Relocations (erratum) | Stage 0 emits **ASLR-capable** images: `RELOCS_STRIPPED` clear, `DYNAMIC_BASE` set, `.reloc` synthesised from `DIR64` fixups. Code is PC-relative; an absolute pointer in data is registered with `pe.Fixup(kind=pe.DIR64, …)` and written by the linker. | 06 §5.1 (corrected), roadmap D-1 — §3.4 above |
+| 27 | Relocations (erratum) | Stage 0 emits **ASLR-capable** images: `RELOCS_STRIPPED` clear, `DYNAMIC_BASE` set, `.reloc` synthesised from `DIR64` fixups. Code is PC-relative; an absolute pointer in data is emitted with `Assembler.emit_abs64_sym(symbol, addend)` (or an equivalent hand-built `pe.Fixup(kind=pe.DIR64, …)`) and written by the linker. | 06 §5.1 (corrected), roadmap D-1 — §3.4 above |
 | 28 | `نص؟` | Uses the all-zero niche like a slice or a pointer, because a `نص`'s pointer is never null (the dangling-alignment rule). | 04 §1.2, §12, 05 §11 — `is_pointer_like` |
 | 29 | `\u{…}` in strings | The braces belong to the escape; `"\u{0639}ين"` is a plain `STRING`. Only a `{` that survives escape processing opens a hole. | 02 §4 *Decision* |
 | 30 | `لو` inside a hole | Only the first-character rule exists: a hole may not *begin* with `{`. `{لو … { } والا { }}` is legal; the parentheses are optional (the formatter writes them). | 02 §4.1 *Decision* |
