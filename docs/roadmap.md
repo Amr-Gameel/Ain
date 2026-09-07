@@ -1,0 +1,793 @@
+# عين — Roadmap
+
+**Status of this document:** working plan, revised against the state of the repository on 2026-09-07.
+It implements the stage plan fixed in `docs/spec/01-overview.md` §2 and `docs/spec/06-bootstrap-subset.md` §1 and §7.
+Where this document adds detail the specification did not fix, it says so. Where measurement on the
+development machine contradicts the specification, it says that too, and the specification gets an
+erratum (there is exactly one such place today: §5.1 of Part 6, see Decision D-1).
+
+---
+
+## 1. Vision and acceptance criteria
+
+عين is a foundational systems language whose keywords are Egyptian Arabic and whose native writing
+direction is right-to-left. It compiles ahead of time to native machine code with no garbage collector,
+no reference counting, no exceptions, no hidden allocation and no runtime scheduler; every allocation
+names its allocator and every deferred cleanup is written by the programmer. It is meant to be the
+language you would reach for instead of C++ when writing a kernel, a driver, a runtime or a compiler —
+including its own compiler, which is the point of the whole exercise: the reference compiler is written
+in عين and compiled by itself, and the only thing that ever needs a foreign toolchain is the disposable
+Python stage-0 compiler that bootstraps the first native binary out of nothing.
+
+The seven requirements, restated as acceptance criteria that can be checked rather than argued about:
+
+| # | Requirement | Acceptance criterion |
+|---|---|---|
+| R1 | **Egyptian Arabic, read aloud** | Every one of the 41 keywords in Part 2 §9 is implemented with its documented normalization fold; `tests/programs/` contains at least one program per keyword; a native Egyptian engineer reads three sample programs aloud without stumbling. |
+| R2 | **Right-to-left is native, not a skin** | A `.عين` file opened in the VS Code extension renders as RTL paragraphs with correctly mirrored brackets and no reordering surprises; the lexer rejects U+202A–U+202E and U+2066–U+2069 everywhere including strings and comments; `عين نضّف` round-trips every file in the repository to a fixpoint. |
+| R3 | **GC-free, nothing hidden** | No allocation happens without an explicit `&مخصص` argument. Grep of the stage-1 compiler's own source finds zero allocations outside allocator-taking calls. A freestanding build (`--بدون_نظام`) links with no CRT, no import library and no runtime beyond the entry stub. |
+| R4 | **Replaces C++ for new systems work** | Value semantics, tagged unions with exhaustive `شوف`, monomorphized generics with trait bounds, traits instead of virtual functions, no exceptions, no class hierarchies. Credibility test: the self-hosted compiler itself (M4–M6) is a non-trivial systems program written entirely in عين with no C dependency. |
+| R5 | **Self-hosting** | `عين٢` and `عين٣` are byte-identical (M5), checked nightly, and stage 0 is deleted from the critical path afterwards. |
+| R6 | **arm64 and x64, Windows then Linux and macOS** | The same `tests/programs/` suite passes on Windows arm64 (M2), Windows x64 (M8), Linux x64/arm64 and macOS arm64 (M9). |
+| R7 | **Errors surface early and mean one thing** | Overflow, divide-by-zero, out-of-bounds, null unwrap and non-exhaustive `شوف` are compile errors when knowable and traps in *every* build mode when not; `tests/traps/` asserts the exit code and message of each trap. |
+
+---
+
+## 2. Bootstrap strategy
+
+### Why Python stage 0 emitting arm64 PE directly
+
+The development machine — a Qualcomm Windows 11 Home arm64 laptop — has Python 3.14, Node, Git, CMake and
+Visual Studio 2022 **without the C++ workload**. No `cl.exe`, no `clang`, no `gcc`, no `lld`, no Rust, no
+Zig, no Go. A bootstrap that begins "first install a C compiler" begins with the dependency the project
+exists to remove. Emitting PE32+ machine code straight from Python removes it entirely: one interpreter,
+standard library only, no linker, no CRT, no import libraries. M0 has already proved this is not wishful
+thinking.
+
+The cost is accepted openly: stage 0 is a naive stack machine, roughly ten instructions per statement, no
+register allocation, no debug information. Its output is slow and hostile to debug — fine, because stage 0
+compiles exactly one interesting program in its life, the stage-1 compiler, and is then thrown away.
+
+### Why a C backend second, and why not LLVM first
+
+LLVM is the obvious backend and the wrong *first* one here, for three project-specific reasons.
+**(1) It cannot bootstrap this machine:** the Windows-on-arm64 installer is ~400 MB and still needs MSVC
+headers and libraries (absent) or a mingw sysroot to link anything, so it moves the "install a C toolchain"
+problem to the first commit instead of removing it. **(2) It would hide the ABI:** getting Windows arm64
+AAPCS64 right — `x8` indirect results, 16-byte aggregate rules, `x18` untouchable, self-emitted stack
+probes — is a *requirement* of the language, and writing the encoder tests those rules directly rather than
+delegating them to a library that would have to be re-learned when the self-hosted backend is written.
+**(3) It is a permanent dependency in the wrong direction:** a self-hosting language whose only backend is
+a 30-million-line C++ project has not replaced C++.
+
+The **C backend** (M8) is a different animal and earns its place: a few thousand lines that make عين
+bootstrappable on *any* host with a C99 compiler without shipping binaries, and the cheapest route to a
+first Linux and macOS port (M9) because it borrows the host's ABI knowledge instead of reimplementing it.
+Its output is compiled once, to produce a native عين compiler on that host, which then takes over. LLVM
+remains a plausible *optional* backend in year three for `-O2`-class optimization; it will never be on the
+bootstrap path.
+
+### What "self-hosting proven" means
+
+Precisely this, and nothing looser:
+
+```
+عين٠.py + مترجم/  →  عين١.exe          (Python compiles the stage-1 source)
+عين١.exe + مترجم/  →  عين٢.exe          (the compiler compiles its own source)
+عين٢.exe + مترجم/  →  عين٣.exe          (and again)
+sha256(عين٢.exe) == sha256(عين٣.exe)     ← the proof
+```
+
+`عين١` and `عين٢` are *not* expected to match — `عين١` came from a different compiler with different code
+generation. `عين٢` and `عين٣` came from compilers built from identical source, so any difference between
+them is a bug: non-determinism in hash-map iteration order, in symbol mangling, in temporary file names, or
+a timestamp leaking into the PE header. This is the single most informative test in the project — it
+exercises every phase against the largest program the compiler will ever see — and it runs nightly from M5
+onward, forever.
+
+---
+
+## 3. Milestones
+
+Effort is stated in **focused days for one developer working with an AI pair** — days of real,
+uninterrupted work, not calendar days. A self-hosting compiler is a multi-month project; the totals at
+the end of this section are deliberately not flattering.
+
+---
+
+### M0 — Machine-level foundation ✅ DONE
+
+**Goal.** Prove that a Python process on this laptop can produce a running native arm64 Windows
+executable with zero external tools.
+
+**Deliverables (all present in the tree today).**
+
+| Path | Lines | What |
+|---|---|---|
+| `bootstrap/ain/backend/arm64/encoder.py` | 2033 | 237 AArch64 encoders: move-wide, add/sub imm/reg/extended, logical immediates, bitfield/shift/extract, `adr`/`adrp`, mul/div/`msub`/`smulh`, `csel`/`cset`, branches, `blr`/`ret`/`brk`, load/store imm and pair, FP `fadd/fsub/fmul/fdiv/fcmp/fmov/scvtf/fcvtzs` |
+| `bootstrap/ain/backend/arm64/asm.py` | 453 | Labels, forward references, symbol fixups (`PAGE21`, `LO12`, `LO12_LDR_n`, `BRANCH26`), alignment, section-relative emission |
+| `bootstrap/ain/backend/pe.py` | 928 | PE32+ writer for arm64 and x64: headers, sections, synthesised `.idata` (descriptors, ILT, IAT, `__imp_F` symbols) and `.reloc` from `DIR64` fixups |
+| `bootstrap/tests/arm64_decoder.py` | 1273 | An *independent* AArch64 decoder — the encoder is checked against it, not against itself |
+| `bootstrap/tests/pe_inspect.py` | 1101 | An independent PE parser, likewise |
+| `bootstrap/tests/test_*.py` | 5461 | 159 tests, including end-to-end execution of produced `.exe` files |
+
+**Acceptance test (passing).** `cd bootstrap && py -3.14 -m unittest discover -s tests -v` → **159 tests,
+OK, 7.4 s.** Encoder output is validated by decoding it back; PE output by an independent parser *and* by
+running the resulting `.exe` on this machine.
+
+**Dependencies.** None. **Effort.** Already spent (~15 days).
+
+**Findings carried forward.** (a) The PE writer already emits base relocations and sets `DYNAMIC_BASE` for
+arm64, because Windows 11 arm64 rejects a non-relocatable image outright — this *corrects* Part 6 §5.1;
+see D-1. (b) `pe.py` is machine-agnostic and already accepts `machine='x64'`, so M8 needs a new encoder,
+not a new object writer. (c) **Missing:** no export directory (`.edata`), so `@تصدير` is unimplemented —
+acceptable until M7.
+
+---
+
+### M1 — Stage-0 front end: lexer, parser, checker for عين-٠
+
+**Goal.** Turn `.عين` text into a fully typed, monomorphized IR with diagnostics good enough to write a
+compiler against. No code generation.
+
+**Deliverables.** `bootstrap/عين٠.py` — the driver (ASCII shim `ain0.py`), whose first line must be
+`sys.stdout.reconfigure(encoding="utf-8")` (Risk R-2). `ain/lexer.py` (~450): the full Part 2
+normalization table, three digit scripts, `،؛؟` and ASCII twins, `≤ ≥ ≠` and digraphs, nested `/* */`,
+`"…"`/`سي"…"`/`'ح'`/`ب'a'`, `ISTRING` with `{تعبير}` and `{تعبير:x}`, the `طول ما` merge, the §8 newline
+rules, rejection of U+202A–U+202E / U+2066–U+2069 / U+061C. `ain/ast.py` (~250). `ain/parser.py` (~1200):
+recursive descent plus Pratt, the type-or-expression bracket disambiguation of Part 3 §7, two passes.
+`ain/checker.py` (~900): local bidirectional inference, literal fitting, the Part 4 §3 conversion list,
+`خلي` immutability, definite assignment, `شوف` exhaustiveness with the missing-variant list,
+unused-result-is-an-error, module resolution and `للكل`. `ain/mono.py` (~350): monomorphization by
+mangled name `مسار.اسم$args` with per-instantiation re-check. `ain/diagnostics.py` (~200). Golden dumps in
+`bootstrap/tests/golden/`.
+
+**Acceptance test.** `عين٠.py افحص` type-checks every `[عين-٠]`-marked sample in `docs/spec/05-samples.md`
+(18 of 23) clean; ≥ 120 golden token/AST/IR dumps match byte-for-byte; ≥ 60 programs in
+`bootstrap/tests/errors/` fail with the exact asserted diagnostic text and source span; the normalization
+table has one exhaustive unit test per row of Part 2 §2.1.
+
+**Dependencies.** None — independent of M0, can proceed in parallel. **Effort. 25–35 days**; the parser is
+mechanical, the checker's exhaustiveness and definite-assignment passes and the diagnostic quality are
+where the days go. **Risks.** Bidi-correct diagnostics are harder than they look — a caret under a token
+in an RTL paragraph is not a column count. *Mitigation:* render in logical order wrapped in U+2066–U+2069
+isolates and test by byte comparison, never by eye.
+
+---
+
+### M2 — Stage-0 code generation and the عين-٠ prelude
+
+**Goal.** `hello world` → the full عين-٠ prelude, all running natively on this laptop. Ordered so that
+something runs at the end of every week:
+
+1. **Hello world** — entry stub, `بره "kernel32"` → `GetStdHandle`/`WriteFile`/`ExitProcess`, a `.rdata`
+   literal, one `bl`. First native `.exe` produced by the language.
+2. **Functions, locals, integers** — AAPCS64 prologue/epilogue, frame slots, `adds`+`b.vs` → `brk #0xF000`,
+   `sdiv`/`msub` with zero and `MIN/-1` checks, `cmp`+`cset`, short-circuit `و`/`أو`/`مش`, `زي`.
+3. **Control flow** — `لو`/`والا` as statement and expression, `طول ما`, `لحد ما`, `لف` with `اخرج قيمة`,
+   `لكل` over ranges, labeled `اخرج`/`كمّل`.
+4. **Structs, arrays, slices, unions, `شوف`** — C layout, `ldp/stp` copy loops, two-word slices in `x0:x1`
+   with bounds checks, tag-first unions, the `شوف` compare chain.
+5. **Generics** — one emitted copy per instantiation, driven by M1's mono table.
+6. **`؟` / `والا`** — the `ت؟` niche and tagged forms, `ت والا غ` as `{tag, union}`, postfix `؟` early exit.
+7. **`بعدين`** — deferred statements copied inline in reverse order at *every* exit (fall-through, `رجّع`,
+   `اخرج`, `كمّل`, `؟`), `بعدين لو مشكلة` only on the `مشكلة` exits.
+8. **The prelude in عين-٠** (`مكتبة٠/`, ~1500 lines) — `نظام.ويندوز` and the UTF-8 ↔ UTF-16 codec **first**
+   (Part 6 §1), then `ذاكرة` (`مخصص` as a concrete struct of three function pointers, `صفحات` over
+   `VirtualAlloc`, `ساحة` bump arena, `انسخ/املا/قارن` as compiler-emitted loops), `نظام.مخصص_عام`,
+   `قايمة[ت]`, `قاموس[م، ق]` (FNV-1a, open addressing), `نص` and `مسودة`, `نظام.ملفات`.
+
+**Deliverables.** `ain/codegen.py` (~1500), `ain/lower.py` (~400), `ain/traps.py` (trap message table),
+`مكتبة٠/*.عين` (~1500 lines of عين), `tests/programs/*.عين`, `tests/traps/*.عين`.
+
+**Acceptance test.** `tests/programs/*.عين` — the 18 `[عين-٠]` samples plus ~200 golden programs — build
+with `عين٠.py ابني` and, when run on this laptop, produce the expected stdout byte-for-byte and exit code.
+Each `tests/traps/*.عين` aborts with the documented message and a non-zero code. The UTF-8 ↔ UTF-16 codec
+is differential-tested against Python over every scalar in `0..0x10FFFF` minus surrogates, plus malformed
+input.
+
+**Dependencies.** M0, M1. **Effort. 40–55 days**; the عين-٠ library is a third of it and is the first real
+program written in the language, which means it also *finds* the language's bugs.
+
+**Risks.** *ABI mistakes* — 16-byte aggregates, HFAs, `x8` indirect results and varargs-in-`x`-registers
+are the classic AArch64/Windows traps; mitigated by a dedicated `tests/abi/` suite calling out to
+`kernel32` functions of every shape, and from M8 calling in from a C harness. *Console output* — measured
+here: the console code page is already 65001 but Python's stdout defaults to cp1252 and raises on Arabic
+(`py -X utf8` fixes stage 0), and `WriteFile` of UTF-8 to a console handle is unreliable, so `اطبع` must
+call `GetConsoleMode` and use `WriteConsoleW` with UTF-16 for consoles, `WriteFile` for pipes and files.
+**`GetConsoleMode` and `WriteConsoleW` must be added to the `نظام.ويندوز` bindings of Part 6 §4.**
+
+---
+
+### M3 — Tooling: building real applications on this laptop
+
+**Goal.** Stop invoking a Python module by path. Make عين something you can edit, build, run, test and
+read comfortably on the machine it was born on.
+
+**Deliverables.**
+
+- **CLI** — `عين ابني` / `شغّل` / `اختبر` / `افحص` / `نضّف`, via a `عين.cmd` shim on `PATH` forwarding to
+  `py -3.14 -X utf8 عين٠.py` (plus an ASCII `ain.cmd`); the package file `عين.حزمة` (~80 lines to parse).
+- **Test runner** — `عين اختبر` discovers `tests/programs/*.عين`, compiles, runs, diffs stdout and exit
+  code, reports in Egyptian, `--بالتفصيل` for detail, parallel across cores.
+- **Error messages with carets** — multi-line spans; "did you mean" over the *normalized* key so `قائمة`
+  suggests `قايمة`; the missing-variant list for `شوف`; the Part 2 §6 hint `س وص` → «قصدك `س و ص`؟».
+- **VS Code setup.** VS Code **1.135.0 is installed** at `C:\Users\amrsh\AppData\Local\Programs\Microsoft VS Code`,
+  `code` is on `PATH`, 26 extensions present, none RTL-related. Ship `editor/vscode-ain/` with a language
+  contribution (`"id": "ain"`, `"extensions": [".عين", ".ain"]`, bracket pairs, `//` and `/* */`), a
+  `syntaxes/ain.tmLanguage.json` TextMate grammar (41 keywords matched against canonical *and* folded
+  spellings — `رجّع|رجع`, `دالة|داله`, `والا|وإلا|ولا` — built-in type names, all three digit scripts,
+  `@…` attributes, `"…"` with `{تعبير}` as an embedded scope, `سي"…"`, `'ح'`, `ب'a'`, nested comments),
+  and a committed `.vscode/settings.json`:
+  ```jsonc
+  {
+    "[ain]": {
+      "editor.fontFamily": "'Kawkab Mono', 'Dubai', 'Segoe UI', 'Cascadia Mono', monospace",
+      "editor.fontLigatures": false,
+      "editor.renderControlCharacters": true,
+      "editor.unicodeHighlight.invisibleCharacters": true,
+      "editor.unicodeHighlight.ambiguousCharacters": true,
+      "files.encoding": "utf8", "files.eol": "\n", "editor.wordWrap": "off"
+    },
+    "files.associations": { "*.عين": "ain" }
+  }
+  ```
+  `renderControlCharacters` and the `unicodeHighlight` pair are not cosmetic — they are the Trojan-Source
+  defence *in the editor*, complementing the lexer's outright rejection of the bidi controls.
+- **Fonts, measured here.** Kawkab Mono and Noto Sans Arabic are **not** installed. Installed and
+  Arabic-capable: Dubai (4 weights), Segoe UI, Tahoma, Arabic Typesetting. Cascadia Mono/Code are
+  monospace with **no Arabic coverage at all**. The chain above therefore renders correctly today with
+  Dubai doing the Arabic work, and improves if [Kawkab Mono](https://makkuk.com/kawkab-mono/) (free,
+  Arabic monospace on DejaVu Sans Mono metrics) or Noto Sans Arabic is installed by hand — neither is in
+  `winget`, so this stays a manual, optional step, never a build dependency.
+- **RTL honesty.** VS Code has no per-file RTL paragraph direction. Until one exists, the practical setup
+  is bidi-correct *runs* inside an LTR paragraph — legible and editable, not what the specification
+  imagines. This is the project's largest unsolved usability item; see Risk R-1 and O-4.
+- **A minimal formatter** — `عين نضّف`: canonical punctuation (`,`→`،`, `;`→`؛`, `?`→`؟`), `<=`→`≤`,
+  `>=`→`≥`, `!=`→`≠`, canonical keyword spellings (shadda restored on `رجّع كمّل طبّق`), `ولا`→`والا`, one
+  `بره` parameter per line, an RLM before any Latin-leading line, stray bidi marks removed. Idempotence is
+  the test, not aesthetics.
+
+**Acceptance test.** `عين ابني examples/مرحبا.عين && ./مرحبا.exe` prints `مرحبا يا دنيا` correctly both in
+a terminal and through a redirected pipe. `عين اختبر` runs the whole suite and reports in Egyptian.
+`عين نضّف --تأكد` over every `.عين` file reports zero changes, and formatting twice is byte-identical. The
+extension installs from a `.vsix` built with `npx vsce package` (Node 24 is present) and colours all 23
+Part 5 samples.
+
+**Dependencies.** M2. **Effort. 15–20 days** — TextMate grammar 3–4, formatter 5–6, the rest CLI and test
+runner. **Risks.** The grammar is a second, informal definition of the lexer and will rot; *mitigation:*
+generate its keyword alternation from the same table the lexer uses and fail a test when they disagree.
+
+---
+
+### M4 — Stage-1 compiler, written in عين-٠
+
+**Goal.** Rewrite the compiler in its own language, module for module, mirroring stage 0 so that
+differential testing is possible at every step.
+
+**Deliverables.** `مترجم/`, shaped like `bootstrap/ain/`:
+
+| Stage-0 (Python) | Stage-1 (عين-٠) | ≈ lines of عين |
+|---|---|---|
+| `ain/lexer.py` | `مترجم/محلل_لفظي.عين` | 900 |
+| `ain/ast.py` | `مترجم/شجرة.عين` | 600 |
+| `ain/parser.py` | `مترجم/محلل.عين` | 2600 |
+| `ain/checker.py` | `مترجم/فاحص.عين` | 2200 |
+| `ain/mono.py` | `مترجم/توليد_عام.عين` | 800 |
+| `ain/codegen.py` | `مترجم/خلفية/آرم٦٤.عين` | 3200 |
+| `ain/backend/arm64/*.py` | `مترجم/خلفية/مشفر٦٤.عين` | 2400 |
+| `ain/backend/pe.py` | `مترجم/خلفية/بي_إي.عين` | 900 |
+| `ain/diagnostics.py` + driver | `مترجم/تشخيص.عين`, `مترجم/رئيسي.عين` | 900 |
+
+Roughly **14,500 lines of عين-٠** — a bigger program than the language's own specification, written in a
+subset with no closures, no traits, no tuples and no iterators. That constraint is the point: everything
+the stage-1 compiler needs, stage 0 can already compile.
+
+**Acceptance test (differential, per module, continuous).** For every file in `tests/programs/` and in
+`مترجم/` itself, `عين٠.py` and `عين١.exe` must produce identical **token streams**, then identical **AST
+dumps**, then identical **typed IR dumps**, then identical **`.exe` bytes** — each column switched on as
+its module lands, so a regression localizes to one phase within minutes. The milestone completes when
+`عين٠.py` compiles `مكتبة٠/` + `مترجم/` into a working `عين١.exe` that passes the whole
+`tests/programs/` suite.
+
+**Dependencies.** M2 (stage 0 must compile عين-٠ completely), M3 (the CLI and test runner are how this is
+worked on daily). **Effort. 60–80 days** — the largest milestone. Translation is mechanical in principle
+and not in practice: every Python dict becomes a `قاموس` with an explicit allocator, every list a `قايمة`
+that can fail to grow, every exception an `ت والا غ` threaded through `؟`, every closure a top-level
+function plus a context struct.
+
+**Risks.** *Stage-0 bugs found late* — a miscompile surfaces as an incomprehensible failure in a 14k-line
+program; mitigated by the phase-by-phase differential harness and keeping IR dumps textual so a diff is
+readable. *Compile time* — a full `مترجم/` build under stage 0 may take minutes; accepted for one
+bootstrap (Part 6 §7 budgets for it) and measured from day one so the trend stays visible.
+
+---
+
+### M5 — Self-hosting fixpoint
+
+**Goal.** `عين٢ == عين٣`, byte-identical, reproducibly.
+
+**Deliverables.** `أدوات/تثبيت.ps1` (and a Git-Bash twin) running the three-stage chain and comparing
+SHA-256; a nightly GitHub Actions job (`gh` is installed) on a Windows arm64 runner, or a scheduled local
+task pushing the result; `أدوات/فرق_ثنائي.py`, which on a mismatch diffs the two images section by section
+and names the first differing symbol.
+
+**Determinism checklist** — each a real, known source of mismatch: `قاموس` iteration order must never
+reach the output (sort by key for symbol emission, string tables, imports, monomorphization order); the PE
+`TimeDateStamp` stays 0 (already the default); symbol mangling hashes the same UTF-8 bytes every run — no
+`hash()` randomization, no locale; absolute paths must not appear in the binary (trap-table source paths
+are relative to the package root); arena addresses must not leak into output.
+
+**Acceptance test.** `أدوات/تثبيت.ps1` prints `عين٢ == عين٣ ✔` and exits 0, three times from a clean tree;
+the nightly job green for 14 consecutive days; `عين٢` passes the whole `tests/programs/` suite and
+rebuilds itself after `git clean -xfd`.
+
+**Dependencies.** M4. **Effort. 10–15 days**, nearly all of it hunting non-determinism — tedious rather
+than hard, and exactly the sort of work an AI pair shortens. **Risks.** A fixpoint reached by accident
+(both stages sharing a bug) proves less than it looks; the `tests/programs/` suite stays the correctness
+oracle and the fixpoint proves only stability.
+
+---
+
+### M6 — Language completion in the self-hosted compiler
+
+**Goal.** Grow `مترجم/` from عين-٠ to the full language of Parts 2–4, obeying the rule that every feature
+is *used* by the compiler one version after the compiler can *compile* it.
+
+**Order** (each ships, then the compiler starts using it): **(1) tuples and destructuring** — cheapest,
+unblocks `اقسم_مرة` and `@جمع_بفيض`; **(2) `صفة` and bounds** — declarations, `طبّق صفة على`, default
+methods, associated types, the orphan rule, the operator→trait mapping, `@اشتق(مطبوع، متساوي، مقارن، نسخ، هاش)`;
+**(3) `&أي صفة` trait objects** — fat pointers, one vtable per (type, trait), after which `&أي مخصص`
+finally replaces the concrete `&مخصص` struct throughout the library; **(4) closures with captures** —
+by-reference default with the escape check, `ياخد(…)` by-value capture, monomorphized and inlined when
+passed to a `دالة(أ): ب`-bounded generic; **(5) the `مكرر` protocol** — the `لكل` desugaring, then
+`حوّل صفّي اجمع لمّ عدّ أول آخر مرقّم بخطوة` as ordinary library code; **(6) full interpolation** — the whole
+`[fill][align][width][.precision][radix][ع]` specification lowered at compile time, plus float formatting
+and parsing; **(7) named and default arguments**, `جاي_من[غ]` conversion for `؟`, nested and slice
+patterns, `خام"…"`, `"""…"""`, `@ضمّن`, `@اختبار`, `@تجميع`; **(8) library growth** — `مجموعة[ت]`,
+`طابور[ت]`, `صندوق[ت]`, `نص_مملوك`, `ذاكرة.مخزن`, `ذاكرة.مراقب` (quarantine, `0xAA` poison, allocation
+sites, leak report), `وقت`, `رياضة`, `عشوائي`.
+
+**Acceptance test.** All 23 samples in `docs/spec/05-samples.md` compile and produce their documented
+output, including the five outside عين-٠ today (§10 traits, §13 closures, §21 iterators, §23 tests, and the
+non-`[عين-٠]` parts of §3, §4, §12, §15, §20). `@اختبار` functions run under `عين اختبر`. The M5 fixpoint
+still holds after every feature. `ذاكرة.مراقب` reports zero leaks for a full compiler run.
+
+**Dependencies.** M5. **Effort. 45–60 days** — traits and closures about 20 of them; interpolation and
+float formatting are deceptively expensive (shortest-round-trip float printing is a small research project
+on its own: implement Ryū or Grisu, do not invent something). **Risks.** Scope creep (R-7); the non-goals
+of Part 1 §3 are binding and anything outside Parts 2–4 needs a written case before it is discussed.
+
+---
+
+### M7 — Windows quality
+
+**Goal.** Make عين binaries first-class Windows citizens: debuggable, unwindable, profileable.
+
+**Deliverables.** **`.pdata` / `.xdata` unwind information** for arm64 (packed unwind data where the
+prologue fits the canonical form, full `.xdata` records otherwise) — this is what makes a stack walk
+possible; without it every crash shows one frame. **ASLR relocations** — largely done already (M0, D-1);
+what remains is auditing every emitted absolute 64-bit datum (pointer-valued globals, the trap message
+table, vtables) for a `DIR64` fixup. **Export directory (`.edata`)**, so `@تصدير` works, which is what
+freestanding and kernel builds need (`@تصدير @اسم("_start")`). **Exception-free panics** — `وقّف` and every
+trap abort immediately without unwinding (Part 4 §20); what is added is a *readable* abort, walking
+`.pdata` to print a symbolic stack trace with file and line from the trap table before `ExitProcess`, with
+`نظام.عند_الوقف` installing a hook for kernels. **Debug information** — see D-7: DWARF sections inside the
+PE first (WinDbg and LLDB both read them, and the work is reused verbatim on ELF and Mach-O in M9), line
+tables and function ranges to start, full type information deferred; PDB only if the Visual Studio
+experience proves to matter. **`docs/debugging.md`** — the WinDbg workflow on arm64: symbols, breakpoints
+on mangled عين symbols, reading a `brk #0xF000` trap.
+
+**Acceptance test.** A deliberately crashing program produces a symbolic 5-frame stack trace naming the
+عين functions. WinDbg on this laptop stops at a source line in a `.عين` file and shows local variable
+addresses (values need the deferred type information). `pe_inspect.py` confirms well-formed `.pdata`,
+`.xdata`, `.reloc` and `.edata`.
+
+**Dependencies.** M6 — do this in the self-hosted compiler, not twice. **Effort. 20–30 days**:
+`.pdata`/`.xdata` 8–10, DWARF line tables 8–12, the rest audit work. **Risks.** Unwind data that is subtly
+wrong is worse than none, because the debugger walks into nonsense; *mitigation:* validate every emitted
+record against the ARM64 unwind rules in the test suite, and test on real crashes rather than synthetic
+ones.
+
+---
+
+### M8 — x64 backend, and the C backend
+
+**Goal.** Two targets, two very different reasons.
+
+**Deliverables.** **x64 encoder and backend** — `مترجم/خلفية/مشفر_س٦٤.عين` and `مترجم/خلفية/س٦٤.عين`, with
+an independent x64 decoder in the test harness mirroring `tests/arm64_decoder.py`; Windows x64 ABI first
+(`rcx rdx r8 r9`, `xmm0–3`, 32-byte shadow space, aggregates > 8 bytes by pointer), then SysV
+(`rdi rsi rdx rcx r8 r9`, red zone, different aggregate classification) for M9. The PE writer already
+accepts `machine='x64'`, so the Windows half needs no object-format work. **C backend** —
+`مترجم/خلفية/سي.عين`, emitting portable C99 from the typed, monomorphized IR: traps become
+`if (…) __ain_trap(…)`, tagged unions `struct { uint8_t tag; union { … } payload; }`, `بعدين` inline
+statements at each exit (no `goto` cleverness), slices two-field structs, overflow checks
+`__builtin_*_overflow` with portable fallbacks; no headers beyond `<stdint.h>` and `<stddef.h>`, and a
+`runtime.c` of a few hundred lines.
+
+**Acceptance test.** `tests/programs/*.عين` all pass built with `--هدف=windows-x64` and executed (on this
+arm64 laptop they run under Windows' x86-64 emulation — verified as part of the milestone, not assumed),
+and again through the C backend with whatever C compiler is available. A three-way differential test
+asserts arm64, x64 and C-backend builds produce identical stdout for every program. `tests/abi/` gains a C
+harness calling *into* `@تصدير` functions of every signature shape.
+
+**Dependencies.** M6; the C backend also depends on O-1 (a C toolchain is needed to *test* its output,
+though not to produce it). **Effort. 35–45 days** — x64 encoder and ABI 25–30, C backend 10–15 (much
+easier than a native backend precisely because it delegates the ABI). **Risks.** Two ABIs are two chances
+to be subtly wrong, and SysV x64 aggregate classification is notoriously fiddly; *mitigation:* the C
+harness is the oracle — if a C caller and an عين callee disagree about a struct, the test fails at once.
+
+---
+
+### M9 — Linux ELF and macOS Mach-O
+
+**Goal.** Leave Windows. **Portable path first, native second** — this ordering is the whole strategy.
+
+1. **Bootstrap through C.** On a fresh Linux or macOS box, `cc عين.c -o عين`, where `عين.c` is the C
+   backend's output for the whole compiler, checked into `bootstrap-c/` (regenerated per release, not per
+   commit). A working native compiler on a new host in minutes, with no binaries shipped and no
+   cross-compilation.
+2. **Native object writers** — `مترجم/خلفية/إلف.عين` (ELF64 plus a minimal internal linker or an `ld`
+   invocation) and `مترجم/خلفية/ماخ.عين` (Mach-O, with Apple's arm64 variant: **varargs go on the stack**,
+   unlike Microsoft's convention that keeps them in `x` registers, and code signing is mandatory on Apple
+   silicon — `codesign -s -` at minimum).
+3. **SysV and Darwin ABIs** in the arm64 and x64 backends.
+
+**Syscalls vs libc — decided (D-8).** Linux: raw syscalls (`svc #0` / `syscall`), because the kernel ABI is
+stable by policy, it keeps the "no CRT on any target" promise of Part 4 §19 intact, and it makes
+freestanding builds trivial. macOS: **libSystem is mandatory** — Apple does not support direct syscalls and
+breaks them between releases — so the Darwin port links `libSystem.dylib` through the same `بره "…"`
+mechanism used for `kernel32`, which costs nothing architecturally.
+
+**Acceptance test.** `tests/programs/*.عين` pass natively on Linux x64, Linux arm64 and macOS arm64; the
+C-bootstrap path is verified in CI from a container holding nothing but `gcc` and `git`; a
+`عين٢ == عين٣` fixpoint holds independently **on each host**.
+
+**Dependencies.** M8. **Effort. 30–40 days** — ELF 10–12, Mach-O plus code signing 12–15, SysV/Darwin ABI
+differences 8–12. **Risks.** No Linux or macOS hardware is in the inventory; *mitigation:* WSL covers Linux
+arm64 on this laptop, and GitHub Actions provides Linux x64 and macOS arm64 runners — arrange that at M8,
+not at M9.
+
+---
+
+### M10 — Optimizer, and "replace C++" credibility
+
+**Goal.** Stop being a toy compiler; start being a tool someone would choose.
+
+**Deliverables.** **SSA IR** between the typed AST and the backends — small, printable, with a round-trip
+text format and a verifier that runs in debug builds. **Passes, in the order that pays:** constant folding
+and propagation, dead code elimination, CSE, **redundant trap elimination** (the highest-value pass in this
+language — most bounds and overflow checks are provably redundant), inlining (`@ضمّن` plus a size
+heuristic), loop-invariant code motion. **Register allocation** — linear scan first (fast, predictable,
+adequate), graph colouring only if measurement demands it; this is what turns ten instructions per
+statement into something competitive. **Build system** — incremental compilation with a module-interface
+cache, parallel monomorphization, a content-addressed build cache; a slow compiler is a rejected compiler.
+**Package manager** — `عين.حزمة` with dependencies and a lockfile, `عين زوّد` / `عين نزّل` (proposed verbs,
+not in the specification), Git-URL and path dependencies, no central registry in year one. **FFI generator**
+— `عين اربط رأس.h` (proposed verb) emitting `بره "…" { … }` blocks with `@اسم` link names from a small C
+declaration parser, not a full C front end; macros handled by a whitelist and *reported*, never guessed.
+**Interop story, written down** — how C calls عين (`@تصدير`, `نص` split into pointer and length by hand),
+how عين calls C++ (it does not: through a C shim, and the document says so plainly), what an عين static
+library looks like on each platform. **`عين وثّق`** — documentation from `///` comments.
+
+**Acceptance test.** A `bench/` suite of ten programs — JSON parser, hash-map stress, matrix multiply,
+checksum, regex matcher, `مترجم/` compiling itself — runs within **1.5×** of the same algorithms in C at
+`clang -O2` on the same machine. `مترجم/` compiles itself in under 30 seconds. `عين ابني` rebuilds a
+one-line change in under 2 seconds. The FFI generator produces compiling bindings for the core of
+`windows.h` and for libc's `stdio`/`stdlib`/`string`.
+
+**Dependencies.** M9 (or M8, if portability slips). **Effort. 60–90 days**, and the least certain estimate
+here, because "fast enough to replace C++" is a moving target rather than a checkbox. **Risks.** An
+optimizer is where miscompiles live, and a miscompiling self-hosted compiler corrupts its own next
+generation; *mitigation:* every pass behind a flag, the `عين٢ == عين٣` fixpoint run with optimization both
+on and off, and a differential fuzzer comparing `-O0` and `-O2` output on generated programs.
+
+---
+
+### Totals
+
+| Milestone | Effort (focused days) | Cumulative |
+|---|---|---|
+| M0 machine-level foundation | done (~15) | — |
+| M1 stage-0 front end | 25–35 | 25–35 |
+| M2 stage-0 codegen + prelude | 40–55 | 65–90 |
+| M3 tooling | 15–20 | 80–110 |
+| M4 stage-1 compiler in عين-٠ | 60–80 | 140–190 |
+| M5 self-hosting fixpoint | 10–15 | 150–205 |
+| M6 language completion | 45–60 | 195–265 |
+| M7 Windows quality | 20–30 | 215–295 |
+| M8 x64 + C backend | 35–45 | 250–340 |
+| M9 Linux + macOS | 30–40 | 280–380 |
+| M10 optimizer + ecosystem | 60–90 | 340–470 |
+
+**340–470 focused days.** At three genuinely focused days a week — a realistic figure for someone with
+another job — that is **two to three calendar years**, with the self-hosting proof (M5) landing somewhere
+around month **twelve to eighteen**. Anyone who tells you a self-hosting systems language is a
+three-month project has not written one.
+
+---
+
+## 4. Tooling inventory
+
+| Tool | Purpose | First appears | Written in |
+|---|---|---|---|
+| `bootstrap/ain/backend/arm64/encoder.py` | AArch64 instruction encoding | M0 ✅ | Python |
+| `bootstrap/ain/backend/arm64/asm.py` | Labels, fixups, section assembly | M0 ✅ | Python |
+| `bootstrap/ain/backend/pe.py` | PE32+ image writer (arm64 + x64) | M0 ✅ | Python |
+| `bootstrap/tests/arm64_decoder.py` | Independent decoder, checks the encoder | M0 ✅ | Python |
+| `bootstrap/tests/pe_inspect.py` | Independent PE parser, checks the writer | M0 ✅ | Python |
+| `bootstrap/عين٠.py` (`ain0.py`) | Stage-0 driver: `ابني افحص شغّل` | M1 | Python |
+| `bootstrap/ain/{lexer,parser,checker,mono}.py` | Stage-0 front end | M1 | Python |
+| `bootstrap/ain/codegen.py` | Stage-0 arm64 code generation | M2 | Python |
+| `مكتبة٠/` | The عين-٠ standard library | M2 | عين-٠ |
+| `عين` CLI (`ابني شغّل اختبر افحص نضّف وثّق`) | Everyday driver | M3 → M6 | Python → عين |
+| `عين اختبر` test runner | Discover, compile, run, diff | M3 | Python → عين |
+| `editor/vscode-ain/` extension | Language contribution, file association | M3 | TypeScript/JSON |
+| `syntaxes/ain.tmLanguage.json` | Syntax highlighting | M3 | JSON (generated from the keyword table) |
+| `عين نضّف` formatter | Canonical punctuation, spelling, RLM placement | M3 | Python → عين |
+| `أدوات/فرق.py` differential harness | Stage 0 vs stage 1, phase by phase | M4 | Python |
+| `مترجم/` | The reference compiler | M4 | عين-٠ → full عين |
+| `أدوات/تثبيت.ps1` fixpoint check | `عين٢ == عين٣`, nightly | M5 | PowerShell + Python |
+| `ذاكرة.مراقب` debug allocator | Quarantine, poison, leak report | M6 | عين |
+| Language server (LSP) | Diagnostics, hover, go-to-definition | M6 | عين |
+| DWARF emitter | Line tables, function ranges | M7 | عين |
+| `مترجم/خلفية/سي.عين` C backend | Portability and host bootstrap | M8 | عين |
+| `مترجم/خلفية/{إلف,ماخ}.عين` | ELF and Mach-O writers | M9 | عين |
+| SSA IR + optimizer + register allocator | Performance | M10 | عين |
+| `عين اربط` FFI generator (proposed name) | `بره` blocks from C headers | M10 | عين |
+| `عين زوّد` / `عين نزّل` (proposed names) | Package manager over `عين.حزمة` | M10 | عين |
+
+---
+
+## 5. Decision log
+
+### Decided
+
+**D-1 — arm64 PE images are relocatable with ASLR on, from stage 0.**
+*Corrects `docs/spec/06-bootstrap-subset.md` §5.1,* which specified a fixed image base with
+`/DYNAMICBASE` off and ASLR deferred to stage 1. Measured on this machine: Windows 11 arm64 refuses a
+non-relocatable image with `ERROR_BAD_EXE_FORMAT`. Since all emitted code is PC-relative
+(`adrp`/`add`/`bl`), the image is trivially relocatable and `pe.py` already sets
+`DllCharacteristics = 0x8160` (HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT) and synthesises `.reloc` from
+`DIR64` fixups. Not a compromise — a strictly better default that arrived early. **Action: file the
+one-line erratum against Part 6 §5.1.**
+
+**D-2 — Memory model: manual, with allocators as values, in year one; linear moves and opt-in destructors
+in year two.** Per Part 4 §13, unchanged. Worth restating because it will be re-litigated: a sound borrow
+checker is the largest single component of a Rust-class front end and cannot sit on the Python stage-0
+critical path; RAII needs copy/move constructors and implicit destructor calls, which is precisely the
+complexity being replaced; ARC puts atomic traffic into interrupt handlers. `بعدين` plus explicit `&مخصص`
+arguments has an obvious lowering, works in a kernel with no heap, and makes every allocation visible in
+the signature. The year-two additions (`تنضيف`, linear moves, a local borrow checker) are **additive** —
+year-one code keeps compiling. The gap belongs in the README, stated plainly: *use-after-free through
+references and data races are not prevented — ahead of C++, behind Rust.*
+
+**D-3 — Keep the `ولا` → `والا` alias.** Per Part 1 §4 and Part 2 §9.2 this is the *only* accepted
+spelling alias; every other variance is absorbed by the normalization table rather than by synonyms. It
+stays because Egyptians type `ولا` constantly, and because after `}` or an expression it cannot mean the
+conjunction "nor" — there is no ambiguity to resolve. `عين نضّف` rewrites it. **Residual:** whether the
+checker should also lint it. Recommendation: no — the formatter is the enforcement mechanism, and a lint
+for something the formatter fixes silently is noise.
+
+**D-4 — Output digits default to Western `0–9`; `:ع` opts into Arabic-Indic.** Per Part 7 §3. *Input*
+accepts all three digit scripts (Part 2 §3); *output* is a separate choice, and Western digits win because
+they are what appears in error codes, hex dumps and byte offsets — the output عين's output will sit next
+to. **Residual:** whether the compiler's *own diagnostics* should number lines and columns in
+Arabic-Indic, where the surrounding text is Egyptian and a human is reading. Recommendation: **yes for
+diagnostics, no for everything else**, decided at M3 when real error messages exist and can be read aloud.
+
+**D-5 — `.عين` is canonical; `.ain` is an accepted ASCII alias in every tool.** Per Part 1 header, and
+verified here: NTFS stores and lists Arabic filenames correctly and Git tracks and diffs them. The alias
+exists for CI containers, shell scripts and Docker layers where a non-ASCII path is a nuisance, not
+because the Arabic name is risky. Both map to the same VS Code language id. **Residual:** whether the
+standard library and the compiler's own sources use `.عين` — recommended yes, the language should visibly
+be written in itself.
+
+**D-6 — Stage-0 driver named `عين٠.py`; the Python package stays `bootstrap/ain/`.**
+Part 6 names the driver `عين٠.py` and this keeps that. The internal package keeps its ASCII name because
+Python's import machinery, editors and stack traces are markedly friendlier with ASCII module names, and
+the specification never named it. A one-line `ain0.py` shim forwards for shells that mangle Arabic argv.
+
+**D-7 — DWARF before PDB for debug information** (M7). Documented, portable, reused verbatim on ELF and
+Mach-O in M9, and read by both WinDbg and LLDB. PDB is added later if the Visual Studio experience
+proves to matter.
+
+**D-8 — Linux uses raw syscalls; macOS links `libSystem`** (M9). Apple does not support direct syscalls
+and breaks them across releases; Linux's syscall ABI is stable by policy. The `بره "…"` mechanism already
+handles dynamic libraries, so the macOS exception costs nothing structurally.
+
+### Open
+
+**O-1 — Install a C toolchain? (recommended: yes, Zig — but this is the owner's call, not a done deal.)**
+
+Nothing in M0–M7 needs one. It becomes genuinely necessary at **M8** (to *test* the C backend's output)
+and at **M9** (to bootstrap on a fresh Linux/macOS host). The options:
+
+| Option | Size | What it gives | What it costs |
+|---|---|---|---|
+| **Zig** (`winget install zig.zig`) — *recommended* | ~80 MB | `zig cc` = clang + lld + **bundled libc headers and sysroots**; cross-compiles to x64, Linux and macOS out of the box with no extra downloads; no MSVC dependency | A new tool to learn the flags of; `zig cc` version drift between releases |
+| **LLVM woa64** (`winget install LLVM.LLVM`) | ~400 MB | clang, lld, and the LLVM tooling ecosystem (`llvm-objdump`, `llvm-readobj`) which is genuinely useful for validating our own output | Needs MSVC headers/libs (**absent** — the VS 2022 install has no C++ workload) or a mingw sysroot; 5× the download; cross-compilation needs sysroots fetched separately |
+| **VS 2022 C++ workload** (`winget`/VS Installer) | ~5–8 GB | `cl.exe`, the Windows SDK toolchain, the canonical Windows ABI reference | Enormous; Windows-only; no cross-compilation; the least useful of the three for this project |
+| **Nothing yet** | 0 | Keeps the "no C compiler anywhere" story pure until M8 | M8 arrives with a new unknown at exactly the wrong moment |
+
+**Recommendation:** install **Zig** at the start of M3, not at M8. Reasons: (a) it is 80 MB and
+uninstallable in one command if it disappoints; (b) having `zig cc` available makes the `tests/abi/`
+C-harness — which validates AAPCS64 aggregate passing, the thing most likely to be silently wrong in M2 —
+possible **six months earlier than M8**, and that harness is worth more than the C backend it eventually
+serves; (c) `llvm-objdump`-class validation of our own encoder output is a second independent oracle
+alongside `arm64_decoder.py`. It does **not** go on the bootstrap path and does **not** become a build
+dependency: `عين ابني` must keep working on a machine with no C compiler, forever, and a test asserts it.
+
+**O-2 — Where does CI run?** GitHub Actions has Linux x64 and macOS arm64 runners but Windows **arm64**
+runners are still limited. Options: a self-hosted runner on this laptop (simple, but the laptop must be
+awake), a scheduled local task that pushes results, or cross-verification of the fixpoint on x64 only.
+Recommendation: self-hosted runner on this laptop for the nightly fixpoint from M5, GitHub-hosted runners
+for everything else from M8. Decide at M5.
+
+**O-3 — Language server protocol scope.** A full LSP (completion, rename, references) is a project in
+itself. Recommendation: at M6 ship only diagnostics, hover types and go-to-definition, reusing the
+compiler's own front end in a `--خدمة` mode rather than writing a second parser. Decide at M6.
+
+**O-4 — Editor RTL.** VS Code has no per-file paragraph direction. Options: (a) live with bidi-correct
+runs inside an LTR paragraph, (b) a custom editor webview inside VS Code, (c) contribute the setting
+upstream, (d) a standalone editor. Recommendation: (a) through M6, then evaluate (b) with real usage
+data. This is Risk R-1 and it deserves a real decision once there is a real user — the owner — who has
+written ten thousand lines and can say what actually hurts.
+
+---
+
+## 6. Risks and mitigations
+
+**R-1 — Editor RTL support is the adoption risk, and it is not a compiler problem.** Part 1 §5.7 says so
+and it is right. VS Code renders bidi runs correctly but has no per-file RTL paragraph direction, so a
+`.عين` file reads as RTL *phrases* inside an LTR *paragraph*: brackets mirror, digits run left-to-right,
+the code is legible — but line-leading punctuation lands on the wrong side. *Mitigations:* the design
+already removed the worst cases (no `->`, no `=>`, `[ ]` for generics, single-code-point `≤ ≥ ≠`, Latin
+symbol names confined to string literals); the formatter emits RLM on Latin-leading lines;
+`renderControlCharacters` and `unicodeHighlight` ship on by default. *Accepted residual risk:* until
+O-4(b) exists the writing experience is good but not the one the specification imagines — say so in the
+README rather than pretending otherwise.
+
+**R-2 — Arabic text handling in the toolchain itself.** Measured, not hypothetical: the console code page
+here is already 65001, yet Python's `sys.stdout` defaults to **cp1252** and raises `UnicodeEncodeError` on
+the first Arabic character; `py -X utf8` fixes it. Filesystem behaviour is fine. *Mitigations:* the
+stage-0 driver reconfigures stdout to UTF-8 on line one, and a test asserts `عين ابني` on an
+Arabic-named file prints an Arabic diagnostic correctly both to a terminal and through a pipe. The native
+runtime must use `WriteConsoleW` + UTF-16 for console handles and UTF-8 `WriteFile` for pipes (M2) — which
+is also why the UTF-8 ↔ UTF-16 codec is the very first thing written in عين-٠.
+
+**R-3 — Arabic normalization pitfalls.** The Part 2 §2.1 fold is the most linguistically opinionated
+component and the one most likely to be subtly wrong. Hazards: `ة`/`ه` are folded for *keyword* lookup but
+distinct in *identifiers*, so `دالة`/`داله` are one keyword while `فتحة`/`فتحه` are two names — the
+implementation must not merge the code paths; presentation-form decomposition (U+FB50–U+FDFF,
+U+FE70–U+FEFF) is a table, not an algorithm, and a missing row is a silent mismatch; folding digits inside
+identifiers makes `ص٣٢` and `ص32` one name, which is correct and surprising; the *first-seen spelling* must
+be preserved or diagnostics show a word the programmer never typed. *Mitigations:* an exhaustive unit test
+per table row, an idempotence property test, a warning when two identifiers in a scope differ only by
+`ة`/`ه`, and a fuzz corpus of real Egyptian text.
+
+**R-4 — ABI mistakes on Windows arm64.** The classic failure is code that works until it passes a 17-byte
+struct, a homogeneous float aggregate or a variadic argument. Microsoft's AAPCS64 differs from the standard
+one in exactly the place least likely to be tested (varargs stay in `x` registers), and `x18` holds the
+platform TEB — touching it corrupts the thread far from the cause. *Mitigations:* a `tests/abi/` suite from
+M2 covering every aggregate size from 1 to 32 bytes, HFAs of 1–4 floats, indirect results and varargs;
+from O-1, a C harness calling in both directions; `x18` made unallocatable in the register allocator rather
+than merely unused.
+
+**R-5 — Bootstrapping slowness.** Ten instructions per statement, no register allocation, a 14,500-line
+stage-1 compiler and whole-program compilation with no incremental builds. A full `مترجم/` build under
+stage 0 may take minutes, and the M4 edit-compile-test loop is where momentum lives or dies. *Mitigations:*
+measure compile time from the first day of M2 and track it in CI; keep the differential harness able to
+test *one phase* without rebuilding everything; accept the cost for exactly one bootstrap (Part 6 §7
+budgets for it) and fix it properly in M10 rather than by optimizing the disposable stage 0.
+
+**R-6 — Single-developer bus factor.** One person, one laptop, a multi-year project, and a keyword set that
+requires a specific native fluency. There is no clean mitigation. *Partial ones:* `docs/spec/` is complete
+enough that a second developer could implement from it without archaeology — keep it that way and treat
+spec drift as a bug; every argued decision has its rationale recorded (Part 2's "rationale / rejected"
+column, this log) so the reasoning survives the reasoner; the bootstrap chain is reproducible from Python
+and source alone with no binary blobs, so nothing is lost if a machine dies; the three-stage fixpoint is a
+machine-checkable definition of "working" that needs no author to adjudicate. Push to a remote after every
+session — **`bootstrap/` and `docs/` are untracked right now**; see §7 item 1.
+
+**R-7 — Scope creep of the full language.** Traits, closures, iterators, format specifications, named
+arguments, a package manager, a language server — each defensible, together a decade. The non-goals list
+(Part 1 §3) is the defence: no GC, no borrow checker in year one, no RTTI, no inheritance, no overloading,
+no macros, no variadic generics, no specialization, no higher-kinded types. *Mitigations:* nothing outside
+Parts 2–4 is implemented before M10, full stop; each of M6's eight items ships and is *used by the
+compiler* before the next begins, which makes gold-plating visible immediately as an unused feature;
+"would the compiler itself be shorter with this?" is the tiebreaker for every proposed addition.
+
+**R-8 — Optimizer miscompiles corrupting the bootstrap chain (M10).** A self-hosted compiler that
+miscompiles itself produces a next generation that miscompiles worse. *Mitigations:* every pass behind a
+flag; the `عين٢ == عين٣` fixpoint run with optimization both on and off; a differential fuzzer comparing
+`-O0` and `-O2` output on generated programs; the golden `tests/programs/` suite as the oracle, never the
+fixpoint alone.
+
+---
+
+## 7. The next 30 days
+
+The repository today: **M0 is complete and tested (159 tests, 7.4 s) but untracked in Git**; `docs/spec/`
+is complete (2,245 lines across seven parts); `examples/` and `tests/` are empty directories; M1 has not
+started. This list starts exactly there.
+
+**Week 1 — commit, then lex.**
+
+1. `git add bootstrap docs && git commit` — M0 and the whole specification are **untracked right now**;
+   this is the highest-value thirty seconds available. Push to a remote (`gh repo create`) the same day.
+2. Add `*.عين text eol=lf` to `.gitattributes`; confirm `git diff` renders a `.عين` file as text.
+3. `bootstrap/README.md` recording the one command that matters:
+   `py -3.14 -m unittest discover -s tests -v`.
+4. `bootstrap/عين٠.py` as a stub driver with `sys.stdout.reconfigure(encoding="utf-8")` on line one and an
+   `افحص` verb that does nothing yet, plus a test asserting it prints Arabic through a pipe.
+5. `ain/lexer.py` normalization first, in isolation: the full Part 2 §2.1 table, one unit test per row, an
+   idempotence property test.
+6. The token layer: identifiers, all 41 keywords (with the `ة`→`ه` lookup fallback), three digit scripts,
+   `،؛؟`/ASCII twins, `≤ ≥ ≠`/digraphs, nested comments, the bidi-control rejection list.
+
+**Week 2 — finish the lexer, start the parser.**
+
+7. String literals `"…"`, `سي"…"`, `'ح'`, `ب'a'`, and the `ISTRING` token carrying literal pieces plus the
+   source text of each `{تعبير}`.
+8. The `طول ما` merge and the Part 2 §8 newline rules, including the three continuation cases — where a
+   hand-written lexer usually gets it wrong.
+9. Golden token dumps for all 18 `[عين-٠]` samples, committed as the first contents of `tests/golden/`.
+10. `ain/ast.py` node types, then `parser.py` declarations (`دالة نوع ثابت خلي حط طبّق بره هات`) and the
+    two-pass structure.
+
+**Week 3 — parser through expressions.**
+
+11. Pratt expression parser against the Part 3 §6 precedence table, with `زي` binding tighter than
+    arithmetic and `والا` lowest.
+12. The type-or-expression bracket disambiguation (Part 3 §7) — `قايمة[نص]` versus `س[ي]` — with a targeted
+    test for each ambiguity Part 3 §8 says was designed out.
+13. Statements: `لو/والا`, `طول ما`, `لحد ما`, `لف`, `لكل`, `شوف` with patterns, `بعدين`, `على مسؤوليتي`,
+    labeled `اخرج`/`كمّل`.
+14. Golden AST dumps for the same 18 samples; a parse-error suite of ≥ 30 programs asserting exact
+    diagnostic text.
+
+**Week 4 — first diagnostics, and a decision.**
+
+15. `ain/diagnostics.py`: carets rendered from *logical* offsets, U+2066–U+2069 isolates around quoted
+    source, Egyptian message text, tested by byte comparison.
+16. The `و`-separation hint (`س وص` → «قصدك `س و ص`؟») and edit-distance suggestions over the **normalized**
+    key, so `قائمة` suggests `قايمة`.
+17. Begin `checker.py`: the universe scope, module resolution, two-pass declaration collection, `للكل`.
+18. **Decide O-1** (Zig or not). If yes: `winget install zig.zig`, then a first `tests/abi/` C harness
+    passing a 17-byte struct to a hand-assembled arm64 function — a test that pays for itself in M2.
+19. **Decide D-4's residual** once ten real diagnostics exist and can be read aloud: `١٢` or `12`?
+20. File the Part 6 §5.1 erratum from D-1.
+
+**Definition of done for the 30 days.** `عين٠.py افحص` lexes and parses all 18 `[عين-٠]` samples with
+golden token and AST dumps committed; ≥ 30 error programs assert their exact diagnostics; the whole thing
+is in Git with a remote; M1 is roughly 40% complete and the checker is under way.
+
+---
+
+## 8. Glossary
+
+Arabic terms used in this roadmap, with Egyptian-pronunciation transliterations.
+
+| Term | Translit. | Meaning here |
+|---|---|---|
+| عين · عين-٠ | ʿAyn · ʿAyn-ṣifr | the language ("eye" / "spring" / the letter ع) · its bootstrap subset (Part 6) |
+| عين٠.py · عين١ · عين٢ · عين٣ | — | the four bootstrap stages |
+| مترجم · مكتبة٠ | mutargem · maktaba-ṣifr | "translator" (the compiler source) · "library zero" (the عين-٠ standard library) |
+| ابني · شغّل · اختبر · افحص · نضّف · وثّق | ebni · shaghghal · ekhtebar · efḥaṣ · naḍḍaf · wassaʾ | the CLI verbs: build · run · test · check · format · document |
+| حزمة · أدوات · تثبيت | ḥezma · adawāt · tathbīt | "bundle" (`عين.حزمة`) · "tools" (scripts dir) · "fixing in place" (the fixpoint script) |
+| دالة · نوع · يا | dāla · nōʿ · ya | "function" · "type/kind" (structs, unions, aliases) · "either" (the variant marker) |
+| صفة · طبّق · ده | ṣifa · ṭabbaʾ · da | "quality" (trait) · "apply" (impl block) · "this" (receiver and the `Self` type) |
+| خلي · حط · ثابت | khalli · ḥoṭṭ · thābet | immutable binding · mutable binding · "fixed" (constant, and the `const` qualifier) |
+| رجّع · بعدين · على مسؤوليتي | raggaʿ · baʿdēn · ʿala masʾoleyti | "give it back" (return) · "later" (defer) · "on my own responsibility" (unsafe) |
+| شوف · يبقى | shūf · yebʾa | "look at" (match) · "then it is" (the arm separator) |
+| لو · والا · طول ما · لحد ما · لف · لكل | law · walla · ṭūl ma · laḥad ma · leff · le-koll | if · or-else · while · until · loop · for-each |
+| اخرج · كمّل | okhrog · kammel | "get out" (break) · "keep going" (continue) |
+| فيه · مفيش · تمام · مشكلة | fīh · mafīsh · tamām · moshkela | "there is" / "there is none" (optionals) · "fine" / "problem" (results) |
+| بره · هات · للكل · زي | barra · hāt · lel-koll · zayy | "outside" (extern) · "bring it" (import) · "for everyone" (public) · "like" (cast) |
+| قايمة · قاموس · نص · مسودة | ʾayma · ʾamūs · naṣṣ · meswedda | list · dictionary · "text" (string slice) · "draft" (string builder) |
+| ذاكرة · مخصص · ساحة | zākera · mokhaṣṣaṣ · sāḥa | "memory" · "allocator" · "yard" (arena) |
+| نظام · ملفات · اطبع · اكتب | nezām · malaffāt · eṭbaʿ · ektob | "system" · "files" · "print" · "write" |
+| وقّف · اتأكد · أكيد | waʾʾaf · etʾakked · akīd | "stop it" (panic) · "make sure" (assert) · "surely" (unwrap) |
+| مشكلة_ذاكرة · مشكلة_ملف · ناقصك | — | the two core error types · "you are missing" (the exhaustiveness diagnostic) |

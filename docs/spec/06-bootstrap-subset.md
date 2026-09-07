@@ -1,0 +1,135 @@
+# عين — Part 6: The Bootstrap Subset عين-٠
+
+## 1. Purpose and stage plan
+
+عين-٠ is the strict subset of the language that the **stage-0 compiler** (Python, ~6k lines, emitting arm64 Windows PE executables directly — no linker, no C compiler, no CRT on the first target machine) implements, and in which the **stage-1 reference compiler** is written. The yardstick for every inclusion: *does a lexer → parser → checker → arm64 encoder → PE writer need it?* A compiler needs strings, dynamic arrays, hash maps, tagged unions with `شوف`, structs with methods, pointers and arenas, results with `؟`, file I/O and modules — and nothing else.
+
+| Stage | Written in | Compiles | Output |
+|---|---|---|---|
+| 0 | Python 3 (`عين٠.py`) | عين-٠ | arm64 PE, Windows 11 arm64 |
+| 1 | عين-٠ (compiled by stage 0) | the full language of Parts 2–4 | arm64 PE; adds traits, closures, full interpolation, `.pdata/.xdata`, x64 backend, C backend |
+| 2 | full language (compiled by stage 1) | full language | must be **byte-identical** to stage 1 compiling the same source — the bootstrap proof, checked nightly |
+| 3 | + optimizer (SSA, register allocation), Linux ELF and macOS Mach-O via the C backend first, SysV ABI | | |
+
+Every language feature outside عين-٠ is used *by* the compiler only one version after the compiler can *compile* it, so the chain is always reproducible from Python. Stage 0 is disposable: it is never maintained after stage 2 reaches its fixpoint.
+
+Before anything else, the UTF-8 ↔ UTF-16 codec is written in عين-٠ and differential-tested against Python's codec from the stage-0 harness, because every Win32 wide API (`CreateFileW`, `GetCommandLineW`) and therefore the compiler's own file I/O depends on it.
+
+## 2. What is IN عين-٠ (exact list)
+
+### 2.1 Lexer
+Everything in Part 2: the full normalization table, both Arabic digit scripts and Western digits, `،؛؟` and their ASCII twins, `≤ ≥ ≠` and the digraphs, `//` and nested `/* */`, `"…"` with escapes, `سي"…"`, `'ح'`, `ب'a'`, the `طول ما` merge, newline termination. Interpolated strings with `{تعبير}` and `{تعبير:x}` only. **Not**: `خام"…"`, `"""…"""`, format specifications other than `x`.
+
+### 2.2 Keywords
+All 41 keywords of Part 2 §9 are reserved. Implemented: `خلي حط ثابت دالة رجّع نوع يا طبّق على للكل هات من باسم بره مسؤوليتي بعدين لو والا ما لحد لف لكل في اخرج كمّل شوف يبقى فيه مفيش و أو مش زي ده صح غلط` (with `طول ما`, `لحد ما`, `على مسؤوليتي` and `_`). Reserved but rejected with the diagnostic «ده من المرحلة ١»: `صفة`, `أي`, `اتحاد`, `ياخد`.
+
+### 2.3 Declarations
+`دالة` (with `= تعبير` bodies), `نوع` structs with default field values, `نوع … { يا … }` tagged unions with positional and named payloads and explicit tag values, `نوع أ = ب` aliases, `ثابت` (integers, floats, bools, strings, chars, `@حجم`/`@محاذاة`/`@إزاحة`, arithmetic on those), top-level `خلي`/`حط` globals with constant initializers, `طبّق على نوع { }` inherent methods with `ده` / `&ده` / `حط ده` and auto-`&` on call, `بره "dll" { }` with `@اسم`, `@نداء(سي)`, `@مش_بيرجع`, `@آمن`, `...`, `للكل`, `@تخطيط(سي)`, `@تمثيل(…)`, `@مضغوط`, `@محاذاة(ن)`, `@بلا_فحص`, `@تصدير`.
+
+### 2.4 Generics
+Monomorphized generic **structs and functions** with unconstrained parameters (no bounds; the body is re-checked per instantiation and errors point at the instantiation site), inference from argument types by outermost-structure unification, explicit `ف[ت](…)` and `نوع[ت].دالة(…)`. Generic `طبّق[ت] على نوع[ت]`. A compiler without `قايمة[ت]` and `قاموس[نص، ت]` is unwritable; plain monomorphization is ~400 lines of Python.
+
+### 2.5 Types
+`ص٨ ص١٦ ص٣٢ ص٦٤ ط٨ ط١٦ ط٣٢ ط٦٤ مقاس فرق بايت منطقي حرف نص فاضي`; `ع٦٤` with `+ - * /`, comparison and `زي` (needed to encode float constants); `ع٣٢` parse and convert only; `[ن]ت`, `[]ت`, `[]ثابت ت`, `*ت`, `*ثابت ت`, `*ت؟`, `&ت`, `&ثابت ت`, `ت؟`, `ت والا غ`, `دالة(…): ت` function pointers (named functions and capture-free `دالة(…)` literals only). **Not**: tuples, `&أي`, `أي`, `ص١٢٨`.
+
+### 2.6 Statements and expressions
+`خلي`, `حط` (with definite assignment), assignment and compound assignment, `_ =`, `لو / والا لو / والا` as statement and expression, `لو فيه س = …` and `لو فيه س`, `طول ما`, `طول ما فيه`, `لحد ما` (desugared to `طول ما مش`), `لف` with `اخرج قيمة`, `لكل` over ranges (`..`, `..=`), arrays and slices with the `ع، ي` index form and the `&ع` reference form, labeled `اخرج`/`كمّل`, `رجّع`, `بعدين`, `بعدين لو مشكلة`, `على مسؤوليتي` blocks and functions, blocks as expressions, the full operator table, `زي`, `&`, prefix `*`, auto-deref on `.`, pointer arithmetic, calls, indexing, slicing, struct and array literals (`[ق؛ ن]`), `فيه(س)`, postfix `؟` on optionals and results (identical error types only), `والا` with a value, a block, a diverging statement, or `|غ|`, `أكيد`, `وقّف`, `اتأكد`, `شوف` as expression and statement.
+
+### 2.7 Patterns in `شوف`
+`_`, literals (integers, chars, strings, bools), integer and char ranges, bindings (`حط` allowed), variants with **one level** of sub-patterns (bindings, `_`, literals), positional or named, `فيه(س)`, `مفيش`, `تمام(س)`, `مشكلة(غ)`, `|` alternatives, `لو` guards, exhaustiveness checking.
+
+### 2.8 Modules
+File = module, `هات`, `هات … باسم`, `هات من … { }`, `للكل`, whole-program compilation, two-pass resolution.
+
+### 2.9 Intrinsics
+`@حجم @محاذاة @إزاحة @اقلب @ضيّق @غير_مهيأ @توقف @جمع_بفيض @اقرا_متقلب @اكتب_متقلب`. Three library functions are compiler-known and emitted as arm64 loops because there is no C library: `ذاكرة.انسخ`, `ذاكرة.املا`, `ذاكرة.قارن`.
+
+### 2.10 Compiler-known prelude forms
+Indexing `ق[ي]` on `قايمة[ت]` (bounds-checked against `.طول`), `لكل (م، ق) في قاموس`, `==` on `نص` (byte equality), `<` on `نص` (byte order), hashing of `نص` and integer keys in `قاموس`, `أكيد`, `اطبع`/`اكتب`/`اطبع_خطأ` with interpolation.
+
+## 3. What is deliberately NOT in عين-٠ (stage 1 and later)
+
+`صفة` and bounds, `طبّق صفة على`, default and associated methods, operator overloading, `@اشتق`, closures with captures and `ياخد`, `&أي` trait objects, `أي` opaque returns, `اتحاد`, tuples and destructuring, the `مكرر` protocol (`لكل` is hard-coded for ranges/arrays/slices/`قاموس`), `جاي_من` error conversion, nested and slice patterns, `خام"…"` and `"""…"""`, format specifications, float formatting and parsing, named and default arguments, `@ضمّن`, `@اختبار`, `@تجميع`, `@نداء(مقاطعة)`, `@بدون_مقدمة`, `@قسم`, `@محلي_للخيط`, threads and atomics, the optimizer, register allocation, debug information, `.pdata/.xdata`, x64, ELF/Mach-O, ASLR relocations.
+
+## 4. The عين-٠ standard library (~1500 lines, written in عين-٠ over `kernel32`)
+
+| Module | Contents |
+|---|---|
+| `نظام.ويندوز` | `بره "kernel32"` bindings: `GetStdHandle WriteFile ReadFile CreateFileW CloseHandle GetFileSizeEx DeleteFileW GetFileAttributesW VirtualAlloc VirtualFree ExitProcess GetLastError GetCommandLineW QueryPerformanceCounter Sleep`; UTF-8 ↔ UTF-16 codec |
+| prelude | `اطبع اكتب اطبع_خطأ وقّف اتأكد أكيد`, `نتيجة`/`تمام`/`مشكلة`, `مشكلة_ذاكرة` |
+| `ذاكرة` | `مخصص` as a **concrete struct** (`سياق: *فاضي` plus three function pointers `احجز_خام`, `كبّر_خام`, `سيب_خام`) with generic helpers `احجز[ت] احجز_واحد[ت] سيب[ت] سيب_واحد[ت] كبّر[ت]`; `صفحات` (VirtualAlloc), `ساحة` (bump arena), `انسخ املا قارن صفّر شريحة_من` |
+| `نظام` | `مخصص_عام` (free-list allocator over `صفحات`), `وسائط(مخ)`, `اطلع(كود)` |
+| `قايمة` | `قايمة[ت]`: `جديدة ضيف شيل دخّل شيل_من شريحة فضّي سيب طول سعة` |
+| `قاموس` | `قاموس[م، ق]` (FNV-1a + open addressing, keys `نص` or integers): `جديد ضيف جيب شيل موجود طول سيب` |
+| `نص` | `يساوي قارن دوّر يبدأ_ب ينتهي_ب موجود نضّف اقسم_مرة سطور حروف بايتات من_بايتات`, `ص٦٤.من_نص`, `مسودة` (`جديدة ضيف ضيف_حرف ضيف_رقم نص طول فضّي سيب`) |
+| `نظام.ملفات` | `افتح اعمل موجود امسح اقرا_كله اكتب_كله`, `ملف.اقرا اكتب اقفل حجم`, `مشكلة_ملف` |
+
+With these the stage-1 compiler is entirely expressible: source text as `نص`, tokens and AST nodes as `نوع { يا … }` in a `ساحة`, symbol tables as `قاموس[نص، *عقدة]`, byte buffers as `قايمة[بايت]`, PE headers as `@تخطيط(سي)` structs, errors as `ت والا مشكلة_ترجمة` with `؟`.
+
+## 5. Lowering table: feature → machine code (stage 0, arm64)
+
+Stage 0 is a naive stack machine: every expression leaves its result in `x0` (or `d0` for `ع٦٤`; two-word values in `x0:x1`), every local has a fixed frame slot, temporaries are pushed on the stack, no register allocation. Correct, slow (~10 instructions per statement), and replaced by stage 2.
+
+| Feature | Lowering |
+|---|---|
+| function | `stp x29, x30, [sp, #-16]!; mov x29, sp; sub sp, sp, #frame`; parameters spilled from `x0–x7` to slots; return in `x0`/`x0:x1`/`x8`-indirect per AAPCS64; stack probe loop for frames > 4 KiB |
+| call | arguments evaluated in source order into slots, then loaded into `x0–x7`/`v0–v7`, aggregates > 16 bytes copied to the caller's frame and passed by pointer; `bl` for local functions; `adrp x16, slot; ldr x16, [x16, :lo12:slot]; blr x16` for `بره` |
+| `خلي` / `حط` | frame slot; `خلي` immutability and definite assignment are front-end checks only |
+| integers `+ - *` | `adds`/`subs`/`smulh`+`mul` with `b.vs`/compare to a `brk #0xF000` trap; `@بلا_فحص` drops the checks; `+% -% *%` plain; `+| -|` compare-and-select |
+| `/ %` | zero check, `MIN/-1` check, `sdiv`/`udiv`, `msub` for `%` |
+| shifts | count check against width, `lsl`/`lsr`/`asr` |
+| comparisons | `cmp` + `cset` with the signed/unsigned condition |
+| `و` / `أو` / `مش` | short-circuit branches; `eor #1` |
+| `زي` int↔int | `sxt*`/`uxt*`/truncate; int↔float `scvtf`/`fcvtzs` with range check; pointer↔int nothing |
+| `لو` | `cbz` on the condition; blocks as expressions leave the value in `x0` |
+| `طول ما` / `لحد ما` / `لف` | labels and branches; `لكل` over a range = index register in a slot, compare, branch; over an array/slice = pointer + length, element copied to the loop variable's slot (or its address for `&ع`) |
+| `بعدين` | deferred statements copied inline, in reverse order, before every exit of the block (`رجّع`, `اخرج`, `كمّل`, `؟`, fall-through); `بعدين لو مشكلة` only on the `مشكلة` exits |
+| struct | C layout; field access = base + `@إزاحة`; literals are field-wise stores into a frame temporary; copies are `ldp/stp` loops |
+| tagged union | tag (`ط٨` unless `@تمثيل`) at offset 0, payload at the largest alignment; construction = tag store + payload stores |
+| `شوف` | load tag, compare chain (jump table from stage 1), guard evaluated after the pattern binds, bindings copied into slots; exhaustiveness is a front-end check so no default branch is emitted |
+| `ت؟` | pointer-like: the value itself, `مفيش` = 0; otherwise `{ط٨ tag, ت}`; `لو فيه` = tag test + payload load |
+| `ت والا غ` | `{tag, union{ت, غ}}`; `؟` = load tag, `cbnz` to an exit sequence that runs pending `بعدين لو مشكلة` and `بعدين`, then returns the `مشكلة` value |
+| `أكيد`, bounds, null | compare + `brk #0xF000`; the trap handler prints the message-table entry (file, line, reason) and exits |
+| slices | two words `{ptr, len}` in `x0:x1`; indexing = bounds check + `ldr` at `ptr + i * size`; slicing = pointer add + new length with a range check |
+| arrays | inline in the frame or the enclosing aggregate; `[ق؛ ن]` = store loop; constant indices checked at compile time |
+| pointers | `&س` = frame address (`add x0, x29, #slot`); `*م` = load/store; `م + ن` = `ن * @حجم(ت)` added |
+| strings | literal bytes in `.rdata`, `{ptr, len}` pair; `==` = length compare + `ذاكرة.قارن` loop; interpolation = fixed writes into a stack buffer, then one `WriteFile` |
+| generics | one copy of the function/type per instantiation, symbol `اسم$args`, deduplicated by a table |
+| methods | `س.م(أ)` → `النوع$م(&س أو س، أ)`; `&ده` receivers take the address of the receiver slot |
+| `على مسؤوليتي` | front-end permission only; no code |
+| `@غير_مهيأ` | no store (debug builds fill `0xAA`) |
+| `ثابت` | folded by the evaluator; string constants go to `.rdata` |
+| globals | `.data`/`.rdata` with constant initializers; access through `adrp`/`add` |
+| `بره "dll"` | import directory + IAT in `.idata`; one entry per DLL, one slot per function |
+| `@تصدير` | export directory entry with the `@اسم` name |
+| entry | a stub in `.text` that calls `ابدأ`, then `ExitProcess(x0 or 0)` |
+| `ذاكرة.انسخ/املا/قارن` | hard-coded byte loops emitted by the compiler |
+| `ع٦٤` | `d0–d7`, `fadd fsub fmul fdiv fcmp`; constants materialized from `.rdata` |
+
+### 5.1 Output format
+PE32+ for `IMAGE_FILE_MACHINE_ARM64` with sections `.text`, `.rdata`, `.data`, `.idata`; fixed image base and no relocations (`/DYNAMICBASE` off; ASLR relocations arrive in stage 1 with `.pdata/.xdata`); subsystem console; no CRT, no import libraries, no linker.
+
+### 5.2 Windows arm64 ABI rules stage 0 honours
+`x0–x7`/`v0–v7` arguments, `x8` indirect result, aggregates ≤ 16 bytes in two `x` registers, larger by caller copy and pointer, HFAs in `v` registers, `x18` never touched, `x29` always set up, `x30` saved, 16-byte-aligned `sp`, no red zone, varargs always in `x` registers (Microsoft-specific — matters for `printf`-style imports), self-emitted stack probes.
+
+## 6. Stage-0 architecture (Python)
+
+| Component | Lines (est.) | Notes |
+|---|---|---|
+| lexer | 400 | normalization table, both digit scripts, newline rule, `ISTRING` |
+| parser | 1200 | recursive descent + Pratt, type-or-expression brackets, two passes |
+| checker + monomorphization | 1200 | local inference, definite assignment, exhaustiveness, generic instantiation |
+| codegen (arm64 encoder) | 1500 | naive stack machine, trap table |
+| PE writer | 300 | headers, sections, import directory, export directory |
+| driver + tests | 300 | `عين٠.py ابني ملف.عين`, golden tests |
+
+Tests: a directory of `.عين` programs with expected stdout and exit codes (Part 5's [عين-٠] samples plus ~200 golden tests); the same suite runs against stage 1 and stage 2 (differential testing). The UTF-8/UTF-16 codec has its own exhaustive test against Python.
+
+## 7. Bootstrap sequence
+
+1. `عين٠.py` compiles `مكتبة٠/` (the عين-٠ library) and `مترجم/` (stage-1 source, written in عين-٠) → `عين١.exe`.
+2. `عين١.exe` compiles the same source → `عين٢.exe`; then `عين٢.exe` compiles it again → `عين٣.exe`. `عين٢ == عين٣` byte-for-byte is required.
+3. `مترجم/` grows into the full language, compiled by `عين٢`; each new feature is used by the compiler one version after it is implemented.
+4. The C backend (stage 2) bootstraps Linux/macOS/x64 hosts without shipping binaries.
+
+Known costs accepted: stage-1 compiled by stage 0 is 5–10× slower than a C compiler (acceptable for one bootstrap); the monomorphized stage-1 binary may reach 10–20 MB; without `.pdata` a crash inside stage-0 output has a poor stack trace (stage 0 is debug-hostile and disposable).
