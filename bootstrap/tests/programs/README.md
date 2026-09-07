@@ -1,112 +1,82 @@
 # Golden programs
 
-Whole-compiler tests. `bootstrap/tests/test_programs.py` discovers everything in
-this directory, compiles it with the real driver, runs the resulting `.exe` and
-compares stdout and the exit code against the expectations written in the file
-itself (ARCHITECTURE.md §11.2). The same suite is required to run unchanged
-against stage 1 and stage 2 (Part 6 §7), so the header format below is part of
-the deliverable, not a stage-0 convenience.
+Whole-compiler tests: complete عين-٠ programs, compiled by the real driver, run,
+and compared against expectations that live **inside the source file**.
 
-Nothing here may use a feature outside **عين-٠** (Part 6 §2). In particular: no
-`صفة`/`أي`/`اتحاد`/`ياخد`, no tuples, no capturing closures, no named or default
-arguments, no `خام"…"` or `"""…"""`, no float *formatting* (floats may be
-computed, but must be converted to an integer with `زي` before printing), and
-interpolation is limited to `{تعبير}` and `{تعبير:x}` over integers, `نص`,
-`حرف`, `منطقي` and pointers.
+`bootstrap/tests/test_programs.py` discovers everything in this directory and
+generates one `unittest` case per test. Part 6 §7 requires the same corpus to run
+against stage 1 and stage 2 as a differential test, so this format is part of the
+deliverable, not a stage-0 convenience: **stage 1 must be able to read it too.**
 
-## File format
+## Layout
 
-One test is one file `NN_name.عين`: a two-digit number, an underscore, a short
-Latin slug. UTF-8, **LF** line endings, **no BOM**. The header comes first, then
-the program:
+| Shape | Where the entry point is |
+|---|---|
+| single file | `NN_name.عين` |
+| several files | `NN_name/main.عين`, with the rest of the module tree beside it |
+
+`NN` is a two-digit ordinal that keeps the listing in a useful order (`01_أهلا`,
+`02_متغيرات`, …); `name` is Arabic or Latin, no spaces. A directory test is
+compiled with `عين ابني NN_name/main.عين`, so `main.عين` is the root module and
+its own directory is the package root — `هات هندسة.أشكال` there resolves to
+`NN_name/هندسة/أشكال.عين` (Part 4 §18). Only `main.عين` carries the header; the
+other files are ordinary modules.
+
+The `.ain` extension is accepted everywhere `.عين` is (Part 1), but the corpus
+uses `.عين` so that the file names themselves exercise the tooling.
+
+## The header
+
+Expectations are `//` comments **before the first declaration**, plus a `//!`
+line that says what the test is for:
 
 ```
-//! وصف قصير للاختبار بالمصري
-//! (سطر تاني اختياري لأي افتراض اتاخد عن توقيع من المكتبة)
+//! المصفوفات بتتنسخ بالقيمة، والشرايح بتشاور
 // يطلع: أهلا يا دنيا
 // يطلع: 42
-// كود: 3
+// كود: 0
 
-دالة ابدأ() { … }
+دالة ابدأ() {
+    اطبع("أهلا يا دنيا")
+    اطبع("{٤٢}")
+}
 ```
 
-| Header line | Meaning |
+| Header | Meaning |
 |---|---|
-| `//!` | doc comment for the module — one or two lines saying what the test covers. Record here any assumption taken where Part 7 or ARCHITECTURE.md is ambiguous about a signature. |
-| `// يطلع: <سطر>` | one expected stdout line, in order. Repeat for more lines. Omit entirely to mean "no output". |
-| `// كود: <n>` | expected process exit code. **Omit the line when the code is 0.** |
-| `// كود: يوقّف` | the program is expected to trap (overflow, divide by zero, out-of-bounds, `أكيد(مفيش)`, `اتأكد` with a false condition, `وقّف`, `@فخ()`). See below. |
-| `// خطأ: <code>` | the program must *fail to compile* with this `Diagnostic.code`; repeat for more. Mutually exclusive with `يطلع`/`كود`. |
+| `//! <وصف>` | one line saying what the program tests. **Required.** It is an ordinary module doc comment (Part 2 §5), so the file stays valid عين-٠ and the description also shows up in `عين وثّق`. |
+| `// يطلع: <سطر>` | one expected **stdout** line, in order; repeat for more. Omit entirely to mean "no output". A trailing space is significant, so write the line exactly. |
+| `// كود: <ن>` | expected process exit code, default `0`. |
+| `// كود: يوقّف` | the program must **trap**: exit code 3 and one `path:line:col: reason` line on stderr (Part 4 §2.1). |
+| `// خطأ: <code>` | the program must **fail to compile** with this `Diagnostic.code` (`unknown-identifier`, `non-exhaustive-match`, …); repeat for more. Mutually exclusive with `يطلع` / `كود`. |
+| `// يطلع_خطأ: <سطر>` | one expected **stderr** line. Implied by `// كود: يوقّف`, which is where it is normally used; a `// كود: يوقّف` test with no `يطلع_خطأ` only checks that *some* trap line was printed. |
 | `// تخطى: <سبب>` | skip this test, with a reason. |
 
-### `// يطلع:` is exact
+Codes come from `ain/diagnostics.py` and are ASCII and stable, so a reworded
+Arabic message never breaks a test.
 
-The runner splits stdout on `"\n"` and compares line by line, in order. The text
-after `// يطلع: ` (colon, one space) **is** the expected line — no trimming, no
-normalization beyond CRLF. Consequences:
+## What the runner does
 
-* An empty expected line is written as `// يطلع:` with nothing after the colon
-  and one space.
-* `اطبع(س)` appends `"\n"`; `اكتب(س)` does not. A line built with several
-  `اكتب` calls is closed by the next `اطبع`, and the program's output must end
-  with a newline.
-* **Avoid trailing whitespace in an expected line** — editors and diff tools eat
-  it. When a loop prints `"{ع} "` per item, close the line with a visible token
-  (`اطبع("|")` or `اطبع("تم")`) instead of ending on the space.
-* Printed numbers are always **Western digits**: the `:ع` format specification
-  does not exist in عين-٠. `منطقي` prints as `صح`/`غلط`.
+1. compiles the entry file into a temp directory with the real driver;
+2. for a `// خطأ:` test, asserts the compile failed with exactly those codes,
+   in source order, and stops;
+3. otherwise asserts the compile succeeded, runs the `.exe` with a timeout,
+   and compares stdout line by line (CRLF normalized, trailing blank lines
+   ignored), stderr against `يطلع_خطأ`, and the exit code — where `يوقّف`
+   means 3 plus a well-formed `file:line:col: reason` line.
 
-### `// كود: يوقّف`
+Output is compared as **bytes decoded as UTF-8**: the runner redirects stdout, so
+the library's console path (`GetConsoleMode` → `WriteConsoleW`, Part 6 §4) is not
+taken and what the program wrote is what the file said. Expected output uses
+Western digits, the default; `:ع` is what switches a value to `٠–٩` (Part 5).
 
-A trap writes `ملف.عين:سطر:عمود: السبب` to stderr and exits with **3**
-(Part 4 §2.1). Line and column numbers are brittle in a golden file, so a
-trapping test asserts only that the exit code is non-zero and that the
-`// يطلع:` lines printed *before* the trap match. Nothing is unwound and no
-`بعدين` runs, so put every `اطبع` you expect to see before the trapping
-statement.
+Running the executable needs a Windows arm64 host. Elsewhere the runner still
+compiles every program and skips only the execution step, so a broken code
+generator is still caught by the PE inspector and the arm64 decoder in `tests/`.
 
-## Multi-file tests
+## The corpus
 
-A test that needs more than one module lives in a **directory**
-`NN_name/` with `main.عين` as the entry point and its helper modules beside it
-(or under subdirectories, which become module path segments — Part 4 §18):
-
-```
-18_modules/
-    main.عين            ← the entry: holds the //! and // يطلع: header
-    هندسة/أشكال.عين     ← module هندسة.أشكال, imported as «هات هندسة.أشكال»
-```
-
-The runner names the case after the directory and compiles `main.عين`; the
-package root is the directory itself. The header goes in `main.عين` only.
-
-## Digits policy
-
-Both digit scripts must be exercised, so **tests alternate**: one test writes its
-literals in Arabic-Indic digits `٠–٩`, the next in Western `0–9`. A test whose
-subject *is* the lexer (03, 06) deliberately mixes both scripts across different
-literals in the same file.
-
-Hard rules (Part 2 §3):
-
-* **Never mix scripts inside one literal.** `١٢3` is a lexical error and
-  `١٫٥e10` is too — the exponent's digits must match the mantissa's.
-* `0x` / `0b` / `0o` literals are **always ASCII**, prefix and digits alike, so
-  they read the same in either kind of file.
-* `_` may separate digits anywhere inside a literal: `١_٠٠٠_٠٠٠`, `0xFF_FF`.
-* Extended Arabic-Indic digits `۰–۹` (U+06F0–U+06F9) are rejected outside string
-  literals; they must not appear in a test except as string content.
-* Arabic-Indic digits inside an *identifier* fold to ASCII (Part 2 §2.1 step 7),
-  so `ص٣٢` and `ص32` name the same type. Prefer the Arabic spelling everywhere.
-
-## Style
-
-* 10–60 lines per file, one feature per file.
-* Use Egyptian-Arabic identifiers and string values so the Unicode paths are
-  exercised; keep Latin text inside string literals.
-* Compute expected output **by hand** and leave the arithmetic in a `//` comment
-  whenever it is not obvious.
-* Output must be deterministic: no addresses, no timings, no allocator
-  statistics.
-* Canonical keyword spellings only (`رجّع`, `كمّل`, `طبّق`), canonical separators
-  `،` and `؛`, and the canonical comparison glyphs `≤ ≥ ≠`.
+It starts from the snippets of Part 5 marked `[عين-٠]` (with the عين-٠ variant
+where a sample says so) and grows to about 200 programs, among them — Part 6 §6
+names these explicitly — `علي` used as an identifier, every keyword of Part 2 §9
+appearing in source, and the core library's own signatures.
