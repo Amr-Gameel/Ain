@@ -284,6 +284,7 @@ order, and lowered to a `While` before the code generator sees it:
 |---|---|
 | a range `أ..ب` / `أ..=ب` | index loop over the unified bound type |
 | `[ن]ت`, `[]ت`, `[]ثابت ت` | pointer + length; `&ع` binds the address instead of a copy |
+| `قايمة[ت]` or `&قايمة[ت]` | rewritten to `لكل … في ق.شريحة()` and then the slice row (Part 4 §10 *Decision*); tried **before** the `بعده` row |
 | `قاموس[م، ق]`, and only with the pair form `لكل (م، ق) في …` | a scan of the table, binding key and value directly — **no tuple type is created**, and the pair form over anything else is `pair_binding_needs_map` |
 | any struct value with a method `بعده(&ده): ت؟` | `حط لف_ = تعبير؛ طول ما فيه ع = لف_.بعده() { … }` — this is what makes `نص.حروف()` and `نص.سطور()` loop without a `لفّاف` trait |
 | anything else | `no_iterator` |
@@ -499,7 +500,7 @@ Every operation that can fail at run time gets a `TrapSite` from
 |---|---|
 | `Binary` `+ - *` and prefix `-` on integers | `OVERFLOW` |
 | `Binary` `/ %` | `DIVIDE_BY_ZERO`, `DIVIDE_OVERFLOW` (`MIN / -1`) — both survive `@بدون_فحص` (Part 4 §2) |
-| `Binary` `<< >>` | `SHIFT_OUT_OF_RANGE` |
+| `Binary` `<< >>` | `SHIFT_OUT_OF_RANGE` — the **count** only (≥ width); bits shifted out are never checked (Part 4 §2 *Decision*) |
 | `Index`, `SliceExpr` | `INDEX_OUT_OF_BOUNDS`, `SLICE_OUT_OF_RANGE` |
 | `Call` to `أكيد` | `UNWRAP_NONE` / `UNWRAP_ERROR` |
 | `Call` to `اتأكد` / `وقّف` | `ASSERT` / `PANIC` |
@@ -556,7 +557,15 @@ installed, spins on `brk`/`wfi`.
   * a literal `str` piece → `WritePiece(string_id, length)`;
   * an `InterpPart` → `WriteValue(expr, ty, radix, upper, arabic)`, where `ty` is
     the already-checked type of `expr` and `radix` is 10, or 16 for the `x`
-    specification (the only one عين-٠ accepts, Part 6 §2.1).
+    specification (the only one عين-٠ accepts, Part 6 §2.1). `ty` may be any
+    integer type — `مقاس` and `فرق` included — `نص`, `حرف`, `منطقي` or a
+    pointer; anything else is a checker error (Part 6 §2.10 *Decision*). With
+    radix 16 a negative signed value prints the two's-complement bits of its
+    own width (`-١ زي ص٨` → `ff`).
+
+  An `InterpolatedString` is legal **only** as the direct argument of `اطبع`,
+  `اكتب` or `اطبع_خطأ` (Part 2 §4.1 *Decision*); the checker rejects it in every
+  other position, so codegen never meets a `WriteValue` outside those calls.
 
   The code generator turns each op into a write into a fixed stack buffer and
   ends with one `WriteFile`; nothing allocates (Part 4 §12). It emits one
@@ -582,14 +591,14 @@ Ordinary عين-٠ source, lexed and parsed like any other module, loaded by
 | File | Module | Contents |
 |---|---|---|
 | `نواة.عين` | *(prelude root)* | `نتيجة[ت، غ]`, `مشكلة_ذاكرة`, `فيض[ت]`, `وقّف`, `اتأكد` |
-| `ذاكرة.عين` | `ذاكرة` | `مخصص` (the concrete struct: `سياق: *فاضي` plus the three function pointers `احجز_خام`/`كبّر_خام`/`سيب_خام`), the generic helpers `احجز[ت] احجز_واحد[ت] كبّر[ت] سيب[ت] سيب_واحد[ت]` as inherent methods that call those fields, `ساحة`, `صفحات`, `شريحة_من`, and the `@مدمج` declarations of `انسخ`/`املا`/`قارن`/`صفّر` |
+| `ذاكرة.عين` | `ذاكرة` | `مخصص` (the concrete struct: `سياق: *فاضي` plus the three function pointers `احجز_خام`/`كبّر_خام`/`سيب_خام`), the generic helpers `احجز[ت] احجز_واحد[ت] كبّر[ت] سيب[ت] سيب_واحد[ت]` as inherent methods that call those fields, `ساحة` (`جديد(أساس: &مخصص): ساحة`, `مخصص(&ده): مخصص` by value, `سيب_الكل`), `صفحات` (a `عام حط` global of type `مخصص`), `شريحة_من`, and the `@مدمج` declarations of `انسخ`/`املا`/`قارن`/`صفّر` (`قارن` returns `أ[ي] - ب[ي]` at the first difference, Part 7 §6) |
 | `نص.عين` | `نص` helpers | `يساوي قارن دوّر يبدأ_ب ينتهي_ب موجود قلّم اقسم_مرة سطور حروف حرف_عند بايتات من_بايتات يونيكود١٦ من_يونيكود١٦`, `زوج_نص`, `لفّاف_حروف`, `لفّاف_سطور`, `حرف.طول_بالبايت`, `حرف.من_رقم`, `ص٦٤.من_نص`, `مسودة` |
 | `قايمة.عين` | `قايمة` | `قايمة[ت]`: `جديد ضيف شيل دخّل شيل_من شريحة فضّي سيب موجود دوّر رتّب_ب` with `عام(قراءة) طول` and `عام(قراءة) سعة` |
 | `قاموس.عين` | `قاموس` | `قاموس[م، ق]` (FNV-1a over `@هاش`, open addressing) |
 | `رياضيات.عين` | `رياضيات` | the `@مدمج` `جذر` (one `fsqrt`), `مطلق أكبر أصغر` |
 | `نظام/ويندوز.عين` | `نظام.ويندوز` | the `بره "kernel32"` block (including `IsDebuggerPresent`, `GetConsoleMode` and `WriteConsoleW`) and the UTF-8 ↔ UTF-16 codec |
 | `نظام/ملفات.عين` | `نظام.ملفات` | `افتح اعمل موجود امسح اقرا_كله اكتب_كله`, `ملف`, `مشكلة_ملف` |
-| `نظام.عين` | `نظام` | `مخصص_عمومي` (`عمومي`, not `عام` — that is the visibility keyword), `وسيطات`, `اطلع`, the standard handles |
+| `نظام.عين` | `نظام` | `مخصص_عمومي` (a `عام حط` global of type `مخصص`; `عمومي`, not `عام` — that is the visibility keyword), `وسيطات` (element 0 is the program path, Part 7 §8), `اطلع`, the standard handles |
 
 `types.PRELUDE_NAMES` is the authoritative list of what these files put into
 every module's universe scope (Part 2 §9.4). `ترتيب` and `مدى[ت]` are in it and
@@ -614,7 +623,8 @@ the library source unless the table says otherwise.
 | `اطبع` `اكتب` `اطبع_خطأ` | each takes **exactly one `نص`**, literal or interpolated (Part 6 §2.10): the full signature is `أي مطبوع`, and عين-٠ has no traits; interpolation is a compile-time lowering anyway | checker → `FormatOp`s (§8) |
 | `أكيد(س)` | generic over `ت؟` **and** `ت والا غ` with a trap carrying the source location | checker → `TrapSite` |
 | `فيه(س)` / `مفيش` / `تمام(س)` / `مشكلة(غ)` | the constructors of the built-in `OptionalType` / `ResultType`, whose layout is fixed by `types.py`, not by a declaration | checker |
-| `ق[ي]` on `قايمة[ت]` | there is no `فهرسة` trait in عين-٠ (Part 6 §2.10); bounds-checked against the `عام(قراءة)` field `.طول` | checker → bounds-checked load |
+| `ق[ي]` on `قايمة[ت]` | there is no `فهرسة` trait in عين-٠ (Part 6 §2.10 *Decision*); a **place** of type `ت` — load, store (`ق[ي] = …`, `+=`), `&ق[ي]`, `ق[ي].حقل`, receiver — bounds-checked against the `عام(قراءة)` field `.طول`; mutation needs a mutable list like an array element | checker → bounds-checked place (element address = `مؤشر + ي * @حجم(ت)`) |
+| `لكل ع في قايمة[ت]` | sugar for `لكل ع في ق.شريحة()` (Part 4 §10 *Decision*) | checker → the slice loop |
 | `لكل (م، ق) في قاموس` | no `لفّاف` trait and no tuple type in عين-٠; the pair form binds key and value directly (§3.3) | checker → scan of the table |
 | `لكل ع في س` where `س` has `بعده(&ده): ت؟` | the structural iterator rule of Part 4 §10 | checker → `طول ما فيه` |
 | `==` and `<` on `نص` | byte comparison, no `متساوي`/`مقارن` traits | checker → `ذاكرة.قارن` |
@@ -703,13 +713,16 @@ comment, Part 2 §5) and then `//` directives.
 
 | Header | Meaning |
 |---|---|
-| `//! <وصف>` | one-line description. Required. |
-| `// يطلع: <line>` | one expected stdout line, in order; repeat for more. Omit entirely to mean "no output". |
+| `//! <وصف>` | description. Required; one or more lines, the first is the test's name in the report. |
+| `// يطلع: <line>` | one expected stdout line, in order; repeat for more. Omit entirely to mean "no output". The text after `// يطلع: ` (one space) is taken verbatim — trailing spaces and tabs are significant. |
 | `// كود: <n>` | expected process exit code (default `0`) |
-| `// كود: يوقّف` | the program must **trap**: exit code 3 (`program.TRAP_EXIT_CODE`) and a `path:line:col: reason` line on stderr |
+| `// كود: يوقّف` | the program must **trap**: exit code 3 (`program.TRAP_EXIT_CODE`) and a `path:line:col: reason` line on stderr; the `يطلع` lines are what was printed *before* the trap (writes are unbuffered, so they are all there) |
 | `// يطلع_خطأ: <line>` | one expected stderr line |
 | `// خطأ: <code>` | the program must **fail to compile** with this `Diagnostic.code`; repeat for more. Mutually exclusive with `يطلع`/`كود`. |
 | `// تخطى: <سبب>` | skip this test, with a reason |
+
+Any other `//` line before the first declaration is an ordinary comment and is
+ignored by the runner; a directive is recognized by its exact prefix.
 
 `bootstrap/tests/test_programs.py` discovers every `.عين` file directly in that
 directory and every `NN_name/main.عين`, and generates one `unittest` case per
@@ -826,3 +839,18 @@ chapter means the specification was silent and the ruling was added to it.
 | 26 | Operators on a type parameter | `== ≠ < > ≤ ≥` and `@هاش` are legal in a generic body and resolved per instantiation; a bad instantiation is `no_operator_for_type_argument` at the **instantiation site**. | 04 §8, 06 §2.4 — §5 above |
 | 27 | Relocations (erratum) | Stage 0 emits **ASLR-capable** images: `RELOCS_STRIPPED` clear, `DYNAMIC_BASE` set, `.reloc` synthesised from `DIR64` fixups. Code is PC-relative; an absolute pointer in data is registered with `pe.Fixup(kind=pe.DIR64, …)` and written by the linker. | 06 §5.1 (corrected), roadmap D-1 — §3.4 above |
 | 28 | `نص؟` | Uses the all-zero niche like a slice or a pointer, because a `نص`'s pointer is never null (the dangling-alignment rule). | 04 §1.2, §12, 05 §11 — `is_pointer_like` |
+| 29 | `\u{…}` in strings | The braces belong to the escape; `"\u{0639}ين"` is a plain `STRING`. Only a `{` that survives escape processing opens a hole. | 02 §4 *Decision* |
+| 30 | `لو` inside a hole | Only the first-character rule exists: a hole may not *begin* with `{`. `{لو … { } والا { }}` is legal; the parentheses are optional (the formatter writes them). | 02 §4.1 *Decision* |
+| 31 | Where an `ISTRING` may appear | Only as the direct argument of `اطبع`/`اكتب`/`اطبع_خطأ`; anywhere else (binding, `رجّع`, other call, nested hole) is a checker error. The argument may otherwise be any `نص`-typed expression. | 02 §4.1, 06 §2.10 *Decision* — §8 above |
+| 32 | Untyped globals | A top-level `خلي`/`حط`/`ثابت` may omit `: type`; it takes its constant initializer's type by the local-`خلي` rules (literals default to `ص٦٤`/`ع٦٤`). | 04 §1.4 *Decision*, 03 §1 |
+| 33 | Shift traps | The count check (≥ width) is the only shift trap; bits shifted out are dropped silently. `@بدون_فحص` masks the count. | 04 §2 *Decision*, 06 §5 — §7 above |
+| 34 | Printable types in `{س}` | Every integer type including `مقاس`/`فرق`, `نص`, `حرف`, `منطقي`, pointers. `:x` on a negative signed value prints its own-width two's-complement bits. | 06 §2.10 *Decision* — §8 above |
+| 35 | Golden expected output | Exact, trailing whitespace significant; `// كود: يوقّف` compares the lines printed before the trap; multiple `//!` lines allowed. | 05 preamble, `tests/programs/README.md` — §11.2 above |
+| 36 | `نظام.وسيطات` | Whole `CommandLineToArgvW` split: element 0 is the program, no arguments → `.طول == ١`. `مخ.سيب(كلها)` frees the slice; the text buffer is a one-time allocation. | 07 §8 *Decision* |
+| 37 | Stage-1 library items | `صندوق[ت]`, `ذاكرة.مخزن`, `ذاكرة.مراقب`, `نص.اقسم` are stage 1; `اقسم_مرة` (returning `زوج_نص؟`, fields `الأول`/`التاني` normative) is the عين-٠ form. | 06 §4 *Decision*, 07 §3, §6 |
+| 38 | `ق[ي]` on `قايمة[ت]` | A compiler-known **place** of type `ت`: read, assign, `&`, field access and receiver; bounds-checked against `.طول`; mutation needs a mutable list. No ranges in the brackets. | 06 §2.10 *Decision*, 07 §4 — §9.2 above |
+| 39 | `لكل` over `قايمة[ت]` | Sugar for `لكل … في ق.شريحة()`, all three bind forms, tried before the `بعده` rule. | 04 §10 *Decision*, 06 §2.10, 07 §4 — §3.3 above |
+| 40 | Ready allocators | `نظام.مخصص_عمومي` and `ذاكرة.صفحات` are `عام حط` globals of type `مخصص`, used as `&…`. `ساحة.جديد(أساس: &مخصص): ساحة`; `ساحة.مخصص(&ده): مخصص` **by value**; `سيب_الكل(&ده)`. | 06 §4 *Decision*, 07 §6 |
+| 41 | `ذاكرة.قارن` | memcmp with a normative value: 0 on equality, else `أ[ي] - ب[ي]` (unsigned bytes, as `ص٣٢`) at the first difference. | 07 §6 *Decision* |
+| 42 | Implicit pointer conversions compose | Any chain of 04 §3 items 1–4 is one implicit step: `&ت → *ت؟`, `&ت → *ثابت ت`, `[ن]ت → []ثابت ت`. | 04 §3 *Decision* |
+| 43 | `ابدأ(): فاضي والا غ` | Confirmed as ruling 12 — `غ` ∈ {`نص`, `مشكلة_ذاكرة`, `مشكلة_ملف`}; a user error type keeps a plain `ابدأ` and handles it itself. | 04 §19 |

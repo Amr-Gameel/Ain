@@ -104,6 +104,8 @@ Escapes: `\n \t \r \0 \\ \" \' \u{06D2}` (`\u{…}` takes 1–6 ASCII hex digits
 
 **`STRING` versus `ISTRING`.** A `"…"` or `"""…"""` literal containing no unescaped `{` is a `STRING`; one containing at least one interpolation is an `ISTRING`. Only `STRING` may appear in a pattern, an attribute argument, or after `بره`; an `ISTRING` there is rejected with «النص ده فيه {…}، ومش مسموح هنا».
 
+*Decision (stage 0):* the braces of a `\u{…}` escape belong to the escape, not to interpolation: the lexer consumes `\u{`, the hex digits and `}` as one unit before it looks for `{`, so `"\u{0639}ين"` is a plain `STRING` whose value is `عين`, and `{{`/`}}` are likewise consumed as escapes. Only a `{` that survives escape processing opens an interpolation hole.
+
 **Multi-line strings.** For `"""` … `"""`: (1) a newline immediately after the opening `"""` is dropped; (2) the indentation of the line that holds the closing `"""` is the reference — that many leading whitespace characters are removed from every inner line, and a line with less indentation is an error; (3) the newline before the closing `"""` is kept. So
 
 ```
@@ -119,7 +121,7 @@ is `"سطر أول\nسطر تاني\n"`. A `{…}` interpolation inside a multi-
 
 Inside `"…"` and `"""…"""`, `{تعبير}` inserts a value and `{تعبير:مواصفة}` inserts it with a format specification; `{{` and `}}` are literal braces. The lexer emits an `ISTRING` token holding the literal pieces and the source text of each expression, which the parser re-lexes and parses as ordinary expressions (they may contain nested strings, calls and `؟`).
 
-**Finding the end of the expression and the format specification.** Starting after the opening `{`, the lexer scans forward keeping a depth count of `(` `[` `{` (decremented by `)` `]` `}`) and skipping over nested string, character and byte literals entirely (their contents never count). The expression ends at the first `}` at depth zero; the format specification, if any, begins at the first `:` at depth zero. So `{ف(اسم: ٣)}` has no specification, `{س زي ط٣٢:٠٤X}` and `{ف("أ:ب")}` do what they look like, and a cast to a function-pointer type must be parenthesized because its `:` sits at depth zero: `{(م زي دالة(): فاضي)}`. An interpolation expression may not begin with `{` (that is a literal brace); parenthesize a block or a `لو` expression: `{(لو س { أ } والا { ب })}`.
+**Finding the end of the expression and the format specification.** Starting after the opening `{`, the lexer scans forward keeping a depth count of `(` `[` `{` (decremented by `)` `]` `}`) and skipping over nested string, character and byte literals entirely (their contents never count). The expression ends at the first `}` at depth zero; the format specification, if any, begins at the first `:` at depth zero. So `{ف(اسم: ٣)}` has no specification, `{س زي ط٣٢:٠٤X}` and `{ف("أ:ب")}` do what they look like, and a cast to a function-pointer type must be parenthesized because its `:` sits at depth zero: `{(م زي دالة(): فاضي)}`. An interpolation expression may not begin with `{` (that is a literal brace), so a bare block must be parenthesized: `{({ خلي ت = س * ٢؛ ت })}`. *Decision (stage 0):* that first-character rule is the **only** restriction — a `لو`, `شوف` or `لف` expression begins with a keyword, not with `{`, so `{لو س { أ } والا { ب }}` is legal as written; the depth count of the previous paragraph carries the scanner over the branch braces. The parentheses in `{(لو س { أ } والا { ب })}` are optional and are what the formatter writes.
 
 The format specification `مواصفة` is `[fill][align][width][.precision][radix][ع]`:
 
@@ -131,7 +133,7 @@ The format specification `مواصفة` is `[fill][align][width][.precision][rad
 | `x` `X` `b` `o` | hexadecimal (lower/upper), binary, octal for integers |
 | `ع` | render digits as Arabic-Indic `٠–٩` |
 
-Interpolation is lowered at compile time into builder calls through each argument's `مطبوع` implementation (Part 4 §12); it never allocates on its own. In عين-٠ only `{تعبير}` and `{تعبير:x}` are supported, for integers, `نص`, `حرف`, `منطقي` and pointers.
+Interpolation is lowered at compile time into builder calls through each argument's `مطبوع` implementation (Part 4 §12); it never allocates on its own. In عين-٠ only `{تعبير}` and `{تعبير:x}` are supported, for integers (every integer type, `مقاس` and `فرق` included), `نص`, `حرف`, `منطقي` and pointers. *Decision (stage 0):* in عين-٠ an `ISTRING` is accepted **only as the direct argument of `اطبع`, `اكتب` or `اطبع_خطأ`** (Part 6 §2.10), because its lowering writes straight into that call's output buffer and there is no `مسودة`-backed lowering to bind the result to a `نص`; an `ISTRING` anywhere else — a `خلي` initializer, a `رجّع`, an argument of any other call, or nested inside another interpolation hole — is «الاستيفاء في عين-٠ بس جوه `اطبع`/`اكتب`/`اطبع_خطأ`». Build such a string with `مسودة` instead. Plain `STRING` literals nested inside a hole (`{ف("أ")}`) are of course fine.
 
 ## 5. Comments
 

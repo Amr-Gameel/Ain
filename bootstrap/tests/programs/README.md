@@ -46,16 +46,21 @@ line that says what the test is for:
 
 | Header | Meaning |
 |---|---|
-| `//! <وصف>` | one line saying what the program tests. **Required.** It is an ordinary module doc comment (Part 2 §5), so the file stays valid عين-٠ and the description also shows up in `عين وثّق`. |
-| `// يطلع: <سطر>` | one expected **stdout** line, in order; repeat for more. Omit entirely to mean "no output". A trailing space is significant, so write the line exactly. |
+| `//! <وصف>` | what the program tests. **Required.** One or more `//!` lines; the first is the test's name in the report, the rest are notes (an assumption the writer made, a hint about the expected output). It is an ordinary module doc comment (Part 2 §5), so the file stays valid عين-٠ and the description also shows up in `عين وثّق`. |
+| `// يطلع: <سطر>` | one expected **stdout** line, in order; repeat for more. Omit entirely to mean "no output". The text after `// يطلع: ` (exactly one space after the colon) is taken verbatim: a trailing space or a real tab is significant, so write the line exactly. |
 | `// كود: <ن>` | expected process exit code, default `0`. |
-| `// كود: يوقّف` | the program must **trap**: exit code 3 and one `path:line:col: reason` line on stderr (Part 4 §2.1). |
+| `// كود: يوقّف` | the program must **trap**: exit code 3 and one `path:line:col: reason` line on stderr (Part 4 §2.1). The `يطلع` lines are what the program printed *before* the trap — output is unbuffered, so nothing is lost. |
 | `// خطأ: <code>` | the program must **fail to compile** with this `Diagnostic.code` (`unknown-identifier`, `non-exhaustive-match`, …); repeat for more. Mutually exclusive with `يطلع` / `كود`. |
 | `// يطلع_خطأ: <سطر>` | one expected **stderr** line. Implied by `// كود: يوقّف`, which is where it is normally used; a `// كود: يوقّف` test with no `يطلع_خطأ` only checks that *some* trap line was printed. |
 | `// تخطى: <سبب>` | skip this test, with a reason. |
 
 Codes come from `ain/diagnostics.py` and are ASCII and stable, so a reworded
 Arabic message never breaks a test.
+
+Directives are recognized by their exact prefix (`// يطلع: `, `// كود: `,
+`// يطلع_خطأ: `, `// خطأ: `, `// تخطى: `); any other `//` line in the header
+is an ordinary comment and is ignored. Nothing but comments and blank lines may
+precede the first declaration, so the header is always the top of the file.
 
 ## What the runner does
 

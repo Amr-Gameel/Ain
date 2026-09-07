@@ -52,7 +52,7 @@ extern_item = { attr } "دالة" IDENT "(" [ param { "،" param } [ "،" [ "...
             | { attr } "حط" IDENT ":" type ;
 ```
 
-Notes: a `field` in a struct may not be a payload-less `variant` and vice versa — the first token of `type_body` (`يا` or not) decides which alternative is being parsed. Top-level `خلي`/`حط` initializers must be constant expressions (Part 4 §14). `params` inside `extern_item` may not use `receiver` or default values; `(fmt: *ثابت بايت، ...)` is the varargs form. `عام(قراءة)` is accepted on fields and on `حط` globals; elsewhere it is an error. `vfield` and `param` names are checked against the keyword table like every identifier (`من`, `لحد`, `في` cannot be parameter names).
+Notes: a `field` in a struct may not be a payload-less `variant` and vice versa — the first token of `type_body` (`يا` or not) decides which alternative is being parsed. Top-level `خلي`/`حط` initializers must be constant expressions (Part 4 §14); their `: type` may be omitted, in which case the type is the initializer's own type exactly as for a local `خلي` (Part 4 §1.4 *Decision*). `params` inside `extern_item` may not use `receiver` or default values; `(fmt: *ثابت بايت، ...)` is the varargs form. `عام(قراءة)` is accepted on fields and on `حط` globals; elsewhere it is an error. `vfield` and `param` names are checked against the keyword table like every identifier (`من`, `لحد`, `في` cannot be parameter names).
 
 ## 2. Types
 

@@ -1,6 +1,6 @@
 # عين — Part 5: Samples
 
-Every snippet is a complete program (or a complete pair of files) that compiles under the full language as specified in Parts 2–4. Snippets marked **[عين-٠]** also compile under the bootstrap subset of Part 6. Expected output uses Western digits, the default; `:ع` switches a value to Arabic-Indic digits.
+Every snippet is a complete program (or a complete pair of files) that compiles under the full language as specified in Parts 2–4. Snippets marked **[عين-٠]** also compile under the bootstrap subset of Part 6. Expected output uses Western digits, the default; `:ع` switches a value to Arabic-Indic digits. *Decision (stage 0):* expected output is exact, **trailing spaces included** — §6 prints `0 1 2 ` with a space after the `2` because each `اكتب("{ي} ")` writes one, and a golden test must expect exactly that (`bootstrap/tests/programs/README.md`).
 
 ## 1. Hello world  [عين-٠]
 
@@ -793,7 +793,7 @@ Output:
 أ،ب،ج
 26 صح
 ```
-Interpolation is compiled into builder writes; there is no `+` on `نص` — concatenation goes through `مسودة` and names its allocator.
+Interpolation is compiled into builder writes; there is no `+` on `نص` — concatenation goes through `مسودة` and names its allocator. In عين-٠ the `خلي رسالة = "أهلا يا {اسم}…"` binding is not available either: an interpolated literal may only be the direct argument of `اطبع`/`اكتب`/`اطبع_خطأ` (Part 6 §2.10), so the عين-٠ variant builds `رسالة` with `مسودة` or prints it in place.
 
 ## 18. Modules across two files  [عين-٠]
 

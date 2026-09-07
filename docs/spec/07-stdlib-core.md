@@ -59,8 +59,14 @@ Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` an
 | `.موجود(س)` [٠] | `منطقي` — substring present | "is present" |
 | `.دوّر(س)` [٠] | `مقاس؟` — byte index of the first occurrence | "search for" |
 | `.قلّم()` [٠] | trims ASCII and Arabic whitespace, returns a sub-view (`قلّم` = trim, as in `قلّم ضوافره`; `نضّف` is the destructor hook) | "trim" |
-| `.اقسم(فاصل)` | iterator of `نص` | "divide" |
-| `.اقسم_مرة(فاصل)` [٠] | `(نص، نص)؟` — in عين-٠ returns `زوج_نص؟` where `نوع زوج_نص { عام الأول: نص ، عام التاني: نص }` | "divide once" |
+| `.اقسم(فاصل)` | iterator of `نص` — **stage 1**; in عين-٠ loop with `اقسم_مرة` and a `مفيش` arm (Part 5 §12's عين-٠ variant) | "divide" |
+| `.اقسم_مرة(فاصل)` [٠] | `(نص، نص)؟` — in عين-٠ returns `زوج_نص؟`: the text before the first occurrence of `فاصل` and the text after it, `مفيش` when `فاصل` does not occur (or is empty) | "divide once" |
+
+*Decision (stage 0):* `زوج_نص` is a normative عين-٠ prelude type, field names included — the golden tests read `ز.الأول` and `ز.التاني`:
+
+```
+عام نوع زوج_نص { عام الأول: نص ، عام التاني: نص }
+```
 | `.قص(بداية، نهاية)` | `نص؟` — byte range validated to char boundaries | "cut" |
 | `.بدّل(قديم، جديد، مخ)` | `نص_مملوك والا مشكلة_ذاكرة` | "swap" |
 | `.كبّر(مخ)` `.صغّر(مخ)` | Latin case only | "upper / lower" |
@@ -88,7 +94,7 @@ Default formatting (`مطبوع` of primitives): integers in Western digits; flo
 | `.دخّل(ي، ع)` | `فاضي والا مشكلة_ذاكرة` | "put in at" |
 | `.شيل_من(ي)` | `ت` — removes at index, shifts | "take off from" |
 | `.طول` `.سعة` | `عام(قراءة)` fields: readable everywhere, written only by `قايمة` itself | "length", "capacity" |
-| `ق[ي]` | `&ت` via `فهرسة` (compiler-known in عين-٠), bounds-checked against `.طول` | |
+| `ق[ي]` | `&ت` via `فهرسة` from stage 1; **in عين-٠ a compiler-known place of type `ت`** — read, assign, `&`, `.حقل` and method receiver all work, bounds-checked against `.طول`, mutation needs a mutable list (Part 6 §2.10 *Decision*) | |
 | `.شريحة()` | `[]ت` over the live elements | "slice" |
 | `.موجود(ع)` `.دوّر(ع)` [٠] | `منطقي`, `مقاس؟` (`متساوي`; in عين-٠ the per-instantiation `==`) | |
 | `.رتّب()` | in place (`مقارن`) | "arrange" |
@@ -97,7 +103,7 @@ Default formatting (`مطبوع` of primitives): integers in Western digits; flo
 | `.فضّي()` | length 0, keeps capacity | "empty it" |
 | `.احجز_سعة(ن)` | `فاضي والا مشكلة_ذاكرة` | "reserve" |
 | `.سيب()` | frees storage | "let go" |
-| `.لفّاف()` | iterator of `ت`; `لكل ع، ي في ق` gives indices | |
+| `.لفّاف()` | iterator of `ت`; `لكل ع، ي في ق` gives indices. In عين-٠ `لكل ع في ق` (all three bind forms) is compiler-known sugar for `لكل ع في ق.شريحة()` (Part 4 §10 *Decision*) | |
 
 `قايمة[ت]` is exactly Part 5 §20. `مجموعة[ت]` (hash set) and `طابور[ت]` (ring-buffer queue) follow the same vocabulary, `جديد` included.
 
@@ -136,17 +142,17 @@ The three `_خام` methods are the required, object-safe ones and form the vtab
 
 | Item | Meaning |
 |---|---|
-| `نظام.مخصص_عمومي` [٠] | general-purpose allocator: size classes over `ذاكرة.صفحات` (`عمومي` = general-purpose, as in `دكتور عمومي`; `عام` is the visibility keyword) |
-| `ذاكرة.صفحات` [٠] | raw OS pages (`VirtualAlloc`/`mmap`) |
-| `ذاكرة.ساحة` [٠] | arena/bump allocator: `ساحة.جديد(&أساس)`, `.مخصص()`, `.سيب_الكل()` — frees everything at once; the stage-1 compiler uses one arena per phase |
-| `ذاكرة.مخزن` | fixed-buffer allocator over a `[]بايت` |
-| `ذاكرة.مراقب` | debug allocator: quarantine, `0xAA` poison, allocation sites, leak report at exit |
+| `نظام.مخصص_عمومي` [٠] | `عام حط مخصص_عمومي: مخصص` — a ready general-purpose allocator: size classes over `ذاكرة.صفحات` (`عمومي` = general-purpose, as in `دكتور عمومي`; `عام` is the visibility keyword). Use it as `&نظام.مخصص_عمومي` |
+| `ذاكرة.صفحات` [٠] | `عام حط صفحات: مخصص` — a ready allocator over raw OS pages: `احجز_خام` is one `VirtualAlloc` of the size rounded up to 4 KiB (page-aligned, so any `محاذاة` ≤ 4096 is honoured), `سيب_خام` is `VirtualFree`, `كبّر_خام` allocates, copies and frees. Use it as `&ذاكرة.صفحات` |
+| `ذاكرة.ساحة` [٠] | arena/bump allocator: `ساحة.جديد(أساس: &مخصص): ساحة` (chunks come from `أساس`), `.مخصص(&ده): مخصص` — **returned by value**, a `مخصص` whose `سياق` points at the arena, so the caller writes `حط مخ = الساحة.مخصص()` and passes `&مخ`; the arena must outlive every such value (a stored reference, Part 4 §13.1 rule 3); `.سيب_الكل(&ده)` frees everything at once (its `سيب_خام` is a no-op); the stage-1 compiler uses one arena per phase |
+| `ذاكرة.مخزن` | fixed-buffer allocator over a `[]بايت` — stage 1 |
+| `ذاكرة.مراقب` | debug allocator: quarantine, `0xAA` poison, allocation sites, leak report at exit — stage 1 |
 | `ذاكرة.انسخ(هدف: *بايت، مصدر: *ثابت بايت، ن: مقاس)` [٠] | memcpy (compiler-known loop in stage 0) |
 | `ذاكرة.املا(م: *بايت، قيمة: بايت، ن: مقاس)` [٠] | memset |
-| `ذاكرة.صفّر(م، ن)` [٠] | zero |
-| `ذاكرة.قارن(أ: *ثابت بايت، ب: *ثابت بايت، ن: مقاس): ص٣٢` [٠] | memcmp |
+| `ذاكرة.صفّر(م: *بايت، ن: مقاس)` [٠] | zero |
+| `ذاكرة.قارن(أ: *ثابت بايت، ب: *ثابت بايت، ن: مقاس): ص٣٢` [٠] | memcmp. *Decision (stage 0):* the result is normative, not just its sign: `0` when the `ن` bytes are equal (so always for `ن == ٠`); otherwise `(أ[ي] زي ص٣٢) - (ب[ي] زي ص٣٢)` for the first index `ي` where the bytes differ, the bytes read as unsigned — negative when `أ` sorts first, positive when `ب` does |
 | `ذاكرة.شريحة_من(م: *ت، ن: مقاس): []ت` [٠] | `على مسؤوليتي دالة` — pointer + length → slice; `ن == ٠` yields the dangling empty slice; `م` is a non-null `*ت` by type |
-| `صندوق[ت]` | heap box: `صندوق[ت].جديد(مخ، قيمة)`, `.قيمة`, `.سيب()` |
+| `صندوق[ت]` | heap box: `صندوق[ت].جديد(مخ، قيمة)`, `.قيمة`, `.سيب()` — **stage 1** (Part 6 §4 does not ship it; عين-٠ code allocates with `احجز_واحد[ت]`) |
 | `عداد_مرجعي[ت]` (year two) | explicit reference counting over `تنضيف` |
 
 ## 7. Files: `نظام.ملفات` [٠]
@@ -181,7 +187,7 @@ The three standard handles are the one place the Windows layer looks at *what* i
 
 | Function | Signature | Reads as |
 |---|---|---|
-| `نظام.وسيطات(مخ)` [٠] | `[]نص والا مشكلة_ذاكرة` — argv (UTF-16 → UTF-8 on Windows); `وسيط` is the CS word for an argument, `وسائط` would read as "media" | "arguments" |
+| `نظام.وسيطات(مخ)` [٠] | `[]نص والا مشكلة_ذاكرة` — argv (UTF-16 → UTF-8 on Windows); `وسيط` is the CS word for an argument, `وسائط` would read as "media". *Decision (stage 0):* the slice is the **whole** command line as `CommandLineToArgvW` splits it: element `٠` is the program's own path and the user's arguments start at `١`, so a program run with no arguments sees `.طول == ١`. The `[]نص` itself is one allocation from `مخ` and is released with `مخ.سيب(كلها)`; the UTF-8 text the strings point into is converted once, on the first call, into a buffer that lives for the rest of the process (a documented one-time allocation, at most the command line's size), so the strings stay valid after the slice is freed | "arguments" |
 | `نظام.بيئة(اسم: نص)` | `نص؟` | "environment" |
 | `نظام.اطلع(كود: ص٣٢)` [٠] | exits immediately; diverges | "leave" |
 | `نظام.عند_الوقف(ف: دالة(نص))` | installs the panic hook (kernels; also what the trap routine calls in a freestanding build) | |

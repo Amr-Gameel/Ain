@@ -55,6 +55,14 @@ File = module, `هات`, `هات … باسم`, `هات من … { }`, `عام`,
 ### 2.10 Compiler-known prelude forms
 Indexing `ق[ي]` on `قايمة[ت]` (bounds-checked against `.طول`, an `عام(قراءة)` field), `لكل (م، ق) في قاموس`, `لكل ع في تعبير` where the expression is a struct value with a method `بعده(&ده): ت؟` (desugared to `طول ما فيه`; the `ع، ي` form adds a `مقاس` counter — this covers `نص.حروف()`, `نص.سطور()` and every hand-written iterator without the `لفّاف` trait), `==` on `نص` (byte equality), `<` on `نص` (byte order), `@هاش` on `نص` and integers for `قاموس`, `أكيد`, and `اطبع`/`اكتب`/`اطبع_خطأ` taking exactly one `نص` (literal or interpolated; there is no `مطبوع`, so `{س}` supports integers, `نص`, `حرف`, `منطقي` and pointers only).
 
+*Decision (stage 0):* **`ق[ي]` on a `قايمة[ت]` is a place, not a call.** It is compiler-known, bounds-checked against the `عام(قراءة)` field `.طول` (a negative or too-large index traps like an array index), and behaves exactly like an array element: it can be read (`خلي س = ق[ي]`, a copy of the `ت`), assigned (`ق[ي] = س`, `ق[ي] += ١`), addressed (`&ق[ي]` is `&ت`), and used as a receiver or field base (`ق[ي].س`, `ق[ي].سيب()`). Assigning through it or taking a non-`ثابت` `&` of it follows the array rule: the list itself must be mutable (a `حط` binding, a `&قايمة[ت]`), otherwise «مش ممكن تكتب في `خلي`». There is no `فهرسة` trait and no `&ت`-returning `عند` in عين-٠; a range in the brackets (`ق[١..٣]`) is *not* accepted on a list — write `ق.شريحة()[١..٣]`.
+
+*Decision (stage 0):* **`لكل ع في ق` over a `قايمة[ت]`** (value, `ع، ي` and `&ع` forms) is compiler-known sugar for `لكل ع في ق.شريحة()` (Part 4 §10), tried before the `بعده` rule.
+
+*Decision (stage 0):* **what `{س}` prints.** The value types accepted in an interpolation hole are every integer type — `ص٨…ص٦٤`, `ط٨…ط٦٤`, `بايت`, **`مقاس` and `فرق`** — in decimal, `نص`, `حرف` (as itself, UTF-8), `منطقي` (`صح`/`غلط`) and pointers (`0x` and lowercase hex). `{س:x}` is lowercase hexadecimal for integer types only, and prints the two's-complement bits of the value's **own width** for a negative signed value (`-١ زي ص٨` → `ff`). Floats, optionals, results, structs and unions are «مش قابل للطباعة في عين-٠» — cast a float with `زي ص٦٤` (Part 5 §3).
+
+*Decision (stage 0):* **the argument of `اطبع`/`اكتب`/`اطبع_خطأ`** is any expression of type `نص` (a literal, a variable, a call, a `شوف`…) **or** an interpolated string literal, and an interpolated literal is accepted *only* there (Part 2 §4.1). `اطبع("{س}")` lowers to writes into a stack buffer; `خلي ر = "{س}"` is a compile error in عين-٠ and is written with `مسودة`.
+
 *Decision (stage 0):* the parenthesized `for_bind` of Part 3 §3 (`لكل (م، ق) في قاموس`) is a **binding form, not a tuple pattern**. It binds the key and the value directly out of the map's storage; no tuple type is constructed, nothing is destructured, and the form is accepted only over a `قاموس[م، ق]` in عين-٠ («`لكل (م، ق)` مش بينفع غير مع قاموس»). Everything else keeps the plain `لكل ع [، ي] في …` shape, and a struct value used there must have a method `بعده(&ده): ت؟` — otherwise «النوع ده مالوش `بعده(&ده)` عشان `لكل` تلف عليه».
 
 ## 3. What is deliberately NOT in عين-٠ (stage 1 and later)
@@ -71,8 +79,8 @@ Base relocations are **not** on this list any more: stage 0 emits ASLR-capable i
 |---|---|
 | `نظام.ويندوز` | `بره "kernel32"` bindings: `GetStdHandle WriteFile ReadFile CreateFileW CloseHandle GetFileSizeEx DeleteFileW GetFileAttributesW VirtualAlloc VirtualFree ExitProcess GetLastError GetCommandLineW QueryPerformanceCounter Sleep IsDebuggerPresent GetConsoleMode WriteConsoleW`; UTF-8 ↔ UTF-16 codec |
 | prelude | `اطبع اكتب اطبع_خطأ وقّف اتأكد أكيد`, `نتيجة`/`تمام`/`مشكلة`, `مشكلة_ذاكرة`, `فيض[ت]` (the `{قيمة، فاض}` struct returned by `@جمع_بفيض` in the absence of tuples) |
-| `ذاكرة` | `مخصص` as a **concrete struct** (`سياق: *فاضي` plus three function pointers `احجز_خام`, `كبّر_خام`, `سيب_خام`, called as `ده.احجز_خام(…)` — a function-pointer field wins over a method, Part 3 §7.10) with generic helpers `احجز[ت] احجز_واحد[ت] سيب[ت] سيب_واحد[ت] كبّر[ت]`; `صفحات` (VirtualAlloc), `ساحة` (bump arena), `انسخ املا قارن صفّر شريحة_من` |
-| `نظام` | `مخصص_عمومي` (free-list allocator over `صفحات`), `وسيطات(مخ)`, `اطلع(كود)`, `إخراج`/`أخطاء` handles |
+| `ذاكرة` | `مخصص` as a **concrete struct** (`سياق: *فاضي` plus three function pointers `احجز_خام`, `كبّر_خام`, `سيب_خام`, called as `ده.احجز_خام(…)` — a function-pointer field wins over a method, Part 3 §7.10) with generic helpers `احجز[ت] احجز_واحد[ت] سيب[ت] سيب_واحد[ت] كبّر[ت]`; `صفحات` (a ready `مخصص` value over `VirtualAlloc`), `ساحة` (bump arena), `انسخ املا قارن صفّر شريحة_من` — the signatures are in Part 7 §6 |
+| `نظام` | `مخصص_عمومي` (a ready `مخصص` value: free lists over `صفحات`), `وسيطات(مخ)` (element 0 is the program, Part 7 §8), `اطلع(كود)`, `إخراج`/`أخطاء` handles |
 | `قايمة` | `قايمة[ت]`: `جديد ضيف شيل دخّل شيل_من شريحة فضّي سيب موجود دوّر رتّب_ب طول سعة` (`رتّب_ب` takes a `دالة(&ثابت ت، &ثابت ت): ص٣٢` comparator — the stage-1 PE writer must sort `.pdata` by RVA) |
 | `قاموس` | `قاموس[م، ق]` (FNV-1a via `@هاش` + open addressing, keys `نص` or integers): `جديد ضيف جيب شيل موجود طول سيب` |
 | `نص` | `يساوي قارن دوّر يبدأ_ب ينتهي_ب موجود قلّم اقسم_مرة سطور حروف حرف_عند بايتات من_بايتات`, `زوج_نص`, `لفّاف_حروف`/`لفّاف_سطور` (structs with `بعده`), `حرف.طول_بالبايت`, `حرف.من_رقم`, `ص٦٤.من_نص`, `مسودة` (`جديد ضيف ضيف_حرف ضيف_رقم نص طول فضّي سيب`) |
@@ -80,6 +88,8 @@ Base relocations are **not** on this list any more: stage 0 emits ASLR-capable i
 | `نظام.ملفات` | `افتح اعمل موجود امسح اقرا_كله اكتب_كله`, `ملف.اقرا اكتب اقفل حجم`, `مشكلة_ملف` |
 
 *Decision (stage 0):* `GetConsoleMode` and `WriteConsoleW` are in the list because a raw `WriteFile` of UTF-8 bytes to a Windows console does **not** print Arabic correctly — the console decodes them with the process code page, and a `.عين` program that cannot print `أهلا يا دنيا` on the machine it was built on is not usable. So every write to `نظام.إخراج`/`نظام.أخطاء` (and the trap routine of Part 4 §2.1) first calls `GetConsoleMode(مقبض، &وضع)`: when it succeeds the handle is a console, the bytes are converted with the UTF-8 → UTF-16 codec that already has to exist, and the write goes through `WriteConsoleW`; when it fails the handle is a file, a pipe or a redirect, and the UTF-8 bytes go out unchanged through `WriteFile` — which is what makes the golden tests of §6 byte-comparable. Nothing else in the library branches on the console.
+
+*Decision (stage 0):* the two ready-made allocators are **`عام حط` globals of type `مخصص`** — `نظام.مخصص_عمومي` and `ذاكرة.صفحات` — so `&نظام.مخصص_عمومي` and `&ذاكرة.صفحات` are the `&مخصص` every container and `ساحة.جديد` want; nothing in the library needs `.جديد()` to obtain them. `صندوق[ت]`, `ذاكرة.مخزن`, `ذاكرة.مراقب` and `نص.اقسم` (the iterator form; `اقسم_مرة` is the عين-٠ one) are **stage 1** and are not in this table.
 
 With these the stage-1 compiler is entirely expressible: source text as `نص` decoded with `حروف()`/`حرف_عند`, tokens and AST nodes as `نوع { يا … }` in a `ساحة`, symbol tables as `قاموس[نص، *عقدة]`, byte buffers as `قايمة[بايت]`, PE headers as `@تخطيط(سي)` structs, errors as `ت والا مشكلة_ترجمة` with `؟`.
 
@@ -94,7 +104,7 @@ Stage 0 is a naive stack machine: every expression leaves its result in `x0` (or
 | `خلي` / `حط` | frame slot; `خلي` immutability and definite assignment are front-end checks only |
 | integers `+ - *`, prefix `-` | `adds`/`subs`/`smulh`+`mul`/`negs` with `b.vs`/compare branching to the trap routine; `@بدون_فحص` drops the checks; `+% -% *%` plain; `+| -|` compare-and-select |
 | `/ %` | zero check, `MIN/-1` check (kept under `@بدون_فحص`), `sdiv`/`udiv`, `msub` for `%` |
-| shifts | count check against width (`and` with `width-1` under `@بدون_فحص`), `lsl`/`lsr`/`asr` |
+| shifts | count check against width — the only shift trap; bits shifted out are dropped, never checked (Part 4 §2 *Decision*) — (`and` with `width-1` under `@بدون_فحص`), `lsl`/`lsr`/`asr` |
 | bit intrinsics | `clz`, `rbit`+`clz`, `cnt`+`addv`, `ror`, `rev`, `smulh`/`umulh` |
 | comparisons | `cmp` + `cset` with the signed/unsigned condition |
 | `و` / `أو` / `مش` | short-circuit branches; `eor #1` |

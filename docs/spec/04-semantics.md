@@ -46,7 +46,7 @@ Mutability of pointer-like types follows C: the unqualified form is writable-thr
 
 ### 1.4 Type inference
 
-Local, bidirectional, one forward pass per function body. Signatures, fields, globals and `بره` declarations are always fully annotated. Inside a body the types of `خلي`/`حط` bindings, untyped literals, generic arguments (unified from argument types in عين-٠, from the expected type as well from stage 1), closure parameters (from the call site or assignment target) and array/struct literals are inferred. No inference crosses a function boundary, so every diagnostic points inside one function.
+Local, bidirectional, one forward pass per function body. Signatures, fields and `بره` declarations are always fully annotated. *Decision (stage 0):* a top-level `خلي`/`حط` global (and a `ثابت`) may omit its `: type`; the type is then the type of its constant initializer by exactly the rules that apply to a local `خلي` — an untyped integer literal defaults to `ص٦٤`, a float literal to `ع٦٤`, a struct literal names its type, an array literal takes its elements' unified type, `@حجم`/`@محاذاة`/`@إزاحة` are `مقاس`. So `عام خلي الأصل = نقطة { … }` (Part 5 §18) is a `نقطة` and `حط عداد = ٠` a `ص٦٤`; write `حط عداد: مقاس = ٠` when another type is meant, since no later use retypes a global. Inside a body the types of `خلي`/`حط` bindings, untyped literals, generic arguments (unified from argument types in عين-٠, from the expected type as well from stage 1), closure parameters (from the call site or assignment target) and array/struct literals are inferred. No inference crosses a function boundary, so every diagnostic points inside one function.
 
 *Decision:* an untyped literal bound with `خلي ي = ٠` takes its default type (`ص٦٤`) at the binding, Go-style, rather than staying untyped until the end of the body. Deferring would let `س[ي]` retype `ي` as `مقاس`, but it costs a second pass in the stage-0 checker and makes the type of a binding depend on code below it; the index rule in §2 (any integer type indexes) removes most of the friction instead.
 
@@ -56,6 +56,7 @@ Local, bidirectional, one forward pass per function body. Signatures, fields, gl
 - Prefix `-` on an unsigned operand is a type error (write `٠ -% س` for two's-complement negation).
 - `@بدون_فحص` on a function, on a block (`@بدون_فحص { … }`) or on a single `خلي`/`حط` turns the *overflow* traps of `+ - *` and prefix `-` into two's-complement wrapping and masks a shift count to `width − 1` (defined, never undefined behaviour). `/ ٠` and `MIN / -1` trap even there: there is no meaningful wrapped result.
 - Shifts: the result has the type of the left operand; the count may be any unsigned type or an untyped literal (`ط٦٤ << ط٨` is fine). Signed `>>` is arithmetic.
+  *Decision (stage 0):* the **only** shift trap is the count check — a count ≥ the width of the left operand traps («إزاحة بره المدى»), and `@بدون_فحص` masks the count to `width − 1` instead. `<<` never traps on the *value*: bits shifted out of the top are discarded silently, so `(١ زي ط٨) << ٧` is `128` and `(٣ زي ط٨) << ٧` is `128` too, and a signed `<<` that changes the sign bit is not overflow (`+ - *` are the operations with value traps). One compare per shift, not a magnitude test.
 - `+% -% *%` always wrap; `+| -| *|` saturate; `@جمع_بفيض(أ، ب)`, `@طرح_بفيض(أ، ب)`, `@ضرب_بفيض(أ، ب)` return `(قيمة، فاض: منطقي)` (in عين-٠, a two-field struct `فيض[ت]` with `.قيمة` and `.فاض`, since there are no tuples).
 - `/` truncates toward zero; `%` has the sign of the dividend (matches `sdiv`/`msub`).
 - Comparing or combining two different integer types is an error unless one side is a literal or a lossless widening applies (§3).
@@ -77,6 +78,8 @@ The complete list of implicit conversions:
 4. `[ن]ت` lvalue → `[]ت`, `[]ت → []ثابت ت`, `&ت → &ثابت ت`, `*ت → *ثابت ت`, `*ت → *ت؟`, `&ت → *ت` (creating a raw pointer is safe; using it is not), `&[ن]ت → []ت`;
 5. `&ت → &أي صفة` when `ت` implements `صفة`;
 6. a named function or a capture-free closure → `دالة(…): …`.
+
+*Decision (stage 0):* the conversions of items 1–4 **compose**. The checker applies any chain of them as one implicit step, so an `&ط٣٢` argument passes as `*ط٣٢؟` (`&ت → *ت → *ت؟`), a `&ت` passes as `*ثابت ت` (`&ت → *ت → *ثابت ت`), a `[ن]ت` lvalue passes as `[]ثابت ت` (`[ن]ت → []ت → []ثابت ت`), and a `&ت` passes as `(*ثابت ت)؟`; the chain is found by trying the listed edges in the order written (constness may only be *added*, nullability only *added*, and a reference may become a pointer but never the reverse). Part 5 §19's `&مكتوب` relies on this.
 
 Everything else needs `زي`:
 
@@ -193,6 +196,7 @@ Everything else needs `زي`:
 ## 10. Iteration
 
 - `لكل ع في تعبير { }` over a range (`أ..ب`, `أ..=ب`), array or slice is lowered by the front end to an index loop even in عين-٠. `لكل ع، ي في س` also binds the index (value first, index second — the value is what you always want). `لكل &ع في س` binds a mutable reference to each element (`*ع = ٠`). `لكل _ في ٠..ن` repeats.
+- *Decision (stage 0):* in عين-٠ `لكل ع في ق` where `ق` is a `قايمة[ت]` (or a `&قايمة[ت]`) is compiler-known sugar for `لكل ع في ق.شريحة()`, in all three shapes (`ع`, `ع، ي`, `&ع`), so the stage-1 compiler can loop over its own token and node lists without spelling the slice. It is checked *before* the `بعده` rule below.
 - In عين-٠ `لكل` additionally accepts, structurally, any struct value that has a method `بعده(&ده): ت؟`: `لكل ع في تعبير { … }` desugars to `حط لف_ = تعبير؛ طول ما فيه ع = لف_.بعده() { … }`, and the `ع، ي` form adds a `مقاس` counter. That is how `نص.حروف()` (a `لفّاف_حروف`) and `نص.سطور()` (a `لفّاف_سطور`) are looped over by the stage-1 lexer without traits (Part 6 §2.10).
 - From stage 1 any type implementing `لفّاف` works: `لكل ع في م { … }` desugars to `حط لف_ = م.لفّاف()؛ طول ما فيه ع = لف_.بعده() { … }`, which after monomorphization and inlining is the same index loop. Ranges, slices, `قايمة`, `قاموس` (yielding `(مفتاح، قيمة)`), `نص.حروف()`, `نص.سطور()` implement it; `حوّل`, `صفّي`, `راكم` (fold), `لمّ` (collect) are lazy library adapters, not language.
 - `لف` is the only loop that produces a value: `خلي س = لف { … اخرج ٤٢ }`.
