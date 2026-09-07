@@ -4,7 +4,8 @@
 It implements the stage plan fixed in `docs/spec/01-overview.md` §2 and `docs/spec/06-bootstrap-subset.md` §1 and §7.
 Where this document adds detail the specification did not fix, it says so. Where measurement on the
 development machine contradicts the specification, it says that too, and the specification gets an
-erratum (there is exactly one such place today: §5.1 of Part 6, see Decision D-1).
+erratum. There was exactly one such place — §5.1 of Part 6, Decision D-1 — and it has been filed: the
+specification now says stage 0 emits ASLR-capable images with a `.reloc` section.
 
 ---
 
@@ -118,8 +119,8 @@ running the resulting `.exe` on this machine.
 **Dependencies.** None. **Effort.** Already spent (~15 days).
 
 **Findings carried forward.** (a) The PE writer already emits base relocations and sets `DYNAMIC_BASE` for
-arm64, because Windows 11 arm64 rejects a non-relocatable image outright — this *corrects* Part 6 §5.1;
-see D-1. (b) `pe.py` is machine-agnostic and already accepts `machine='x64'`, so M8 needs a new encoder,
+arm64, because Windows 11 arm64 rejects a non-relocatable image outright — Part 6 §5.1 has been corrected
+to say so; see D-1. (b) `pe.py` is machine-agnostic and already accepts `machine='x64'`, so M8 needs a new encoder,
 not a new object writer. (c) **Missing:** no export directory (`.edata`), so `@تصدير` is unimplemented —
 acceptable until M7.
 
@@ -138,7 +139,7 @@ rules, rejection of U+202A–U+202E / U+2066–U+2069 / U+061C. `ain/ast.py` (~2
 recursive descent plus Pratt, the type-or-expression bracket disambiguation of Part 3 §7, two passes.
 `ain/checker.py` (~900): local bidirectional inference, literal fitting, the Part 4 §3 conversion list,
 `خلي` immutability, definite assignment, `شوف` exhaustiveness with the missing-variant list,
-unused-result-is-an-error, module resolution and `للكل`. `ain/mono.py` (~350): monomorphization by
+unused-result-is-an-error, module resolution and `عام` / `عام(قراءة)`. `ain/mono.py` (~350): monomorphization by
 mangled name `مسار.اسم$args` with per-instantiation re-check. `ain/diagnostics.py` (~200). Golden dumps in
 `bootstrap/tests/golden/`.
 
@@ -174,7 +175,8 @@ something runs at the end of every week:
    `اخرج`, `كمّل`, `؟`), `بعدين لو مشكلة` only on the `مشكلة` exits.
 8. **The prelude in عين-٠** (`مكتبة٠/`, ~1500 lines) — `نظام.ويندوز` and the UTF-8 ↔ UTF-16 codec **first**
    (Part 6 §1), then `ذاكرة` (`مخصص` as a concrete struct of three function pointers, `صفحات` over
-   `VirtualAlloc`, `ساحة` bump arena, `انسخ/املا/قارن` as compiler-emitted loops), `نظام.مخصص_عام`,
+   `VirtualAlloc`, `ساحة` bump arena, `انسخ/املا/قارن` as `@مدمج` declarations the code generator fills in),
+   `نظام.مخصص_عمومي`,
    `قايمة[ت]`, `قاموس[م، ق]` (FNV-1a, open addressing), `نص` and `مسودة`, `نظام.ملفات`.
 
 **Deliverables.** `ain/codegen.py` (~1500), `ain/lower.py` (~400), `ain/traps.py` (trap message table),
@@ -550,8 +552,10 @@ three-month project has not written one.
 non-relocatable image with `ERROR_BAD_EXE_FORMAT`. Since all emitted code is PC-relative
 (`adrp`/`add`/`bl`), the image is trivially relocatable and `pe.py` already sets
 `DllCharacteristics = 0x8160` (HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT) and synthesises `.reloc` from
-`DIR64` fixups. Not a compromise — a strictly better default that arrived early. **Action: file the
-one-line erratum against Part 6 §5.1.**
+`DIR64` fixups. Not a compromise — a strictly better default that arrived early. **Filed:** Part 6 §5.1
+now specifies ASLR-capable images, names `.reloc`, and states the two rules it puts on the code generator
+(all code PC-relative; every absolute 64-bit datum registered as a `pe.DIR64` fixup so the linker writes it
+and relocates it).
 
 **D-2 — Memory model: manual, with allocators as values, in year one; linear moves and opt-in destructors
 in year two.** Per Part 4 §13, unchanged. Worth restating because it will be re-litigated: a sound borrow
@@ -754,11 +758,11 @@ started. This list starts exactly there.
     source, Egyptian message text, tested by byte comparison.
 16. The `و`-separation hint (`س وص` → «قصدك `س و ص`؟») and edit-distance suggestions over the **normalized**
     key, so `قائمة` suggests `قايمة`.
-17. Begin `checker.py`: the universe scope, module resolution, two-pass declaration collection, `للكل`.
+17. Begin `checker.py`: the universe scope, module resolution, two-pass declaration collection, `عام`.
 18. **Decide O-1** (Zig or not). If yes: `winget install zig.zig`, then a first `tests/abi/` C harness
     passing a 17-byte struct to a hand-assembled arm64 function — a test that pays for itself in M2.
 19. **Decide D-4's residual** once ten real diagnostics exist and can be read aloud: `١٢` or `12`?
-20. File the Part 6 §5.1 erratum from D-1.
+20. ~~File the Part 6 §5.1 erratum from D-1.~~ Done — the corrected §5.1 is in the specification.
 
 **Definition of done for the 30 days.** `عين٠.py افحص` lexes and parses all 18 `[عين-٠]` samples with
 golden token and AST dumps committed; ≥ 30 error programs assert their exact diagnostics; the whole thing
@@ -785,7 +789,7 @@ Arabic terms used in this roadmap, with Egyptian-pronunciation transliterations.
 | لو · والا · طول ما · لحد ما · لف · لكل | law · walla · ṭūl ma · laḥad ma · leff · le-koll | if · or-else · while · until · loop · for-each |
 | اخرج · كمّل | okhrog · kammel | "get out" (break) · "keep going" (continue) |
 | فيه · مفيش · تمام · مشكلة | fīh · mafīsh · tamām · moshkela | "there is" / "there is none" (optionals) · "fine" / "problem" (results) |
-| بره · هات · للكل · زي | barra · hāt · lel-koll · zayy | "outside" (extern) · "bring it" (import) · "for everyone" (public) · "like" (cast) |
+| بره · هات · عام · زي | barra · hāt · ʿāmm · zayy | "outside" (extern) · "bring it" (import) · "public" · "like" (cast) |
 | قايمة · قاموس · نص · مسودة | ʾayma · ʾamūs · naṣṣ · meswedda | list · dictionary · "text" (string slice) · "draft" (string builder) |
 | ذاكرة · مخصص · ساحة | zākera · mokhaṣṣaṣ · sāḥa | "memory" · "allocator" · "yard" (arena) |
 | نظام · ملفات · اطبع · اكتب | nezām · malaffāt · eṭbaʿ · ektob | "system" · "files" · "print" · "write" |

@@ -64,6 +64,8 @@ The 41 keywords in §9 (39 reserved words plus the two contextual keywords `طو
 
 The spelling aliases `ولا` (→ `والا`), `مافيش` (→ `مفيش`) and `برا` (→ `بره`) are reserved as well; the formatter rewrites them to the canonical spelling. Built-in type names (`ص٣٢`, `نص`, …) and prelude names (`اطبع`, `قايمة`, …) are ordinary identifiers pre-declared in the universe scope and may be shadowed.
 
+*Decision (stage 0):* the second half of `على مسؤوليتي` is **reserved on its own**. `على` is contextual and `علي` stays a name, but a bare `مسؤوليتي` — in all three folded spellings `مسووليتي`/`مسيوليتي`/`مسوليتي` — may not be an identifier, so `حط مسؤوليتي = ٥` is «`مسؤوليتي` كلمة محجوزة (`على مسؤوليتي`)؛ استخدم `مسؤوليتي_`» instead of a confusing parse error. That is why the count in this section reads *39 reserved words* (the 38 plain words plus the merged `على مسؤوليتي`) *plus the two contextual keywords* `طول ما` and `على` = 41.
+
 ## 3. Numeric literals
 
 ```
@@ -246,7 +248,7 @@ Transliteration uses Egyptian pronunciation (ج = g, ق = ʾ, ث = s/t as Egypti
 
 `ص١٢٨` and `ط١٢٨` are reserved names for stage 1.
 
-Prelude names (not keywords, shadowable): `اطبع اكتب اطبع_خطأ وقّف اتأكد أكيد نتيجة تمام مشكلة قايمة قاموس مسودة مخصص نظام ذاكرة`.
+Prelude names (not keywords, shadowable): `اطبع اكتب اطبع_خطأ وقّف اتأكد أكيد نتيجة تمام مشكلة مشكلة_ذاكرة فيض ترتيب مدى قايمة قاموس مسودة مخصص نظام ذاكرة` (Part 7 §1 is the full table). *Decision (stage 0):* the list above is the complete universe scope beside the built-in type names; `مشكلة_ذاكرة` and `فيض[ت]` are in عين-٠, while `ترتيب` and `مدى[ت]` are pre-declared but only usable from stage 1 — naming one in عين-٠ is «ده من المرحلة ١», not «مش عارف الاسم».
 
 ### 9.5 Attributes and intrinsics (`@`, not keywords)
 

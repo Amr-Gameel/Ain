@@ -145,6 +145,8 @@ class TokenKind(Enum):
     #: ``سي"…"`` -- NUL-terminated bytes for FFI.  ``value: bytes`` (NUL included).
     CSTRING = ("", "literal")
     #: ``ب"…"`` -- a byte string, ``[]ثابت بايت``, need not be valid UTF-8.
+    #: **In** عين-٠ (Part 6 §2.1 lists it beside ``سي"…"``); the PE writer needs
+    #: it.  ``value: bytes``, escapes decoded, ``\xNN`` allowed, no NUL appended.
     BSTRING = ("", "literal")
     #: ``'ح'`` -- one Unicode scalar.  ``value: str`` of length 1.
     CHAR = ("", "literal")
@@ -446,9 +448,10 @@ SIMPLE_ESCAPES: dict[str, str] = {
     "'": "'",
 }
 
-#: Literal prefixes, folded, mapped to the kind they introduce.  ``خام`` and
-#: ``ب"…"``/``"""…"""`` are stage 1 for عين-٠ (Part 6 §2.1) but the lexer must
-#: still recognize them to produce a precise diagnostic.
+#: Literal prefixes, folded, mapped to the kind they introduce.  ``سي"…"`` and
+#: ``ب"…"`` (and ``ب'…'``) are **in** عين-٠; ``خام"…"`` and ``"""…"""`` are
+#: stage 1 (Part 6 §2.1), but the lexer still recognizes ``خام`` so the
+#: diagnostic can be «مش موجود في عين-٠» instead of "unexpected identifier".
 STRING_PREFIXES: dict[str, TokenKind] = {}
 
 
@@ -633,7 +636,10 @@ def normalize_identifier(text: str) -> str:
 # --------------------------------------------------------------------------- #
 
 # 41 keyword kinds: 38 plain reserved words, the contextual ``على``, and the two
-# merged tokens ``طول ما`` (WHILE) and ``على مسؤوليتي`` (UNSAFE).  Nothing else is
+# merged tokens ``طول ما`` (WHILE) and ``على مسؤوليتي`` (UNSAFE).  Part 2 §2.2
+# counts the same 41 as "39 reserved words (the 38 plain ones plus the merged
+# ``على مسؤوليتي``) plus the two contextual keywords ``طول ما`` and ``على``".
+# Nothing else is
 # a keyword: ``مشكلة`` is an ordinary prelude name the parser recognizes only in
 # ``بعدين لو مشكلة``, and the built-in type names (``ص٣٢``, ``نص``, …) live in the
 # universe scope and may be shadowed (Part 2 §2.2).
@@ -675,10 +681,10 @@ KEYWORDS: dict[str, TokenKind] = {
 #: Words that may never be an identifier but never produce a token of their own.
 #:
 #: ``مسؤوليتي`` only ever appears as the second half of :attr:`TokenKind.UNSAFE`;
-#: on its own it is a reserved word, and the checker rejects it with
-#: :func:`ain.diagnostics.reserved_word`.  All three folded keys are listed
-#: because the three spellings ``مسؤوليتي``/``مسئوليتي``/``مسوليتي`` fold apart
-#: (§2.1: ``ؤ`` gives a double waw, ``ئ`` gives a yeh).
+#: on its own it is a reserved word (Part 2 §2.2, "Decision (stage 0)"), and the
+#: lexer rejects it with :func:`ain.diagnostics.reserved_word`.  All three folded
+#: keys are listed because the three spellings ``مسؤوليتي``/``مسئوليتي``/
+#: ``مسوليتي`` fold apart (§2.1: ``ؤ`` gives a double waw, ``ئ`` gives a yeh).
 RESERVED_NON_KEYWORDS: frozenset[str] = frozenset(
     normalize_identifier(s) for s in ("مسؤوليتي", "مسئوليتي", "مسوليتي")
 )
@@ -924,11 +930,13 @@ CONTINUES_LINE: frozenset[TokenKind] = (
 #: Rule 3: when the **first** token of the next non-blank, non-comment line has
 #: one of these kinds, the preceding newline is plain whitespace: a method chain
 #: (``.``), ``والا``, ``يبقى``, or a closing bracket ``)`` ``]`` ``}``.
+#:
+#: These six and no others.  ``..`` and ``..=`` are deliberately **absent**: §8
+#: names the member-access ``.`` only, and maximal munch means a line that opens
+#: with ``..ب`` starts a range expression, i.e. a new statement.
 CONTINUES_PREVIOUS_LINE: frozenset[TokenKind] = frozenset(
     {
         TokenKind.DOT,
-        TokenKind.DOTDOT,
-        TokenKind.DOTDOTEQ,
         TokenKind.KW_WALLA,
         TokenKind.KW_YEB2A,
         TokenKind.RPAREN,

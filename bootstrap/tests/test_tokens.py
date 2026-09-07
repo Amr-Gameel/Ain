@@ -236,6 +236,10 @@ class TestKeywordLookup(unittest.TestCase):
             self.assertTrue(is_reserved(folded), spelling)
         self.assertEqual(len(RESERVED_NON_KEYWORDS), 3)
         self.assertEqual(TokenKind.UNSAFE.text, "على مسؤوليتي")
+        # Part 2 §2.2 "Decision (stage 0)": on its own it is still reserved, so
+        # «حط مسؤوليتي = ٥» is a named error and not a parse accident.
+        self.assertTrue(is_reserved(normalize_identifier("مسؤوليتي")))
+        self.assertFalse(is_reserved(normalize_identifier("مسؤولية")))
 
     def test_hamza_keywords(self) -> None:
         self.assertIs(kw("أو"), TokenKind.KW_AW)
@@ -417,6 +421,23 @@ class TestPunctuation(unittest.TestCase):
         self.assertTrue(ASSIGN_KINDS <= CONTINUES_LINE)
 
 
+class TestLiteralPrefixes(unittest.TestCase):
+    def test_the_three_prefixes_of_part_2_section_4(self) -> None:
+        from ain.tokens import STRING_PREFIXES
+
+        self.assertIs(STRING_PREFIXES[normalize_identifier("سي")], TokenKind.CSTRING)
+        self.assertIs(STRING_PREFIXES[normalize_identifier("ب")], TokenKind.BSTRING)
+        self.assertIs(STRING_PREFIXES[normalize_identifier("خام")], TokenKind.STRING)
+        # they are ordinary words, so none of them may be reserved
+        for prefix in ("سي", "ب", "خام"):
+            self.assertFalse(is_reserved(normalize_identifier(prefix)), prefix)
+
+    def test_byte_strings_are_in_the_subset(self) -> None:
+        # Part 6 §2.1 lists ب"…" beside سي"…"; only خام"…" and """…""" are out.
+        self.assertEqual(TokenKind.BSTRING.category, "literal")
+        self.assertEqual(TokenKind.BSTRING.text, "")
+
+
 class TestNewlineRuleTables(unittest.TestCase):
     def test_rule_two_kinds(self) -> None:
         for kind in (
@@ -441,18 +462,33 @@ class TestNewlineRuleTables(unittest.TestCase):
             self.assertNotIn(kind, CONTINUES_LINE, kind.name)
 
     def test_rule_three_kinds(self) -> None:
+        # Part 2 §8 rule 3, exactly: «.», «والا», «يبقى», «)», «]», «}».
+        self.assertEqual(
+            CONTINUES_PREVIOUS_LINE,
+            {
+                TokenKind.DOT,
+                TokenKind.KW_WALLA,
+                TokenKind.KW_YEB2A,
+                TokenKind.RPAREN,
+                TokenKind.RBRACKET,
+                TokenKind.RBRACE,
+            },
+        )
+        # Part 2 §8: a line starting with -, * or & is never a continuation;
+        # neither is one starting with a range, which begins a new statement.
         for kind in (
-            TokenKind.DOT,
-            TokenKind.KW_WALLA,
-            TokenKind.KW_YEB2A,
-            TokenKind.RPAREN,
-            TokenKind.RBRACKET,
-            TokenKind.RBRACE,
+            TokenKind.MINUS,
+            TokenKind.STAR,
+            TokenKind.AMP,
+            TokenKind.DOTDOT,
+            TokenKind.DOTDOTEQ,
         ):
-            self.assertIn(kind, CONTINUES_PREVIOUS_LINE, kind.name)
-        # Part 2 §8: a line starting with -, * or & is never a continuation.
-        for kind in (TokenKind.MINUS, TokenKind.STAR, TokenKind.AMP):
             self.assertNotIn(kind, CONTINUES_PREVIOUS_LINE, kind.name)
+
+    def test_ranges_still_continue_a_line_that_ends_with_them(self) -> None:
+        # Rule 2 counts every symbolic binary operator, «..» and «..=» included.
+        for kind in (TokenKind.DOTDOT, TokenKind.DOTDOTEQ):
+            self.assertIn(kind, CONTINUES_LINE, kind.name)
 
 
 # --------------------------------------------------------------------------- #

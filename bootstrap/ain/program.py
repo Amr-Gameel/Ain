@@ -65,17 +65,29 @@ __all__ = [
     "TrapSite",
     "TrapTable",
     "EntryKind",
+    "ENTRY_ERROR_TYPES",
     "Program",
     "TRAP_STUB_SYMBOL",
     "TRAP_BRK_IMM",
+    "TRAP_EXIT_CODE",
 ]
 
-#: The symbol of the compiler-emitted trap routine: it prints the
-#: :class:`TrapSite` named by ``w0`` and exits.  See :class:`TrapTable`.
-TRAP_STUB_SYMBOL = "عين.وقف"
+#: The symbol of the one compiler-emitted trap routine, ~40 instructions,
+#: emitted once per program.  Part 4 §2.1 names it ``@اسم("__ain_trap")``, so
+#: the symbol is ASCII and needs no :func:`ain.types.ascii_symbol` pass.  It
+#: takes the :class:`TrapSite` id in ``w0``, prints
+#: ``path:line:col: reason`` and a newline to standard error, and never returns.
+TRAP_STUB_SYMBOL = "__ain_trap"
 
-#: The ``brk`` immediate every trap site ends with (Part 6 §5).
-TRAP_BRK_IMM = 0xF000
+#: The ``brk`` immediate the trap routine executes **only when
+#: ``IsDebuggerPresent()`` is true**, so a debugger stops at the faulting site
+#: (Part 4 §2.1).  ``0xA1A`` is deliberately outside ``0xF000``-``0xF0FF``,
+#: which Windows reserves for ``__debugbreak`` and ``__fastfail``.  On x64 the
+#: same stop is ``int3``.
+TRAP_BRK_IMM = 0xA1A
+
+#: The process exit code of **every** trap, and of ``وقّف`` (Part 4 §2.1).
+TRAP_EXIT_CODE = 3
 
 
 # --------------------------------------------------------------------------- #
@@ -127,10 +139,17 @@ class ConstChar(ConstValue):
 
 @dataclass
 class ConstStr(ConstValue):
-    """A ``نص`` -- ``{ptr, len}`` pointing into ``.rdata``.
+    """A ``{ptr, len}`` blob in ``.rdata``: a ``نص`` or a ``ب"…"`` byte string.
 
-    ``string_id`` indexes :class:`StringTable`; the code generator emits a
-    pointer fixup to that entry's symbol plus the length inline.
+    ``ty`` says which (``نص`` or ``[]ثابت بايت``); the representation is the
+    same 16 bytes either way.  ``string_id`` indexes :class:`StringTable`.
+
+    **In a global's initializer the pointer word is a base relocation.**  The
+    code generator leaves those eight bytes zero and registers a
+    ``pe.Fixup(kind=pe.DIR64, symbol=entry.symbol)`` for them; the linker stores
+    ``ImageBase + RVA`` and emits the ``.reloc`` entry (Part 6 §5.1).  Inside a
+    function body the pointer is materialized with ``adrp``/``add`` and needs no
+    relocation at all.
     """
 
     string_id: int = 0
@@ -139,7 +158,11 @@ class ConstStr(ConstValue):
 
 @dataclass
 class ConstBytes(ConstValue):
-    """A ``سي"…"`` literal -- ``*ثابت بايت`` at a ``.rdata`` symbol."""
+    """A ``سي"…"`` literal -- ``*ثابت بايت`` at a ``.rdata`` symbol.
+
+    One word, and in a global initializer a ``DIR64`` relocation like
+    :class:`ConstStr`'s pointer.
+    """
 
     string_id: int = 0
 
@@ -184,7 +207,11 @@ class ConstUnion(ConstValue):
 
 @dataclass
 class ConstFnPtr(ConstValue):
-    """A function pointer constant -- a relocation against ``symbol``."""
+    """A function pointer constant -- a ``DIR64`` relocation against ``symbol``.
+
+    Part 6 §5.1: an absolute address in data is written by the linker, never by
+    the code generator.
+    """
 
     symbol: str = ""
 
@@ -440,19 +467,35 @@ FormatOp = Union[WritePiece, WriteValue]
 
 
 class TrapKind(Enum):
-    """Why a trap site exists.  The message is chosen from this plus the span."""
+    """Why a trap site exists.  The message is chosen from this plus the span.
+
+    The complete list Part 4 §2.1 enumerates -- overflow, division, shifts,
+    bounds, null, ``أكيد``, ``اتأكد``, a non-exhaustive ``شوف`` reached through a
+    guard and ``@فخ()`` -- plus the two checked conversions of Part 4 §3.
+    """
 
     OVERFLOW = "فيض"
     DIVIDE_BY_ZERO = "قسمة على صفر"
+    #: ``MIN / -1`` and ``MIN % -1``: they trap under ``@بدون_فحص`` too, because
+    #: there is no meaningful wrapped result (Part 4 §2).
+    DIVIDE_OVERFLOW = "قسمة بتفيض"
     SHIFT_OUT_OF_RANGE = "إزاحة بره المدى"
     INDEX_OUT_OF_BOUNDS = "فهرس بره المدى"
     SLICE_OUT_OF_RANGE = "شريحة بره المدى"
     UNWRAP_NONE = "أكيد على مفيش"
     UNWRAP_ERROR = "أكيد على مشكلة"
+    #: A null ``*ت؟`` reached where a value was required.
+    NULL_POINTER = "مؤشر فاضي"
     ASSERT = "اتأكد"
     PANIC = "وقّف"
     NARROW = "@ضيّق"
     FLOAT_TO_INT = "تحويل عشري لصحيح"
+    #: ``ن زي حرف`` above U+10FFFF or in D800..DFFF (Part 4 §3).
+    INT_TO_CHAR = "رقم مش حرف"
+    #: A ``شوف`` whose arms are exhaustive only because of a ``لو`` guard, and
+    #: every guard was false (Part 4 §2.1: guards do not count toward
+    #: exhaustiveness, so the fall-through has to trap).
+    NO_MATCH = "«شوف» موصلش لحاجة"
     UNREACHABLE = "@فخ"
 
 
@@ -460,10 +503,14 @@ class TrapKind(Enum):
 class TrapSite:
     """One place that may trap, and the message the runtime prints.
 
-    Stage 0 emits, at each site, ``mov w0, #trap_id; bl عين.وقف`` followed by
-    ``brk #0xF000`` (:data:`TRAP_BRK_IMM`) as a backstop.  The stub looks the id
-    up in the emitted table and prints ``path:line:col`` plus ``reason`` before
-    exiting -- there is no unwinding and no ``بعدين`` runs (Part 4 §20).
+    Stage 0 emits, at each site, ``mov w0, #trap_id; bl __ain_trap``
+    (:data:`TRAP_STUB_SYMBOL`) and nothing after it: the routine is
+    ``@مش_بترجع``, so there is no backstop instruction to emit.  It looks the id
+    up in the emitted table, writes ``path:line:col: reason`` and a newline to
+    the standard error handle, executes ``brk #0xA1A``
+    (:data:`TRAP_BRK_IMM`) **only** when ``IsDebuggerPresent()`` says a debugger
+    is attached, and exits with :data:`TRAP_EXIT_CODE` (3).  Nothing is unwound
+    and no ``بعدين`` runs (Part 4 §2.1, §20).
     """
 
     trap_id: int
@@ -475,7 +522,13 @@ class TrapSite:
 
 @dataclass
 class TrapTable:
-    """Every trap site in the program, in emission order."""
+    """Every trap site in the program, in emission order.
+
+    The code generator emits it into ``.rdata`` as a table of message pointers
+    indexed by ``trap_id``; entry *i* is
+    ``program.strings[sites[i].message_string_id]``, which the checker built as
+    ``path:line:col: reason`` in UTF-8 (Part 6 §5).
+    """
 
     sites: list[TrapSite] = field(default_factory=list)
 
@@ -500,8 +553,17 @@ class EntryKind(Enum):
     UNIT = "فاضي"
     #: ``ص٣٢`` -- the value is the exit code.
     EXIT_CODE = "ص٣٢"
-    #: ``فاضي والا غ`` -- an error is printed and the process exits 1.
+    #: ``فاضي والا غ`` -- an error is printed and the process exits 1.  In عين-٠
+    #: the ``غ`` must be ``نص`` or a prelude error type; see
+    #: :attr:`Program.entry_error_ty`.
     RESULT = "فاضي والا غ"
+
+
+#: The only ``غ`` types the عين-٠ entry stub knows how to print, by
+#: :meth:`ain.types.Type.key` (Part 4 §19, "Decision (stage 0)").  ``نص`` prints
+#: as itself; a prelude error union prints its variant name and, when the
+#: variant carries a payload, ``(payload)``.
+ENTRY_ERROR_TYPES: frozenset[str] = frozenset({"نص", "مشكلة_ذاكرة", "مشكلة_ملف"})
 
 
 @dataclass
@@ -527,7 +589,13 @@ class Program:
     traps: TrapTable = field(default_factory=TrapTable)
     entry: FnInstance | None = None
     entry_kind: EntryKind = EntryKind.UNIT
-    #: ``True`` for ``--بدون_نظام``: no entry stub is emitted (Part 4 §19).
+    #: The ``غ`` of a :attr:`EntryKind.RESULT` entry, so the stub knows which
+    #: printer to emit; ``None`` for the other two kinds.  The checker has
+    #: already verified that its key is in :data:`ENTRY_ERROR_TYPES`.
+    entry_error_ty: Type | None = None
+    #: ``True`` for ``--بدون_نظام``: no entry stub is emitted (Part 4 §19); the
+    #: kernel names its own entry with ``@تصدير @اسم("_start")``, the one place
+    #: عين-٠ accepts ``@تصدير`` (Part 6 §3).
     freestanding: bool = False
 
     # -- views for the back end -------------------------------------------- #
@@ -596,6 +664,13 @@ class Program:
                 problems.append("entry function is not in functions")
             elif self.entry_kind is EntryKind.UNIT and self.entry.ret != UNIT:
                 problems.append("entry_kind says فاضي but the signature disagrees")
+            elif self.entry_kind is EntryKind.RESULT:
+                if self.entry_error_ty is None:
+                    problems.append("a فاضي والا غ entry needs entry_error_ty")
+                elif self.entry_error_ty.key() not in ENTRY_ERROR_TYPES:
+                    problems.append(
+                        f"the عين-٠ entry stub cannot print {self.entry_error_ty.key()!r}"
+                    )
         for site in self.traps.sites:
             if site.trap_id >= len(self.traps.sites):
                 problems.append(f"trap id {site.trap_id} out of range")

@@ -44,18 +44,32 @@ File = module, `هات`, `هات … باسم`, `هات من … { }`, `عام`,
 ### 2.9 Intrinsics
 `@حجم @محاذاة @إزاحة @فسّر @ضيّق @مش_مهيأ @فخ @هاش @جمع_بفيض @طرح_بفيض @ضرب_بفيض @اقرا_متقلب @اكتب_متقلب` and the bit intrinsics `@عدّ_أصفار_البداية @عدّ_أصفار_النهاية @عدّ_الواحدات @لف_شمال @لف_يمين @اقلب_بايتات @ضرب_عالي` (`clz`, `rbit`+`clz`, `cnt`, `ror`, `rev`, `smulh`/`umulh` — the arm64 encoder written in عين-٠ needs them for logical immediates and `movz/movk` sequences). Four library functions are compiler-known and emitted as arm64 loops or instructions because there is no C library: `ذاكرة.انسخ`, `ذاكرة.املا`, `ذاكرة.قارن`, `رياضيات.جذر`.
 
+*Decision (stage 0):* those four (and `ذاكرة.صفّر`) are **declared in the عين-٠ library like any other function, with a body of `@مدمج` and nothing else**, so the checker sees ordinary signatures and the code generator supplies the machine code:
+
+```
+@مدمج عام دالة انسخ(هدف: *بايت، مصدر: *ثابت بايت، ن: مقاس)
+```
+
+`@مدمج` ("built in") is the one attribute that is **not** part of the language: it is accepted only on a body-less declaration inside the shipped library directory (`مكتبة٠/`), it is an error anywhere else, and it never appears in user code. The alternative — a hard-coded list of names in the checker — would let the library and the compiler disagree about a signature silently, which the golden test on the library's own signatures (§6) is there to prevent.
+
 ### 2.10 Compiler-known prelude forms
 Indexing `ق[ي]` on `قايمة[ت]` (bounds-checked against `.طول`, an `عام(قراءة)` field), `لكل (م، ق) في قاموس`, `لكل ع في تعبير` where the expression is a struct value with a method `بعده(&ده): ت؟` (desugared to `طول ما فيه`; the `ع، ي` form adds a `مقاس` counter — this covers `نص.حروف()`, `نص.سطور()` and every hand-written iterator without the `لفّاف` trait), `==` on `نص` (byte equality), `<` on `نص` (byte order), `@هاش` on `نص` and integers for `قاموس`, `أكيد`, and `اطبع`/`اكتب`/`اطبع_خطأ` taking exactly one `نص` (literal or interpolated; there is no `مطبوع`, so `{س}` supports integers, `نص`, `حرف`, `منطقي` and pointers only).
 
+*Decision (stage 0):* the parenthesized `for_bind` of Part 3 §3 (`لكل (م، ق) في قاموس`) is a **binding form, not a tuple pattern**. It binds the key and the value directly out of the map's storage; no tuple type is constructed, nothing is destructured, and the form is accepted only over a `قاموس[م، ق]` in عين-٠ («`لكل (م، ق)` مش بينفع غير مع قاموس»). Everything else keeps the plain `لكل ع [، ي] في …` shape, and a struct value used there must have a method `بعده(&ده): ت؟` — otherwise «النوع ده مالوش `بعده(&ده)` عشان `لكل` تلف عليه».
+
 ## 3. What is deliberately NOT in عين-٠ (stage 1 and later)
 
-`صفة` and bounds, `طبّق صفة على`, default and associated methods, operator overloading, `@اشتق`, closures with captures and `ياخد`, `&أي` trait objects, `أي` opaque returns and `أي` parameters, `اتحاد`, tuples and destructuring, the `لفّاف` trait (`لكل` is hard-coded for ranges/arrays/slices/`قاموس` and structs with a `بعده` method), `جاي_من` error conversion, nested and slice patterns, `خام"…"` and `"""…"""`, format specifications, float formatting and parsing, named and default arguments, `@ضمّن`, `@اختبار`, `@مضغوط` (PE and file headers are naturally aligned), `@تصدير` (a compiler exports nothing), `@تجميع`, `@حاجز`, `@نداء(مقاطعة)`, `@بدون_مقدمة`, `@قسم`, `@محلي_للخيط`, threads and atomics, the optimizer, register allocation, debug information, `.pdata/.xdata`, x64, ELF/Mach-O, ASLR relocations.
+`صفة` and bounds, `طبّق صفة على`, default and associated methods, operator overloading, `@اشتق`, closures with captures and `ياخد`, `&أي` trait objects, `أي` opaque returns and `أي` parameters, `اتحاد`, tuples and destructuring, the `لفّاف` trait (`لكل` is hard-coded for ranges/arrays/slices/`قاموس` and structs with a `بعده` method), `جاي_من` error conversion, nested and slice patterns, `خام"…"` and `"""…"""`, format specifications, float formatting and parsing, named and default arguments, `@ضمّن`, `@اختبار`, `@مضغوط` (PE and file headers are naturally aligned), `@تصدير` (a compiler exports nothing), `@تجميع`, `@حاجز`, `@نداء(مقاطعة)`, `@بدون_مقدمة`, `@قسم`, `@محلي_للخيط`, threads and atomics, the optimizer, register allocation, debug information, `.pdata/.xdata`, x64, ELF/Mach-O, the export directory, `ص١٢٨`/`ط١٢٨`.
+
+*Decision (stage 0):* `@تصدير` has exactly one exception — the entry function of a freestanding build (`عين ابني --بدون_نظام`), which Part 4 §19 requires to be written `@تصدير @اسم("_start")` because no entry stub is emitted for it. There the attribute only names the image's entry symbol; no export directory is produced. Everywhere else `@تصدير` is «ده من المرحلة ١», and so is `@مضغوط` in every position.
+
+Base relocations are **not** on this list any more: stage 0 emits ASLR-capable images with a `.reloc` section, because Windows on arm64 refuses to load anything else (§5.1).
 
 ## 4. The عين-٠ standard library (~1500 lines, written in عين-٠ over `kernel32`)
 
 | Module | Contents |
 |---|---|
-| `نظام.ويندوز` | `بره "kernel32"` bindings: `GetStdHandle WriteFile ReadFile CreateFileW CloseHandle GetFileSizeEx DeleteFileW GetFileAttributesW VirtualAlloc VirtualFree ExitProcess GetLastError GetCommandLineW QueryPerformanceCounter Sleep IsDebuggerPresent`; UTF-8 ↔ UTF-16 codec |
+| `نظام.ويندوز` | `بره "kernel32"` bindings: `GetStdHandle WriteFile ReadFile CreateFileW CloseHandle GetFileSizeEx DeleteFileW GetFileAttributesW VirtualAlloc VirtualFree ExitProcess GetLastError GetCommandLineW QueryPerformanceCounter Sleep IsDebuggerPresent GetConsoleMode WriteConsoleW`; UTF-8 ↔ UTF-16 codec |
 | prelude | `اطبع اكتب اطبع_خطأ وقّف اتأكد أكيد`, `نتيجة`/`تمام`/`مشكلة`, `مشكلة_ذاكرة`, `فيض[ت]` (the `{قيمة، فاض}` struct returned by `@جمع_بفيض` in the absence of tuples) |
 | `ذاكرة` | `مخصص` as a **concrete struct** (`سياق: *فاضي` plus three function pointers `احجز_خام`, `كبّر_خام`, `سيب_خام`, called as `ده.احجز_خام(…)` — a function-pointer field wins over a method, Part 3 §7.10) with generic helpers `احجز[ت] احجز_واحد[ت] سيب[ت] سيب_واحد[ت] كبّر[ت]`; `صفحات` (VirtualAlloc), `ساحة` (bump arena), `انسخ املا قارن صفّر شريحة_من` |
 | `نظام` | `مخصص_عمومي` (free-list allocator over `صفحات`), `وسيطات(مخ)`, `اطلع(كود)`, `إخراج`/`أخطاء` handles |
@@ -64,6 +78,8 @@ Indexing `ق[ي]` on `قايمة[ت]` (bounds-checked against `.طول`, an `ع�
 | `نص` | `يساوي قارن دوّر يبدأ_ب ينتهي_ب موجود قلّم اقسم_مرة سطور حروف حرف_عند بايتات من_بايتات`, `زوج_نص`, `لفّاف_حروف`/`لفّاف_سطور` (structs with `بعده`), `حرف.طول_بالبايت`, `حرف.من_رقم`, `ص٦٤.من_نص`, `مسودة` (`جديد ضيف ضيف_حرف ضيف_رقم نص طول فضّي سيب`) |
 | `رياضيات` | `جذر` (compiler-known `fsqrt`), `مطلق أكبر أصغر` on `ع٦٤` and integers |
 | `نظام.ملفات` | `افتح اعمل موجود امسح اقرا_كله اكتب_كله`, `ملف.اقرا اكتب اقفل حجم`, `مشكلة_ملف` |
+
+*Decision (stage 0):* `GetConsoleMode` and `WriteConsoleW` are in the list because a raw `WriteFile` of UTF-8 bytes to a Windows console does **not** print Arabic correctly — the console decodes them with the process code page, and a `.عين` program that cannot print `أهلا يا دنيا` on the machine it was built on is not usable. So every write to `نظام.إخراج`/`نظام.أخطاء` (and the trap routine of Part 4 §2.1) first calls `GetConsoleMode(مقبض، &وضع)`: when it succeeds the handle is a console, the bytes are converted with the UTF-8 → UTF-16 codec that already has to exist, and the write goes through `WriteConsoleW`; when it fails the handle is a file, a pipe or a redirect, and the UTF-8 bytes go out unchanged through `WriteFile` — which is what makes the golden tests of §6 byte-comparable. Nothing else in the library branches on the console.
 
 With these the stage-1 compiler is entirely expressible: source text as `نص` decoded with `حروف()`/`حرف_عند`, tokens and AST nodes as `نوع { يا … }` in a `ساحة`, symbol tables as `قاموس[نص، *عقدة]`, byte buffers as `قايمة[بايت]`, PE headers as `@تخطيط(سي)` structs, errors as `ت والا مشكلة_ترجمة` with `؟`.
 
@@ -109,7 +125,16 @@ Stage 0 is a naive stack machine: every expression leaves its result in `x0` (or
 | `ع٦٤` | `d0–d7`, `fadd fsub fmul fdiv fcmp fsqrt`; constants materialized from `.rdata` |
 
 ### 5.1 Output format
-PE32+ for `IMAGE_FILE_MACHINE_ARM64` with sections `.text`, `.rdata`, `.data`, `.idata`; fixed image base and no relocations (`/DYNAMICBASE` off; ASLR relocations and the export directory arrive in stage 1 with `.pdata/.xdata`); subsystem console; no CRT, no import libraries, no linker.
+PE32+ for `IMAGE_FILE_MACHINE_ARM64` with sections `.text`, `.rdata`, `.data`, `.idata` and, when anything needs it, `.reloc`; subsystem console; no CRT, no import libraries, no linker. The export directory and `.pdata`/`.xdata` arrive in stage 1.
+
+**Images are ASLR-capable from stage 0** (this corrects the first edition of this section, which specified a fixed image base with `/DYNAMICBASE` off and deferred relocations to stage 1). Measured on Windows 11 arm64: the loader refuses a non-relocatable image with `ERROR_BAD_EXE_FORMAT`, and MSVC's linker likewise rejects `/FIXED` for ARM targets. So `IMAGE_FILE_RELOCS_STRIPPED` is **clear** and `IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE` (with `HIGH_ENTROPY_VA`, `NX_COMPAT`, `TERMINAL_SERVER_AWARE`) is **set**; `SizeOfImage`'s base address is a preference, not a promise, and `ImageBase` may be anything at run time.
+
+What that costs the code generator is one rule:
+
+- **Code must be position-independent.** Every branch is `bl`/`b.cond`, every address of a function, string, global or table is formed with `adrp` + `add`/`ldr :lo12:` — a ±4 GiB PC-relative pair. That is already the only sequence Part 6 §5 emits, and `بره` calls already go through the IAT, so no code needs a relocation at all.
+- **An absolute 64-bit pointer stored in data does need one.** A `.rdata`/`.data` word that holds the address of something in the image — the `نص` pointer inside a `خلي` global's constant `{مؤشر، طول}`, a function-pointer constant, an entry of the trap message table — cannot be computed by the assembler, because the base is not known until load time. The code generator does **not** write such a word itself: it emits a fixup of kind `pe.DIR64` for it (`pe.Fixup(section_index=…, offset=…, kind=pe.DIR64, symbol="…", addend=0)`, in the same list it hands to `pe.link_pe(..., fixups=…, apply_fixup=asm.apply_fixup)`) and leaves the eight bytes zero. `pe.link` recognizes `DIR64` itself — `apply_fixup` is never called for it — stores `ImageBase + RVA(symbol) + addend` there, collects the site into a synthesised `.reloc` section of `IMAGE_REL_BASED_DIR64` entries, and points data directory 5 at it. Baking an absolute address any other way produces an executable that runs on the machine that built it and crashes on the next one.
+
+A program with no absolute pointers in data gets no `.reloc` section, which is the normal case for a stage-0 executable and stays perfectly loadable: an image with `DYNAMIC_BASE` and an empty relocation directory is relocatable precisely because none of its bytes depend on the base.
 
 ### 5.2 Windows arm64 ABI rules stage 0 honours
 `x0–x7`/`v0–v7` arguments, `x8` indirect result, aggregates ≤ 16 bytes in two `x` registers, larger by caller copy and pointer, HFAs in `v` registers, `x18` never touched, `x29` always set up, `x30` saved, 16-byte-aligned `sp`, no red zone, varargs always in `x` registers (Microsoft-specific — matters for `printf`-style imports), self-emitted stack probes.

@@ -88,12 +88,17 @@ __all__ = [
     "unused_result",
     "unsafe_required",
     "propagate_type_mismatch",
+    "no_iterator",
+    "pair_binding_needs_map",
+    "no_operator_for_type_argument",
+    "builtin_body_not_allowed",
     "not_indexable",
     "index_out_of_bounds",
     "const_cycle",
     "not_constant",
     "missing_entry_point",
     "bad_entry_signature",
+    "bad_entry_error_type",
     "ffi_unsafe_type",
 ]
 
@@ -798,6 +803,58 @@ def propagate_type_mismatch(found: str, expected: str, span: Span) -> Diagnostic
 # -- indexing --------------------------------------------------------------- #
 
 
+def no_iterator(type_name: str, span: Span) -> Diagnostic:
+    """Part 4 §10 / Part 6 §2.10: ``لكل`` over a struct needs ``بعده(&ده): ت؟``.
+
+    عين-٠ has no ``لفّاف`` trait, so the loop is accepted structurally: ranges,
+    arrays, slices, ``قاموس`` and any struct with that one method.
+    """
+    return Diagnostic(
+        "error",
+        f"النوع {quote(type_name)} {pronoun(type_name)} مالوش «بعده(&ده)» عشان «لكل» تلف عليه",
+        span,
+        notes=["«لكل» بتلف على مدى، مصفوفة، شريحة، قاموس، أو نوع فيه «دالة بعده(&ده): ت؟»"],
+        code="no-iterator",
+    )
+
+
+def pair_binding_needs_map(span: Span) -> Diagnostic:
+    """Part 6 §2.10: ``لكل (م، ق) في …`` binds a map's key and value, nothing else."""
+    return Diagnostic(
+        "error",
+        "«لكل (م، ق)» مش بينفع غير مع قاموس",
+        span,
+        notes=["مفيش tuples في عين-٠؛ الشكل ده بيربط المفتاح والقيمة على طول"],
+        code="pair-binding-needs-map",
+    )
+
+
+def no_operator_for_type_argument(type_name: str, operator: str, span: Span) -> Diagnostic:
+    """Part 4 §8 / Part 6 §2.4, verbatim: «`نقطة` مفيهاش `==` في عين-٠».
+
+    ``== ≠ < > ≤ ≥`` and ``@هاش`` are legal on a value of a type-parameter type
+    and are resolved per instantiation; the error points at the *instantiation*
+    site, not at the generic body.
+    """
+    return Diagnostic(
+        "error",
+        f"{quote(type_name)} مفيهاش {quote(operator)} في عين-٠",
+        span,
+        notes=["الصفات «متساوي»/«مقارن»/«هاش» من المرحلة ١"],
+        code="no-operator-for-type-argument",
+    )
+
+
+def builtin_body_not_allowed(span: Span) -> Diagnostic:
+    """Part 6 §2.9: ``@مدمج`` is only for the shipped library's own declarations."""
+    return Diagnostic(
+        "error",
+        "«@مدمج» مسموح بس في مكتبة عين-٠ نفسها",
+        span,
+        code="builtin-body-not-allowed",
+    )
+
+
 def not_indexable(type_name: str, span: Span) -> Diagnostic:
     return Diagnostic(
         "error",
@@ -858,6 +915,21 @@ def bad_entry_signature(found: str, span: Span) -> Diagnostic:
         f"«ابدأ» لازم ترجع «فاضي» أو «ص٣٢» أو «فاضي والا غ»، مش {quote(found)}",
         span,
         code="bad-entry-signature",
+    )
+
+
+def bad_entry_error_type(found: str, span: Span) -> Diagnostic:
+    """Part 4 §19: in عين-٠ the ``غ`` of ``ابدأ(): فاضي والا غ`` is printable.
+
+    There is no ``مطبوع`` yet, so the stub only knows ``نص`` and the prelude
+    error types (``مشكلة_ذاكرة``, ``مشكلة_ملف``).
+    """
+    return Diagnostic(
+        "error",
+        f"«ابدأ» بترجع مشكلة عين-٠ مش عارف يطبعها: {quote(found)}",
+        span,
+        notes=["المسموح: «نص»، «مشكلة_ذاكرة»، «مشكلة_ملف»"],
+        code="bad-entry-error-type",
     )
 
 

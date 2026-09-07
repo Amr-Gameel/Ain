@@ -169,6 +169,31 @@ class TestDiagnostics(unittest.TestCase):
         self.assertEqual(missing.code, "non-exhaustive-match")
         self.assertIn("ناقصك: مثلث، نقطة", missing.message)
 
+    def test_the_subset_messages_of_the_rulings(self) -> None:
+        from ain.diagnostics import (
+            bad_entry_error_type,
+            builtin_body_not_allowed,
+            no_iterator,
+            no_operator_for_type_argument,
+            pair_binding_needs_map,
+        )
+
+        span = Span(0, 0, 1)
+        # Part 6 §2.4, verbatim: «`نقطة` مفيهاش `==` في عين-٠».
+        op = no_operator_for_type_argument("نقطة", "==", span)
+        self.assertEqual(op.code, "no-operator-for-type-argument")
+        self.assertIn("«نقطة» مفيهاش «==» في عين-٠", op.message)
+        # Part 4 §10 / Part 6 §2.10: لكل needs بعده(&ده) on a struct.
+        self.assertEqual(no_iterator("نقطة", span).code, "no-iterator")
+        self.assertIn("بعده", no_iterator("نقطة", span).message)
+        self.assertEqual(pair_binding_needs_map(span).code, "pair-binding-needs-map")
+        # Part 6 §2.9: @مدمج only inside the shipped library.
+        self.assertEqual(builtin_body_not_allowed(span).code, "builtin-body-not-allowed")
+        # Part 4 §19: the عين-٠ entry stub can only print نص and prelude errors.
+        entry = bad_entry_error_type("مشكلتي", span)
+        self.assertEqual(entry.code, "bad-entry-error-type")
+        self.assertIn("مشكلة_ذاكرة", " ".join(entry.notes))
+
 
 # --------------------------------------------------------------------------- #
 # ast                                                                          #
@@ -242,6 +267,40 @@ class TestAst(unittest.TestCase):
         self.assertIs(ast.AssignOp.ADD.binary, ast.BinaryOp.ADD)
         self.assertIsNone(ast.AssignOp.ASSIGN.binary)
 
+    def test_spec_levels_are_the_part_3_section_6_table(self) -> None:
+        # Fifteen levels, strictly decreasing binding power, and every named
+        # constant is the level the table gives it.
+        levels = sorted(ast.SPEC_LEVEL)
+        self.assertEqual(levels, list(range(1, 16)))
+        powers = [ast.SPEC_LEVEL[n] for n in levels]
+        self.assertEqual(powers, sorted(powers, reverse=True))
+        self.assertEqual(len(set(powers)), 15)
+        self.assertEqual(ast.POSTFIX_PRECEDENCE, ast.SPEC_LEVEL[1])
+        self.assertEqual(ast.UNARY_PRECEDENCE, ast.SPEC_LEVEL[2])
+        self.assertEqual(ast.CAST_PRECEDENCE, ast.SPEC_LEVEL[3])
+        self.assertEqual(ast.RANGE_PRECEDENCE, ast.SPEC_LEVEL[10])
+        self.assertEqual(ast.NOT_PRECEDENCE, ast.SPEC_LEVEL[12])
+        self.assertEqual(ast.ORELSE_PRECEDENCE, ast.SPEC_LEVEL[15])
+        P = ast.BINARY_PRECEDENCE
+        by_level = {
+            4: (ast.BinaryOp.MUL, ast.BinaryOp.DIV, ast.BinaryOp.REM,
+                ast.BinaryOp.MUL_WRAP, ast.BinaryOp.MUL_SAT),
+            5: (ast.BinaryOp.ADD, ast.BinaryOp.SUB, ast.BinaryOp.ADD_WRAP,
+                ast.BinaryOp.SUB_WRAP, ast.BinaryOp.ADD_SAT, ast.BinaryOp.SUB_SAT),
+            6: (ast.BinaryOp.SHL, ast.BinaryOp.SHR),
+            7: (ast.BinaryOp.BIT_AND,),
+            8: (ast.BinaryOp.BIT_XOR,),
+            9: (ast.BinaryOp.BIT_OR,),
+            11: (ast.BinaryOp.EQ, ast.BinaryOp.NE, ast.BinaryOp.LT,
+                 ast.BinaryOp.GT, ast.BinaryOp.LE, ast.BinaryOp.GE),
+            13: (ast.BinaryOp.AND,),
+            14: (ast.BinaryOp.OR,),
+        }
+        for level, ops in by_level.items():
+            for op in ops:
+                self.assertEqual(P[op], ast.SPEC_LEVEL[level], f"{op.value} @ {level}")
+        self.assertEqual(set(P), {op for ops in by_level.values() for op in ops})
+
     def test_precedence_matches_part_3_section_6(self) -> None:
         P = ast.BINARY_PRECEDENCE
         self.assertGreater(P[ast.BinaryOp.MUL], P[ast.BinaryOp.ADD])
@@ -297,6 +356,17 @@ class TestAst(unittest.TestCase):
         block = ast.Block(s, [ast.ExprStmt(s, tail)])
         self.assertIs(block.tail, tail)
         self.assertIsNone(ast.Block(s, [ast.Return(s)]).tail)
+
+    def test_byte_string_literal_is_its_own_node(self) -> None:
+        # Part 2 §4 and Part 6 §2.1: ب"…" is in عين-٠, type []ثابت بايت, and is
+        # not a نص (the bytes need not be valid UTF-8) nor a سي"…" (no NUL).
+        s = self.span
+        node = ast.ByteStringLit(s, b"\x89PNG")
+        self.assertIsInstance(node, ast.Expr)
+        self.assertEqual(node.value, b"\x89PNG")
+        self.assertNotIsInstance(node, ast.CStringLit)
+        self.assertNotIsInstance(node, ast.StringLit)
+        self.assertIn("ByteStringLit", ast.dump(node))
 
     def test_attribute_accessors(self) -> None:
         s = self.span
@@ -385,10 +455,12 @@ class TestCompositeLayout(unittest.TestCase):
         self.assertEqual(T.layout(T.OptionalType(T.U8)), (2, 1))
 
     def test_pointer_like_optionals_use_the_niche(self) -> None:
+        # Part 4 §1.2 and Part 5 §11: «نص؟ و *ت؟ cost nothing extra».
         for inner in (
             T.PointerType(False, T.U8),
             T.RefType(True, T.S64),
             T.SliceType(True, T.U8),
+            T.STR,
             T.FnPtrType(T.FnType((), T.UNIT)),
         ):
             opt = T.OptionalType(inner)
@@ -396,6 +468,16 @@ class TestCompositeLayout(unittest.TestCase):
             self.assertEqual(T.layout(opt), T.layout(inner), inner.key())
             self.assertEqual(T.optional_payload_offset(inner), 0)
         self.assertFalse(T.optional_is_niche(T.OptionalType(T.S32)))
+
+    def test_only_the_first_question_mark_uses_the_niche(self) -> None:
+        # Part 4 §1.2: (*ت؟)؟ and every further level use the tag layout, so
+        # قاموس[م، ت؟].جيب returning ت؟؟ is representable.
+        once = T.OptionalType(T.PointerType(False, T.U8))
+        twice = T.OptionalType(once)
+        self.assertTrue(T.optional_is_niche(once))
+        self.assertFalse(T.optional_is_niche(twice))
+        self.assertEqual(T.layout(once), (8, 8))
+        self.assertEqual(T.layout(twice), (16, 8))
 
     def test_results(self) -> None:
         # {ط٨ tag، union{ت, غ}}
@@ -468,6 +550,26 @@ class TestCompositeLayout(unittest.TestCase):
         self.assertIs(T.smallest_uint_for(1 << 20), T.U32)
         self.assertIs(T.smallest_uint_for(1 << 40), T.U64)
 
+    def test_a_negative_explicit_tag_forces_a_signed_tag(self) -> None:
+        # Part 4 §6: "a negative value forces a signed tag type".
+        self.assertIs(T.smallest_int_for(0, 255), T.U8)
+        self.assertIs(T.smallest_int_for(-1, 1), T.S8)
+        self.assertIs(T.smallest_int_for(-1, 200), T.S16)
+        variants = [T.VariantInfo("مفيش_ملف", -1), T.VariantInfo("تمام", 0)]
+        tag, _, size, _ = T.compute_union_layout(variants, T.LayoutAttrs())
+        self.assertIs(tag, T.S8)
+        self.assertEqual(size, 1)
+
+    def test_an_unannotated_union_keeps_its_narrow_tag(self) -> None:
+        # Part 4 §16 "Decision (stage 0)": the default C layout of structs does
+        # not widen a union's tag; only a written-out @تخطيط(سي) does.
+        variants = [T.VariantInfo("أ", 0, [T.FieldInfo("س", T.U8)]), T.VariantInfo("ب", 1)]
+        tag, offset, size, align = T.compute_union_layout(variants, T.LayoutAttrs())
+        self.assertIs(tag, T.U8)
+        self.assertEqual((offset, size, align), (1, 2, 1))
+        # ...and the tag of ت؟ / ت والا غ is ط٨ whatever happens.
+        self.assertIs(T.TAG_TYPE, T.U8)
+
     def test_layout_of_an_unlaid_aggregate_is_an_error(self) -> None:
         with self.assertRaises(ValueError):
             T.layout(T.StructType("نقطة"))
@@ -492,16 +594,17 @@ class TestTypeIdentityAndGenerics(unittest.TestCase):
         self.assertEqual(len({a, b, c}), 2)  # hashable, deduplicating
 
     def test_mangling(self) -> None:
-        self.assertEqual(T.mangle("قايمة", "جديدة", [T.STR]), "قايمة.جديدة$نص")
+        # Part 1 §6 / Part 7: every constructor is «جديد», never «جديدة».
+        self.assertEqual(T.mangle("قايمة", "جديد", [T.STR]), "قايمة.جديد$نص")
         self.assertEqual(T.mangle("", "ابدأ"), "ابدأ")
         self.assertEqual(T.mangle("م", "ف", [T.StructType("قايمة", "", (T.STR,))]), "م.ف$قايمة[نص]")
 
     def test_ascii_symbol_is_stable(self) -> None:
         self.assertEqual(T.ascii_symbol("WriteFile"), "WriteFile")
-        arabic = T.ascii_symbol("قايمة.جديدة$نص")
+        arabic = T.ascii_symbol("قايمة.جديد$نص")
         self.assertTrue(arabic.isascii())
-        self.assertEqual(arabic, T.ascii_symbol("قايمة.جديدة$نص"))
-        self.assertNotEqual(arabic, T.ascii_symbol("قايمة.جديدة$ص٣٢"))
+        self.assertEqual(arabic, T.ascii_symbol("قايمة.جديد$نص"))
+        self.assertNotEqual(arabic, T.ascii_symbol("قايمة.جديد$ص٣٢"))
 
     def test_unify_outermost_structure(self) -> None:
         t = T.TypeVar("ت")
@@ -546,10 +649,14 @@ class TestTypeIdentityAndGenerics(unittest.TestCase):
 
 class TestAbiHelpers(unittest.TestCase):
     def test_pointer_like(self) -> None:
+        # Part 4 §1.2: pointers, references, slices, نص and function pointers.
         self.assertTrue(T.is_pointer_like(T.PointerType(False, T.U8)))
         self.assertTrue(T.is_pointer_like(T.SliceType(True, T.U8)))
-        self.assertFalse(T.is_pointer_like(T.STR))
+        self.assertTrue(T.is_pointer_like(T.STR))
+        self.assertTrue(T.is_pointer_like(T.RefType(True, T.S64)))
+        self.assertTrue(T.is_pointer_like(T.FnPtrType(T.FnType((), T.UNIT))))
         self.assertFalse(T.is_pointer_like(T.S64))
+        self.assertFalse(T.is_pointer_like(T.ArrayType(2, T.U8)))
 
     def test_indirect_passing(self) -> None:
         self.assertFalse(T.passes_indirect(T.S64))
@@ -581,6 +688,37 @@ class TestBuiltinTable(unittest.TestCase):
         self.assertIs(T.BUILTIN_TYPES[normalize_identifier("بايت")], T.U8)
         self.assertIs(T.BUILTIN_TYPES[normalize_identifier("مقاس")], T.USIZE)
         self.assertIs(T.BUILTIN_TYPES[normalize_identifier("فاضي")], T.UNIT)
+
+    def test_the_universe_scope_is_exactly_part_2_section_9_4(self) -> None:
+        from ain.tokens import is_reserved, normalize_identifier
+
+        expected = {
+            "ص٨", "ص١٦", "ص٣٢", "ص٦٤", "ط٨", "ط١٦", "ط٣٢", "ط٦٤",
+            "مقاس", "فرق", "بايت", "ع٣٢", "ع٦٤", "منطقي", "حرف", "نص", "فاضي",
+        }
+        self.assertEqual(set(T.BUILTIN_TYPES), {normalize_identifier(n) for n in expected})
+        # ص١٢٨/ط١٢٨ are reserved names for stage 1, not types yet.
+        for name in ("ص١٢٨", "ط١٢٨"):
+            self.assertIn(normalize_identifier(name), T.STAGE1_TYPE_NAMES)
+            self.assertNotIn(normalize_identifier(name), T.BUILTIN_TYPES)
+        # None of the universe-scope names is a keyword: all are shadowable.
+        for name in list(T.BUILTIN_TYPES) + list(T.PRELUDE_NAMES):
+            self.assertFalse(is_reserved(name), name)
+
+    def test_prelude_names_and_what_of_them_is_in_ain0(self) -> None:
+        from ain.tokens import normalize_identifier
+
+        expected = (
+            "اطبع اكتب اطبع_خطأ وقّف اتأكد أكيد نتيجة تمام مشكلة مشكلة_ذاكرة "
+            "فيض ترتيب مدى قايمة قاموس مسودة مخصص نظام ذاكرة"
+        ).split()
+        self.assertEqual(
+            list(T.PRELUDE_NAMES), [normalize_identifier(n) for n in expected]
+        )
+        for name in ("اطبع", "أكيد", "نتيجة", "مشكلة_ذاكرة", "فيض", "قايمة", "قاموس"):
+            self.assertTrue(T.PRELUDE_NAMES[normalize_identifier(name)], name)
+        for name in ("ترتيب", "مدى"):  # pre-declared, stage 1
+            self.assertFalse(T.PRELUDE_NAMES[normalize_identifier(name)], name)
 
 
 # --------------------------------------------------------------------------- #
@@ -642,7 +780,41 @@ class TestProgram(unittest.TestCase):
         site = table.add(prog.TrapKind.INDEX_OUT_OF_BOUNDS, Span(0, 3, 7))
         self.assertEqual(site.trap_id, 0)
         self.assertEqual(len(table), 1)
-        self.assertEqual(prog.TRAP_BRK_IMM, 0xF000)
+        self.assertEqual(table.add(prog.TrapKind.PANIC).trap_id, 1)
+
+    def test_trap_routine_matches_part_4_section_2_1(self) -> None:
+        # One routine named __ain_trap; brk #0xA1A only under a debugger (and
+        # deliberately outside the 0xF000-0xF0FF Windows reserves); exit code 3.
+        self.assertEqual(prog.TRAP_STUB_SYMBOL, "__ain_trap")
+        self.assertTrue(prog.TRAP_STUB_SYMBOL.isascii())
+        self.assertEqual(prog.TRAP_BRK_IMM, 0xA1A)
+        self.assertFalse(0xF000 <= prog.TRAP_BRK_IMM <= 0xF0FF)
+        self.assertEqual(prog.TRAP_EXIT_CODE, 3)
+
+    def test_every_trap_of_part_4_section_2_1_has_a_kind(self) -> None:
+        for name in (
+            "OVERFLOW", "DIVIDE_BY_ZERO", "DIVIDE_OVERFLOW", "SHIFT_OUT_OF_RANGE",
+            "INDEX_OUT_OF_BOUNDS", "SLICE_OUT_OF_RANGE", "NULL_POINTER",
+            "UNWRAP_NONE", "UNWRAP_ERROR", "ASSERT", "PANIC",
+            "NARROW", "FLOAT_TO_INT", "INT_TO_CHAR", "NO_MATCH", "UNREACHABLE",
+        ):
+            self.assertIn(name, prog.TrapKind.__members__, name)
+
+    def test_entry_kinds_and_the_ain0_error_types(self) -> None:
+        # Part 4 §19 "Decision (stage 0)": the عين-٠ stub prints نص and the
+        # prelude error types, and nothing else.
+        self.assertEqual(prog.ENTRY_ERROR_TYPES, {"نص", "مشكلة_ذاكرة", "مشكلة_ملف"})
+        self.assertIn(T.STR.key(), prog.ENTRY_ERROR_TYPES)
+        body = ast.Block(Span(0, 0, 1), [])
+        ret = T.ResultType(T.UNIT, T.STR)
+        entry = prog.FnInstance("ابدأ", "", "ابدأ", T.FnType((), ret), None, body=body,
+                                is_entry=True)
+        p = prog.Program(functions=[entry], entry=entry, entry_kind=prog.EntryKind.RESULT)
+        self.assertTrue(any("entry_error_ty" in msg for msg in p.check_invariants()))
+        p.entry_error_ty = T.STR
+        self.assertEqual(p.check_invariants(), [])
+        p.entry_error_ty = T.StructType("مشكلتي", "م")
+        self.assertTrue(any("cannot print" in msg for msg in p.check_invariants()))
 
     def test_const_values_know_their_size(self) -> None:
         self.assertEqual(prog.ConstInt(T.S32, 7).byte_size, 4)

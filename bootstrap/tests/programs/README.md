@@ -15,8 +15,10 @@ deliverable, not a stage-0 convenience: **stage 1 must be able to read it too.**
 | single file | `NN_name.عين` |
 | several files | `NN_name/main.عين`, with the rest of the module tree beside it |
 
-`NN` is a two-digit ordinal that keeps the listing in a useful order (`01_أهلا`,
-`02_متغيرات`, …); `name` is Arabic or Latin, no spaces. A directory test is
+`NN` is a two-digit ordinal that keeps the listing in teaching order
+(`01_hello`, `02_write_escapes`, …, `30_modules`); a family of related tests may
+share one ordinal (`38_trap_index`, `38_trap_div`, …). `name` is Arabic or Latin,
+no spaces. A directory test is
 compiled with `عين ابني NN_name/main.عين`, so `main.عين` is the root module and
 its own directory is the package root — `هات هندسة.أشكال` there resolves to
 `NN_name/هندسة/أشكال.عين` (Part 4 §18). Only `main.عين` carries the header; the

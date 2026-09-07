@@ -10,8 +10,11 @@ two stages may share; everything else in this file is a promise about behaviour.
 document or in a docstring of the shared model, it is not agreed. Say so on the
 thread rather than inventing it.
 
-Specification references are to `docs/spec/0N-*.md`. Where the specification
-contradicts itself, §14 records which text was followed and why.
+Specification references are to `docs/spec/0N-*.md`, which is **the authority**.
+Every question that was open while the specification was being revised has been
+ruled on and written back into the relevant chapter; §14 is the index of those
+rulings, so a reader can go from "why is it like this?" to the paragraph that
+says so.
 
 ---
 
@@ -98,7 +101,10 @@ def check(modules: list[ast.Module],
 
 # ain/prelude.py ----------------------------------------------------------
 def load_prelude(source_map: SourceMap, diags: DiagnosticBag) -> list[ast.Module]:
-    """Lex+parse every bootstrap/prelude/*.عين file and return its Modules."""
+    """Lex+parse every مكتبة٠/**/*.عين file and return its Modules.
+
+    The library lives in `مكتبة٠/` beside `ain0.py`, or wherever the
+    environment variable `عين_مكتبة` points (Part 4 §18)."""
 
 # ain/codegen.py ----------------------------------------------------------
 def generate(program: Program, diags: DiagnosticBag) -> bytes:
@@ -149,12 +155,22 @@ Implements Part 2 in full. Input one `SourceFile`, output a token list.
    is dropped.
 5. `NEWLINE` appears **only** where a statement may end (Part 2 §8). Never two in
    a row; a run of blank or comment-only lines yields at most one. At most one
-   `NEWLINE` immediately before `EOF`. Use `tokens.CONTINUES_LINE` and
-   `tokens.CONTINUES_PREVIOUS_LINE`; keep the bracket *stack* of rule 1 yourself
-   (a `{` opened inside `(`/`[` restores statement mode until its `}`).
+   `NEWLINE` immediately before `EOF`. The rule is three clauses and the tables
+   are two of them:
+   * **rule 1 is a bracket _stack_ you keep yourself** — inside an unclosed `(`
+     or `[` a newline is plain whitespace, and a `{` opened inside one *restores*
+     statement mode until its matching `}`, so a multi-line closure, `شوف`, `لو`
+     or `على مسؤوليتي` block written inside an argument list still terminates its
+     statements. One stack, pushed on every opening bracket, popped on every
+     closing one; "are we in statement mode?" is "is the innermost open bracket
+     a `{`, or is the stack empty?";
+   * **rule 2** is `tokens.CONTINUES_LINE` on the last token of the line;
+   * **rule 3** is `tokens.CONTINUES_PREVIOUS_LINE` on the first token of the
+     next non-blank, non-comment line — exactly `.`, `والا`, `يبقى`, `)`, `]`,
+     `}`, and deliberately *not* `..`/`..=`.
 6. `طول ما` becomes one `WHILE` token and `على مسؤوليتي` one `UNSAFE` token when
    the two words are adjacent on one line (Part 2 §7). `طول` and `على` alone stay
-   `IDENT`.
+   `IDENT`; a bare `مسؤوليتي` is `reserved_word` (Part 2 §2.2).
 7. `ISTRING.value` is `list[str | InterpHole]` in source order. The lexer does
    **not** parse the holes; it records `expr_source`, `format_spec` and a span
    **into the original file**. Depth counting over `( [ {`, skipping nested
@@ -197,10 +213,11 @@ list, output one `ast.Module`.
 8. Interpolation holes are parsed with `parse_expr_fragment` over
    `lex_fragment(hole.expr_source, hole.span, diags)`, giving `InterpPart.expr`.
 9. Constructs that parse but are outside عين-٠ (`صفة`, `أي`, `اتحاد`, `ياخد`,
-   tuples, `خام"…"`, `"""…"""`, `ب"…"`, named/default arguments, generic bounds)
-   are parsed where the grammar allows it and reported with
+   tuples, `خام"…"`, `"""…"""`, named/default arguments, generic bounds,
+   `@مضغوط`, `@تصدير`) are parsed where the grammar allows it and reported with
    `diagnostics.stage1_feature` / `not_in_subset`, so the message is precise
-   instead of "unexpected token".
+   instead of "unexpected token". `سي"…"` and **`ب"…"` are in the subset**
+   (Part 6 §2.1) and produce `CStringLit` / `ByteStringLit` nodes.
 
 **Context flags** (Part 3 §7): `nostruct` for conditions and `شوف` scrutinees;
 the loop-label stack for `اخرج`/`كمّل`; the type-or-expression routine inside
@@ -232,12 +249,14 @@ folding and monomorphization, and returns a `Program`.
    it, then lay out; `laid_out` guards a premature `layout()` call.
 4. **Fold constants.** `ثابت`, global initializers, array lengths, tag values,
    `@حجم`/`@محاذاة`/`@إزاحة`. Cycles are an error (Part 4 §14).
-5. **Check bodies, starting from the roots.** The roots are `ابدأ` and every
-   `@تصدير` function. Checking a body discovers calls; each call to a concrete
-   function queues that function, each call to a generic function queues an
-   *instantiation* (§5). Work until the queue is empty. **Nothing uninstantiated
-   is emitted** — a generic function nobody calls produces no code, and neither
-   does an unreachable non-generic one.
+5. **Check bodies, starting from the roots.** The root is `ابدأ` — or, in a
+   `--بدون_نظام` build, the one `@تصدير @اسم("_start")` function that replaces
+   it (Part 6 §3: that is the only `@تصدير` عين-٠ accepts). Checking a body
+   discovers calls; each call to a concrete function queues that function, each
+   call to a generic function queues an *instantiation* (§5). Work until the
+   queue is empty. **Nothing uninstantiated is emitted** — a generic function
+   nobody calls produces no code, and neither does an unreachable non-generic
+   one.
 6. **Emit the `Program`.**
 
 **Guarantees** — the invariants listed on `program.Program`, plus:
@@ -258,6 +277,20 @@ against an *expected type* when there is one (`خلي س: ت = …`, an argument
 `رجّع`), and otherwise infers bottom-up; untyped literals adopt the expected type
 and default to `ص٦٤`/`ع٦٤`.
 
+**`لكل` is resolved here, structurally** (Part 4 §10, Part 6 §2.10), in this
+order, and lowered to a `While` before the code generator sees it:
+
+| `لكل ع في …` over | Lowering |
+|---|---|
+| a range `أ..ب` / `أ..=ب` | index loop over the unified bound type |
+| `[ن]ت`, `[]ت`, `[]ثابت ت` | pointer + length; `&ع` binds the address instead of a copy |
+| `قاموس[م، ق]`, and only with the pair form `لكل (م، ق) في …` | a scan of the table, binding key and value directly — **no tuple type is created**, and the pair form over anything else is `pair_binding_needs_map` |
+| any struct value with a method `بعده(&ده): ت؟` | `حط لف_ = تعبير؛ طول ما فيه ع = لف_.بعده() { … }` — this is what makes `نص.حروف()` and `نص.سطور()` loop without a `لفّاف` trait |
+| anything else | `no_iterator` |
+
+The `ع، ي` form adds a `مقاس` counter in every one of those cases (value first,
+index second).
+
 ### 3.4 Code generator
 
 `generate(program, diags) -> bytes`. Consumes **only** the `Program` — it never
@@ -273,15 +306,34 @@ slot, temporaries live in frame slots, there is no register allocation.
 
 | Section | Contents | Characteristics |
 |---|---|---|
-| `.text` | the entry stub, every `FnInstance`, the trap stub, the three `ذاكرة` loops | `pe.TEXT` |
+| `.text` | the entry stub, every `FnInstance`, `__ain_trap`, the `@مدمج` bodies (`ذاكرة.انسخ/املا/قارن/صفّر`, `رياضيات.جذر`) | `pe.TEXT` |
 | `.rdata` | the string table, float constants, the trap message table, immutable globals | `pe.RDATA` |
 | `.data` | mutable globals | `pe.DATA` |
+
+`.idata` and `.reloc` are synthesised by the linker and are never in this list.
 
 `.idata` is synthesised by `pe.link` from `Program.imports()`; never build it by
 hand. Each imported function is reached through the linker-defined
 `__imp_<link name>` symbol with `adrp x16, __imp_F` / `ldr x16, [x16, :lo12:F]`
 / `blr x16` — that is `Assembler.adrp_sym` plus
 `Assembler.ldr_lo12_sym(..., size=8)`.
+
+**Images are relocatable (Part 6 §5.1).** Windows 11 arm64 refuses to load an
+image that is not, so `pe.py` clears `RELOCS_STRIPPED` and sets `DYNAMIC_BASE`;
+`--image-base` is a preference, never a promise. Two consequences for codegen:
+
+* **every address in code is PC-relative** — `bl`, `b.cond`, `adrp`+`add`,
+  `adrp`+`ldr :lo12:`. That is already the whole of the lowering table, so no
+  instruction ever needs a base relocation;
+* **an absolute 64-bit pointer in data does.** A `.rdata`/`.data` word holding
+  the address of something in the image — the pointer half of a global `نص`
+  or `ب"…"` constant (`ConstStr`), a `ConstFnPtr`, an entry of the trap message
+  table — is left **zero** by the code generator, which instead appends
+  `pe.Fixup(section_index=…, offset=…, kind=pe.DIR64, symbol="…", addend=0)` to
+  the same `fixups` list it hands to `pe.link_pe`. `pe.link` resolves `DIR64`
+  itself (`apply_fixup` is never called for it), stores `ImageBase + RVA`, and
+  synthesises the `.reloc` section and data directory 5. Never bake an absolute
+  address any other way.
 
 **Symbols** are the mangled Arabic names (`types.mangle`). They are dictionary
 keys inside `pe.link` and never appear in the image, so they need no ASCII form —
@@ -302,21 +354,24 @@ once and writes the result into the semantic model; **codegen never reads an
 
 | Attribute | Consumed by the checker into |
 |---|---|
-| `@تخطيط(سي\|عين\|شفاف)` | `types.LayoutAttrs.layout` |
-| `@مضغوط` `@مضغوط(ن)` | `LayoutAttrs.packed` (+ `align`) |
+| `@تخطيط(سي\|عين\|شفاف)` | `types.LayoutAttrs.layout`. On a **tagged union** the difference between "not written" and `سي` is real: unwritten → the smallest fitting tag (`ط٨`), `سي` → a C-visible `ط٣٢` (Part 4 §16, "Decision (stage 0)") |
 | `@محاذاة(ن)` | `LayoutAttrs.align`, `FieldInfo.align_override`, `LocalSlot.align_override`, `GlobalVar` alignment |
 | `@تمثيل(ط٨)` | `LayoutAttrs.repr_int` (tag width) |
 | `@اسم("WriteFile")` | `ExternFn.link_name`, `FnInstance.export_name` |
-| `@تصدير` | `FnInstance.is_export` / `GlobalVar.is_export` |
 | `@آمن` | `ExternFn.is_safe` |
 | `@مش_بترجع` | `FnInstance.no_return` / `ExternFn.no_return`; the call site's type becomes `types.NEVER` |
 | `@نداء(سي\|عين)` | `types.FnType.convention` (they are the same in year one) |
 | `@بدون_فحص` | a boolean the checker carries while walking; where it is on, no `TrapSite` is allocated (§7) |
-| `@قسم(".data.boot")` | `FnInstance.section` / `GlobalVar.section` |
+| `@مدمج` | `FnDecl` with no body whose code the generator supplies (§9.2). Accepted **only** inside the shipped library; anywhere else, `builtin_body_not_allowed` |
 
-Everything else (`@اشتق`, `@ضمّن`, `@اختبار`, `@محلي_للخيط`, `@نداء(مقاطعة)`,
-`@نداء(نواة)`, `@بدون_مقدمة`, `@تجميع`) is stage 1: the checker reports
-`stage1_feature` and ignores it.
+Everything else is stage 1: the checker reports `stage1_feature` and ignores it —
+`@اشتق`, `@ضمّن`, `@اختبار`, `@محلي_للخيط`, `@قسم`, `@نداء(مقاطعة)`,
+`@نداء(نواة)`, `@بدون_مقدمة`, `@تجميع`, `@حاجز`, and, per Part 6 §3,
+**`@مضغوط` and `@تصدير`**. `LayoutAttrs.packed`, `FnInstance.is_export`,
+`GlobalVar.is_export` and `.section` stay in the model because stage 1 needs
+them, and because `@تصدير` has exactly one عين-٠ use: the
+`@تصدير @اسم("_start")` entry of a `--بدون_نظام` build, where it only names the
+image's entry symbol (no export directory is emitted).
 
 **Intrinsics** (`@اسم(…)` in expression position) are checked and lowered
 individually. The عين-٠ set, in the revised Part 2 §9.5 spelling:
@@ -327,9 +382,11 @@ individually. The عين-٠ set, in the revised Part 2 §9.5 spelling:
 @ضيّق(ت، س)                   checked narrowing, traps
 @مش_مهيأ                      no store at all
 @فخ()                         trap; diverging type
-@جمع_بفيض @طرح_بفيض @ضرب_بفيض  (قيمة، فاض: منطقي)
+@جمع_بفيض @طرح_بفيض @ضرب_بفيض  فيض[ت] — {قيمة، فاض} (there are no tuples)
 @اقرا_متقلب  @اكتب_متقلب       volatile load/store, unsafe
 @هاش(س)                       the compiler's hash, for قاموس keys
+@عدّ_أصفار_البداية @عدّ_أصفار_النهاية @عدّ_الواحدات        clz, ctz, popcount
+@لف_شمال @لف_يمين @اقلب_بايتات @ضرب_عالي                  ror, rev, smulh/umulh
 ```
 
 The first argument of `@حجم`, `@محاذاة`, `@إزاحة`, `@فسّر` and `@ضيّق` is a **type**
@@ -368,10 +425,20 @@ def instantiate(decl: ast.FnDecl, targs: tuple[Type, ...]) -> FnInstance:
 * **Register before checking**, so a recursive generic terminates.
 * **Argument inference** is `types.unify` over the outermost structure of the
   declared parameter types against the inferred argument types, left to right
-  (Part 4 §8). Explicit instantiation (`أكبر[ص٦٤](أ، ب)`, `قايمة[نص].جديدة(مخ)`)
-  skips inference. An untyped literal argument binds a type variable to its
-  default (`ص٦٤`/`ع٦٤`) and still matches a variable another argument has
-  already pinned — see `types.unify`.
+  (Part 4 §8). Explicit instantiation (`أكبر[ص٦٤](أ، ب)`, `قايمة[نص].جديد(مخ)` —
+  every constructor in the library is `جديد`, Part 1 §6) skips inference. An
+  untyped literal argument binds a type variable to its default (`ص٦٤`/`ع٦٤`)
+  and still matches a variable another argument has already pinned — see
+  `types.unify`.
+* **Operations on a type parameter.** عين-٠ has no bounds, so inside a generic
+  body `== ≠ < > ≤ ≥` on a value of type `ت` and `@هاش(س)` with `س: ت` are
+  *accepted*, and each instantiation resolves them to the primitive, `حرف`,
+  `منطقي`, `نص` (bytes), pointer or payload-less-union operation. An
+  instantiation with any other type argument is
+  `no_operator_for_type_argument` **at the instantiation site**, verbatim
+  «`نقطة` مفيهاش `==` في عين-٠» (Part 4 §8, Part 6 §2.4). This is exactly what
+  `قاموس[م، ق]`, `قايمة.موجود` and `قايمة.رتّب_ب` need; stage 1 replaces it with
+  the `متساوي`/`مقارن`/`هاش` bounds.
 * **Generic types** work the same way: `types.substitute` produces an unlaid
   shell whose `key()` is the instantiation cache key; the checker turns that key
   into a laid-out `StructType`/`UnionType` and appends it to `Program.types`.
@@ -430,28 +497,48 @@ Every operation that can fail at run time gets a `TrapSite` from
 
 | Node | `TrapKind` |
 |---|---|
-| `Binary` `+ - * / % << >>` on integers | `OVERFLOW`, `DIVIDE_BY_ZERO`, `SHIFT_OUT_OF_RANGE` |
+| `Binary` `+ - *` and prefix `-` on integers | `OVERFLOW` |
+| `Binary` `/ %` | `DIVIDE_BY_ZERO`, `DIVIDE_OVERFLOW` (`MIN / -1`) — both survive `@بدون_فحص` (Part 4 §2) |
+| `Binary` `<< >>` | `SHIFT_OUT_OF_RANGE` |
 | `Index`, `SliceExpr` | `INDEX_OUT_OF_BOUNDS`, `SLICE_OUT_OF_RANGE` |
 | `Call` to `أكيد` | `UNWRAP_NONE` / `UNWRAP_ERROR` |
 | `Call` to `اتأكد` / `وقّف` | `ASSERT` / `PANIC` |
-| `Cast` float→int, `@ضيّق` | `FLOAT_TO_INT`, `NARROW` |
+| `Cast` float→int, `@ضيّق`, `ن زي حرف` | `FLOAT_TO_INT`, `NARROW`, `INT_TO_CHAR` |
+| `Match` exhaustive only through a guard | `NO_MATCH` |
+| a null `*ت؟` where a value was required | `NULL_POINTER` |
 | `@فخ()` | `UNREACHABLE` |
 
 `resolved is None` on such a node means **emit no check** — that is how
 `@بدون_فحص` and compile-time-proved-safe indices are expressed. A constant index
 that is out of range is a compile error instead (Part 5 §16), not a trap.
 
-The code generator emits, at each site:
+The code generator emits, at each site, exactly two instructions:
 
 ```
     mov  w0, #<trap_id>
-    bl   عين.وقف           ; TRAP_STUB_SYMBOL
-    brk  #0xF000           ; TRAP_BRK_IMM, unreachable backstop
+    bl   __ain_trap        ; TRAP_STUB_SYMBOL
 ```
 
-and emits the stub itself plus a `.rdata` table of message pointers. The message
-for site *i* is `program.strings[site.message_string_id]`, which the checker
-built as `path:line:col: reason`.
+There is no backstop after the `bl`: the routine never returns.
+
+It also emits the routine itself — one copy per program, ~40 instructions,
+Part 4 §2.1 — and a `.rdata` table of message pointers indexed by `trap_id`.
+The routine:
+
+1. loads message *i*, where the text is
+   `program.strings[site.message_string_id]`, which the checker interned as
+   `path:line:col: reason` in UTF-8, and writes it plus a newline to the
+   standard error handle;
+2. calls `IsDebuggerPresent()` and, **only** if it returns non-zero, executes
+   `brk #0xA1A` (`TRAP_BRK_IMM`) so a debugger stops at the faulting site; the
+   immediate is outside the `0xF000`–`0xF0FF` range Windows reserves for
+   `__debugbreak` and `__fastfail`;
+3. calls `ExitProcess(3)` — `TRAP_EXIT_CODE`, the exit code of *every* trap and
+   of `وقّف`.
+
+Nothing is unwound and no `بعدين` runs (Part 4 §20). In a `--بدون_نظام` build
+the routine calls the panic hook installed with `نظام.عند_الوقف` and, if none is
+installed, spins on `brk`/`wfi`.
 
 ---
 
@@ -487,44 +574,61 @@ built as `path:line:col: reason`.
 The split rule: **anything expressible in عين-٠ is written in عين-٠**; the
 compiler knows only what the language cannot yet say.
 
-### 9.1 Written in `bootstrap/prelude/*.عين`
+### 9.1 Written in `bootstrap/مكتبة٠/*.عين`
 
 Ordinary عين-٠ source, lexed and parsed like any other module, loaded by
 `ain/prelude.py` before user code and always in scope (Part 4 §18).
 
 | File | Module | Contents |
 |---|---|---|
-| `نواة.عين` | *(prelude root)* | `نتيجة[ت، غ]`, `مشكلة_ذاكرة`, `وقّف`, `اتأكد` |
-| `ذاكرة.عين` | `ذاكرة` | `مخصص` (the concrete struct of three function pointers), `احجز[ت] احجز_واحد[ت] كبّر[ت] سيب[ت] سيب_واحد[ت]`, `ساحة`, `صفحات`, `شريحة_من`, and the `@مدمج` declarations of `انسخ`/`املا`/`قارن`/`صفّر` |
-| `نص.عين` | `نص` helpers | `يساوي قارن دوّر يبدأ_ب ينتهي_ب موجود نضّف اقسم_مرة سطور حروف بايتات من_بايتات`, `ص٦٤.من_نص`, `مسودة` |
-| `قايمة.عين` | `قايمة` | `قايمة[ت]` |
+| `نواة.عين` | *(prelude root)* | `نتيجة[ت، غ]`, `مشكلة_ذاكرة`, `فيض[ت]`, `وقّف`, `اتأكد` |
+| `ذاكرة.عين` | `ذاكرة` | `مخصص` (the concrete struct: `سياق: *فاضي` plus the three function pointers `احجز_خام`/`كبّر_خام`/`سيب_خام`), the generic helpers `احجز[ت] احجز_واحد[ت] كبّر[ت] سيب[ت] سيب_واحد[ت]` as inherent methods that call those fields, `ساحة`, `صفحات`, `شريحة_من`, and the `@مدمج` declarations of `انسخ`/`املا`/`قارن`/`صفّر` |
+| `نص.عين` | `نص` helpers | `يساوي قارن دوّر يبدأ_ب ينتهي_ب موجود قلّم اقسم_مرة سطور حروف حرف_عند بايتات من_بايتات يونيكود١٦ من_يونيكود١٦`, `زوج_نص`, `لفّاف_حروف`, `لفّاف_سطور`, `حرف.طول_بالبايت`, `حرف.من_رقم`, `ص٦٤.من_نص`, `مسودة` |
+| `قايمة.عين` | `قايمة` | `قايمة[ت]`: `جديد ضيف شيل دخّل شيل_من شريحة فضّي سيب موجود دوّر رتّب_ب` with `عام(قراءة) طول` and `عام(قراءة) سعة` |
 | `قاموس.عين` | `قاموس` | `قاموس[م، ق]` (FNV-1a over `@هاش`, open addressing) |
-| `نظام/ويندوز.عين` | `نظام.ويندوز` | the `بره "kernel32"` block and the UTF-8 ↔ UTF-16 codec |
+| `رياضيات.عين` | `رياضيات` | the `@مدمج` `جذر` (one `fsqrt`), `مطلق أكبر أصغر` |
+| `نظام/ويندوز.عين` | `نظام.ويندوز` | the `بره "kernel32"` block (including `IsDebuggerPresent`, `GetConsoleMode` and `WriteConsoleW`) and the UTF-8 ↔ UTF-16 codec |
 | `نظام/ملفات.عين` | `نظام.ملفات` | `افتح اعمل موجود امسح اقرا_كله اكتب_كله`, `ملف`, `مشكلة_ملف` |
-| `نظام.عين` | `نظام` | `مخصص_عام`, `وسائط`, `اطلع`, the standard handles |
+| `نظام.عين` | `نظام` | `مخصص_عمومي` (`عمومي`, not `عام` — that is the visibility keyword), `وسيطات`, `اطلع`, the standard handles |
+
+`types.PRELUDE_NAMES` is the authoritative list of what these files put into
+every module's universe scope (Part 2 §9.4). `ترتيب` and `مدى[ت]` are in it and
+map to `stage1_feature`, so naming one says "that is stage 1" instead of "I do
+not know that name".
+
+Two library facts the checker and the code generator both depend on:
+
+* **`مخصص` is a concrete struct in عين-٠, not a `صفة`** (Part 6 §4, Part 7 §6),
+  and containers hold `&مخصص`. `ده.احجز_خام(…)` is a *field* of function-pointer
+  type being called, which by Part 3 §7.10 wins over a method of the same name.
+* **every constructor is `جديد`** (Part 1 §6), so generic code can name one
+  associated function: `قايمة[ت].جديد(مخ)`, `مسودة.جديد(مخ)`.
 
 ### 9.2 Compiler-known
 
 Implemented in the checker and the code generator. They are **not** declared in
-the prelude source unless the table says otherwise.
+the library source unless the table says otherwise.
 
 | Form | Why the compiler must do it | Where |
 |---|---|---|
-| `اطبع` `اكتب` `اطبع_خطأ` | their argument is `أي مطبوع`, and عين-٠ has no traits; interpolation is a compile-time lowering anyway | checker → `FormatOp`s (§8) |
+| `اطبع` `اكتب` `اطبع_خطأ` | each takes **exactly one `نص`**, literal or interpolated (Part 6 §2.10): the full signature is `أي مطبوع`, and عين-٠ has no traits; interpolation is a compile-time lowering anyway | checker → `FormatOp`s (§8) |
 | `أكيد(س)` | generic over `ت؟` **and** `ت والا غ` with a trap carrying the source location | checker → `TrapSite` |
 | `فيه(س)` / `مفيش` / `تمام(س)` / `مشكلة(غ)` | the constructors of the built-in `OptionalType` / `ResultType`, whose layout is fixed by `types.py`, not by a declaration | checker |
-| `ق[ي]` on `قايمة[ت]` | there is no `فهرسة` trait in عين-٠ (Part 6 §2.10) | checker → bounds-checked load |
-| `لكل (م، ق) في قاموس` | there is no `مكرر` protocol and no tuple type in عين-٠ | checker → index loop over the table |
+| `ق[ي]` on `قايمة[ت]` | there is no `فهرسة` trait in عين-٠ (Part 6 §2.10); bounds-checked against the `عام(قراءة)` field `.طول` | checker → bounds-checked load |
+| `لكل (م، ق) في قاموس` | no `لفّاف` trait and no tuple type in عين-٠; the pair form binds key and value directly (§3.3) | checker → scan of the table |
+| `لكل ع في س` where `س` has `بعده(&ده): ت؟` | the structural iterator rule of Part 4 §10 | checker → `طول ما فيه` |
 | `==` and `<` on `نص` | byte comparison, no `متساوي`/`مقارن` traits | checker → `ذاكرة.قارن` |
 | `@هاش(س)` | `قاموس` keys, no `هاش` trait | checker |
-| `ذاكرة.انسخ` `.املا` `.قارن` `.صفّر` | there is no C library to call | **declared** in `ذاكرة.عين` with `@مدمج` and no body; codegen emits arm64 byte loops |
-| `وقّف` `اتأكد` | declared in `نواة.عين`; their bodies call `نظام.اطلع` after writing, but the *trap message* and location come from the compiler | both |
+| `ذاكرة.انسخ` `.املا` `.قارن` `.صفّر`, `رياضيات.جذر` | there is no C library to call | **declared** in the library with `@مدمج` and no body; codegen emits the arm64 loops / `fsqrt` |
+| `وقّف` `اتأكد` | declared in `نواة.عين`; the *trap message* and location come from the compiler | both |
 
-`@مدمج` ("built-in") is a **stage-0-internal attribute**, accepted only on a
-declaration inside `bootstrap/prelude/`. It marks a function whose body the code
-generator supplies. It is not part of the language and must never appear in user
-code; the checker rejects it elsewhere. *(This is a stage-0 design decision, not
-a specification requirement — see §14.)*
+`@مدمج` ("built in") marks a body-less declaration whose machine code the code
+generator supplies. Part 6 §2.9 now names it, so it is spec, not a local
+invention — but it is still not part of the *language*: it is accepted only on a
+declaration inside the shipped library directory and is
+`builtin_body_not_allowed` anywhere else. Declaring these functions instead of
+hard-coding their names in the checker is what lets the golden test on the
+library's own signatures catch a drift between library and compiler.
 
 `نتيجة[ت، غ]` is declared in `نواة.عين` so that `شوف` can name `تمام`/`مشكلة`, but
 the checker maps it onto `types.ResultType`, whose layout `types.py` fixes
@@ -542,12 +646,26 @@ The checker finds `دالة ابدأ()` and records `Program.entry` plus
 |---|---|---|
 | `فاضي` | `UNIT` | call `ابدأ`, `ExitProcess(0)` |
 | `ص٣٢` | `EXIT_CODE` | call `ابدأ`, `ExitProcess(x0)` |
-| `فاضي والا غ` | `RESULT` | call `ابدأ`; on `مشكلة`, print the error and `ExitProcess(1)`; else `ExitProcess(0)` |
+| `فاضي والا غ` | `RESULT` | call `ابدأ`; on `مشكلة`, print the error to standard error and `ExitProcess(1)`; else `ExitProcess(0)` |
 
-The code generator emits the stub in `.text`; it is the image's
-`entry_symbol`. There is no CRT on any target. `--بدون_نظام` sets
-`Program.freestanding` and emits no stub at all; the kernel names its own entry
-with `@تصدير @اسم("_start")`.
+Anything else is `bad_entry_signature`.
+
+**What `RESULT` may carry.** عين-٠ has no `مطبوع`, so Part 4 §19 restricts the
+`غ` to `نص` or a prelude error type; `program.ENTRY_ERROR_TYPES` is the list and
+`Program.entry_error_ty` is where the checker records which one it found (a
+`Program` invariant checks both). The stub prints one line and no more:
+
+* `نص` — the text itself;
+* a prelude error union — the variant name (`خلصت`, `مش_موجود`, …) and, when the
+  variant carries a payload, `(` the payload formatted by the عين-٠ interpolation
+  rules `)`, so `مشكلة_ملف.نظام(٢)` prints `نظام(2)`.
+
+Any other `غ` is `bad_entry_error_type` at the signature — never a silent exit 1.
+
+The code generator emits the stub in `.text`; it is the image's `entry_symbol`.
+There is no CRT on any target. `--بدون_نظام` sets `Program.freestanding` and
+emits no stub at all; the kernel names its own entry with
+`@تصدير @اسم("_start")`, which is the single place عين-٠ accepts `@تصدير` (§4).
 
 ---
 
@@ -568,37 +686,46 @@ changes only when the tree's shape or a meaningful value changes.
 
 ### 11.2 Golden programs
 
-Whole-compiler tests live in `bootstrap/tests/programs/NAME.عين`. Each file
-carries its expectations in a header of `//` comments, before the first
-declaration:
+Whole-compiler tests live in `bootstrap/tests/programs/`, one test per file
+(`NN_name.عين`) or, when a test needs several modules, per directory whose entry
+point is `NN_name/main.عين`. **`bootstrap/tests/programs/README.md` is the
+format's home**; this section is the summary and the two must agree.
+
+Each entry file carries its expectations in a header before the first
+declaration: a `//!` line saying what the test is for (an ordinary module doc
+comment, Part 2 §5) and then `//` directives.
 
 ```
+//! الفهرسة بره الحدود بتوقّف البرنامج
 // يطلع: أهلا يا دنيا
-// يطلع: 42
-// كود: 0
-
-دالة ابدأ() {
-    اطبع("أهلا يا دنيا")
-    اطبع("{٤٢}")
-}
+// كود: يوقّف
 ```
 
 | Header | Meaning |
 |---|---|
+| `//! <وصف>` | one-line description. Required. |
 | `// يطلع: <line>` | one expected stdout line, in order; repeat for more. Omit entirely to mean "no output". |
 | `// كود: <n>` | expected process exit code (default `0`) |
+| `// كود: يوقّف` | the program must **trap**: exit code 3 (`program.TRAP_EXIT_CODE`) and a `path:line:col: reason` line on stderr |
+| `// يطلع_خطأ: <line>` | one expected stderr line |
 | `// خطأ: <code>` | the program must **fail to compile** with this `Diagnostic.code`; repeat for more. Mutually exclusive with `يطلع`/`كود`. |
 | `// تخطى: <سبب>` | skip this test, with a reason |
 
-`bootstrap/tests/test_programs.py` discovers every `.عين` file in that directory
-and generates one `unittest` case per file. Each case:
+`bootstrap/tests/test_programs.py` discovers every `.عين` file directly in that
+directory and every `NN_name/main.عين`, and generates one `unittest` case per
+test. Each case:
 
-1. compiles the file to a temp directory with the real driver;
+1. compiles the entry file to a temp directory with the real driver (a directory
+   test's own directory is its package root, so `هات` resolves inside it);
 2. for a `// خطأ:` test, asserts the compile failed with exactly those codes and
    stops;
 3. otherwise asserts the compile succeeded, runs the `.exe` with a timeout,
-   compares stdout line by line (CRLF normalized, trailing blank lines ignored)
-   and compares the exit code.
+   compares stdout line by line (CRLF normalized, trailing blank lines ignored),
+   compares stderr against `يطلع_خطأ`, and compares the exit code.
+
+Output is redirected, so the library takes the `WriteFile` path and not the
+`GetConsoleMode` → `WriteConsoleW` console path (Part 6 §4) — which is what makes
+the comparison byte-exact.
 
 Running the executable requires a Windows arm64 host. The runner detects that
 with `platform.machine()` and, elsewhere, still compiles every program and skips
@@ -615,7 +742,7 @@ so the header format is part of the deliverable, not a stage-0 convenience.
 
 ```
 py -3.14 bootstrap/ain0.py ابني ملف.عين -o out.exe
-py -3.14 bootstrap/ain0.py شغّل ملف.عين [-- وسائط البرنامج]
+py -3.14 bootstrap/ain0.py شغّل ملف.عين [-- وسيطات البرنامج]
 py -3.14 bootstrap/ain0.py افحص ملف.عين
 ```
 
@@ -634,7 +761,7 @@ py -3.14 bootstrap/ain0.py افحص ملف.عين
 | `--dump-ir` | the `Program`: functions with signatures, globals, strings, externs |
 | `--dump-asm` | a disassembly-style listing of every section with symbols and fixups |
 | `--بدون_نظام` | freestanding: no entry stub, no prelude `نظام` |
-| `--no-prelude` | do not load `bootstrap/prelude` (compiler tests only) |
+| `--no-prelude` | do not load `مكتبة٠/` (compiler tests only) |
 | `--image-base N` | override `pe.DEFAULT_IMAGE_BASE` |
 
 A `--dump-*` flag prints and, unless combined with `ابني`, stops the pipeline
@@ -662,31 +789,40 @@ code is 0 on success, 1 on a compile error, 2 on a bad command line.
 
 ---
 
-## 14. Spec gaps, contradictions and the decisions taken
+## 14. Rulings
 
-`docs/spec/02-lexical.md` was revised after Parts 1 and 3–7 were written, so
-several cross-references are now stale. **Where the lexical chapter disagrees
-with an older chapter about a lexical matter, the lexical chapter was
-followed.** Every item below needs a decision from the specification owner; the
-column says what stage 0 does today.
+Every question that was open while Parts 1–7 were being revised has been decided
+**and written into the specification**, so this section is an index, not a second
+authority. "Where" is the paragraph to read; a *Decision (stage 0)* marker in a
+chapter means the specification was silent and the ruling was added to it.
 
-| # | Where | Problem | What stage 0 does |
+| # | Item | Ruling | Where it is written |
 |---|---|---|---|
-| 1 | 02 §9.1 vs 03 §1, 04 §18, 05 §18/§20, 06 §2.3, 07 | Public visibility is `عام` in the revised Part 2; every other chapter still says `للكل`. | `TokenKind.KW_3AAM` = `عام`; `للكل` is an ordinary identifier. `ast.Visibility`. **Parts 3–7 need a sweep.** |
-| 2 | 02 §7 vs 03 §1/§4 | `على مسؤوليتي` is now one `UNSAFE` token, but the grammar still writes it as `"على" "مسؤوليتي"` in `fn_decl` and `primary`. | One `TokenKind.UNSAFE`. Grammar needs updating. |
-| 3 | 02 §2.2 | «41 keywords (39 reserved words plus the two contextual keywords `طول ما` and `على`)». Enumerating §9 gives 38 plain words + `على` + `طول ما` + `على مسؤوليتي` = 41 only if the merged `UNSAFE` counts and `مسؤوليتي` does not count separately. | 41 `TokenKind` keyword kinds exactly as enumerated. The prose arithmetic should be restated. |
-| 4 | 02 §2.2 | Does a bare `مسؤوليتي` (not preceded by `على`) remain reserved? The revised §2.2 lists only `طول`, `على` and `مشكلة` as contextual and does not say. | Reserved: `tokens.RESERVED_NON_KEYWORDS`, so `حط مسؤوليتي = ٥` is an error with a clear message. **Confirm.** |
-| 5 | 02 §6/§9.2 vs 03 §6 | `مش` now "binds just below the comparisons" so `مش س == ص` negates the comparison; Part 3 §6 still lists `مش` at level 2 with `- ~ & *`, and `unary_expr` still produces it. | `ast.NOT_PRECEDENCE = 25` (below `==`, above `و`). `UnaryOp.NOT` is still the node. **Part 3 §6 and `unary_expr` need updating.** |
-| 6 | 02 §9.5 vs 04 §2/§15/§16/§17, 05 §15, 06 §2.9 | Intrinsics and attributes were renamed: `@اقلب`→`@فسّر`, `@غير_مهيأ`→`@مش_مهيأ`, `@توقف()`→`@فخ()`, `@بلا_فحص`→`@بدون_فحص`, `@مش_بيرجع`→`@مش_بترجع`. The older chapters use the old names throughout. | The new names (§4 above). Old names are not accepted. **Parts 4–6 need a sweep.** |
-| 7 | 02 §1 vs 01 §5.3 | Extended Arabic-Indic digits `۰–۹`: Part 1 still says a literal may use them; the revised Part 2 rejects them everywhere outside string literals with a fix-it. | Rejected. `DigitScript.EXTENDED_ARABIC_INDIC` exists only so the lexer can name what it found. |
-| 8 | 02 §1 vs the old §2.1 | ZWNJ/ZWJ were "stripped inside an identifier"; they are now whitespace and a token separator (`خلي‌س` is two tokens). | Whitespace. They are not in `ID_MARKS` and `normalize_identifier` never sees them. |
-| 9 | 02 §4 vs 06 §2.1 | `ب"…"` (`BSTRING`, `[]ثابت بايت`) is new and Part 6's IN/NOT lists do not mention it. | `TokenKind.BSTRING` exists so the lexer is complete; the checker reports `not_in_subset`. **Confirm whether عين-٠ should accept it** — the compiler's own PE writer would like it. |
-| 10 | 04 §16 vs 06 §5 | A tagged union's tag: §16 says the smallest fitting integer by default and `ط٣٢` under `@تخطيط(سي)`, while also saying "default struct layout is C layout" — which would make every union's tag `ط٣٢`. §5 of Part 6 says `ط٨` unless `@تمثيل`. | `LayoutAttrs.layout is None` (nothing written) → smallest fitting integer, i.e. `ط٨`; `layout == "سي"` (written out) → `ط٣٢`. Structs are unaffected. **Confirm.** |
-| 11 | 06 §2.5 vs §2.10 | `لكل (م، ق) في قاموس` needs a pair binding, but tuples are explicitly out of عين-٠. | `ast.ForEach.is_pair` binds the two names directly; no tuple type is created. |
-| 12 | 04 §19 vs 06 | `ابدأ` may return `فاضي والا غ`, and the stub "prints the error through `مطبوع`" — but عين-٠ has no traits. | The stub prints the variant name of a payload-less error and the compiler-known formatting of an integer/`نص` payload; anything else is a checker error. **Needs a ruling.** |
-| 13 | 02 §2.1 step 4 + §2.2 | `على` folds to `علي`, the commonest Egyptian given name. The revision resolves this by making `على` contextual. | `على`/`علي` are **not** reserved: `keyword_lookup` returns `None` and `is_reserved` is false. The lexer merges only `على مسؤوليتي`; the parser recognizes the `طبّق … على نوع` header by key. **Part 3 §1's `impl_decl` should say so.** |
-| 14 | 02 §2 | `IdStart` (after folding) excludes U+0621 `ء` and U+0640, which is right, but the *raw* scan must accept them — the older text's `IdStart` table made `رجّع` unscannable because U+0651 was in neither class. The revision fixes this with `IdRaw`. | `is_id_raw` for scanning, `is_id_start`/`is_id_continue`/`is_valid_identifier` for judging the fold. Resolved. |
-| 15 | 07 §6 / 06 §4 | `مخصص` is "a concrete struct" in عين-٠ but Part 7 writes it as a `صفة` with generic helper methods; the two shapes differ in how `احجز[ت]` dispatches. | The concrete struct of Part 6 §4, with the generic helpers as inherent methods in `طبّق على مخصص`. |
-| 16 | 06 §2.9 | `@هاش` is listed as عين-٠ in the revised Part 2 §9.5 but is absent from Part 6's intrinsic list. | Implemented; `قاموس` needs it. **Add it to Part 6 §2.9.** |
-| 17 | — | Nothing in the specification names the built-in attribute for a compiler-supplied body (`ذاكرة.انسخ` and friends). | `@مدمج`, accepted only inside `bootstrap/prelude/` (§9.2). A stage-0 invention; rename freely. |
-| 18 | 02 §4 | `\{` was removed from the escape list in favour of doubling (`{{`, `}}`), but Part 2 §4's own prose in the older text listed `\{ \}`. | Doubling only. `tokens.SIMPLE_ESCAPES` has no brace entry. |
+| 1 | Public visibility | `عام`, with `عام(قراءة)` on fields and `حط` globals = readable everywhere, writable only in the declaring module. `للكل` is an ordinary identifier. | 02 §9.1, 03 §1 `vis`, 04 §5/§18, 07 §4 — `ast.Visibility` |
+| 2 | `على مسؤوليتي` | One merged `UNSAFE` token produced by the lexer; the grammar spells it `UNSAFE` in `fn_decl` and `primary`. | 02 §7, 03 §3 notation + §1 + §4 |
+| 3 | Keyword count | 41 = 38 plain reserved words + the merged `على مسؤوليتي` (39 reserved) + the two contextual keywords `طول ما` and `على`. | 02 §2.2 *Decision*, §9 — `tokens.TokenKind` |
+| 4 | Bare `مسؤوليتي` | **Reserved** on its own, in all three folded spellings, so `حط مسؤوليتي = ٥` is `reserved_word`. | 02 §2.2 *Decision* — `RESERVED_NON_KEYWORDS` |
+| 5 | `مش` precedence | Prefix operator at **level 12**, parsed by `not_expr`, below the comparisons: `مش س == ص` is `مش (س == ص)`. | 03 §4, §6 level 12, §7.12, §8 — `ast.SPEC_LEVEL` |
+| 6 | Intrinsic / attribute names | `@فسّر @مش_مهيأ @فخ() @بدون_فحص @مش_بترجع`; the old spellings are not accepted anywhere. | 02 §9.5, and Parts 4–6 throughout |
+| 7 | Extended Arabic-Indic digits `۰–۹` | Rejected outside strings and comments, with the fix-it «أرقام فارسية: استخدم ٠–٩ أو 0–9». | 01 §5.3, 02 §1 — `persian_digits` |
+| 8 | ZWNJ / ZWJ | Whitespace and a token separator: `خلي‌س` is two tokens. | 02 §1 — `tokens.WHITESPACE` |
+| 9 | `ب"…"` byte strings | **In عين-٠** — the PE writer needs them. `[]ثابت بايت`, `\xNN` allowed, no NUL, no interpolation. | 02 §4, 06 §2.1 — `ast.ByteStringLit` |
+| 10 | Tagged-union tag width | Unannotated → the smallest fitting integer (`ط٨` in practice); `@تخطيط(سي)` written out → `ط٣٢`; `@تمثيل(…)` forces; a negative explicit tag makes it signed. The C-layout default for *structs* never widens a union tag. `ت؟`/`ت والا غ` are always `ط٨`. | 04 §6 and §16 *Decision*, 06 §5 — `compute_union_layout` |
+| 11 | `لكل (م، ق) في قاموس` | A **binding form, not a tuple**: key and value are bound directly, no tuple type exists, and the form is accepted only over a `قاموس`. | 06 §2.10 *Decision* — `ForEach.is_pair` |
+| 12 | `ابدأ(): فاضي والا غ` | `غ` must be `نص`, `مشكلة_ذاكرة` or `مشكلة_ملف`; the stub prints one line — the text, or the variant name plus `(payload)` — then exits 1. Anything else is `bad_entry_error_type`. | 04 §19 *Decision* — `ENTRY_ERROR_TYPES`, `Program.entry_error_ty` |
+| 13 | Contextual `على` | Not reserved, so `علي` stays a name. Keyword only in the `على مسؤوليتي` merge and in the `طبّق … على نوع` header. | 02 §2.2, 03 §3 notation + §7.11 + §8 |
+| 14 | Identifier scanning | `IdRaw` for the raw run (hamza, tatweel, marks, presentation forms, `٠–٩` included), then the seven-step fold, then `IdStart IdCont*`. | 02 §2, §2.1 — `is_id_raw` / `is_valid_identifier` |
+| 15 | `مخصص` in عين-٠ | A **concrete struct** `{سياق، احجز_خام، كبّر_خام، سيب_خام}` with the generic helpers as inherent methods; containers hold `&مخصص`. Constructors are `جديد`; the general-purpose allocator is `نظام.مخصص_عمومي`; argv is `نظام.وسيطات`. | 06 §4, 07 §6, 01 §6 — §9.1 above |
+| 16 | `@هاش` | In عين-٠: the compiler's hash of an integer, `حرف`, `منطقي`, `نص`, pointer or payload-less union. | 02 §9.5, 06 §2.9 |
+| 17 | Compiler-supplied bodies | Named `@مدمج`: a body-less declaration in the shipped library whose code the generator emits (`ذاكرة.انسخ/املا/قارن/صفّر`, `رياضيات.جذر`). An error anywhere else. | 06 §2.9 *Decision* — `builtin_body_not_allowed` |
+| 18 | Brace escapes | Doubling only (`{{`, `}}`); there is no `\{`. | 02 §4 — `SIMPLE_ESCAPES` |
+| 19 | Newline rule | A bracket **stack**: a `{` opened inside `(`/`[` restores statement mode until its `}`. Rule 3 is exactly `.`, `والا`, `يبقى`, `)`, `]`, `}`. | 02 §8, 03 §7.7 — `CONTINUES_PREVIOUS_LINE` |
+| 20 | `لكل` over a struct | Accepted structurally for any value with `بعده(&ده): ت؟`, desugared to `طول ما فيه`; that is how `نص.حروف()`/`.سطور()` loop without traits. Otherwise `no_iterator`. | 04 §10, 06 §2.10 — §3.3 above |
+| 21 | `اطبع`/`اكتب`/`اطبع_خطأ` | Compiler-known, each taking exactly one `نص`, literal or interpolated; `{س}` covers integers, `نص`, `حرف`, `منطقي` and pointers. | 06 §2.10, 07 §1 — §8 above |
+| 22 | Traps | One routine `__ain_trap`, message index in `w0`, `path:line:col: reason` to stderr, `brk #0xA1A` **only** under `IsDebuggerPresent()`, then `ExitProcess(3)`. Exit code 3 for every trap. | 04 §2.1, 06 §5 — `TRAP_STUB_SYMBOL`, `TRAP_BRK_IMM`, `TRAP_EXIT_CODE` |
+| 23 | `@مضغوط` / `@تصدير` | Out of عين-٠ (`stage1_feature`), with one exception: `@تصدير @اسم("_start")` on the entry of a `--بدون_نظام` build. | 06 §3 *Decision*, 04 §19 |
+| 24 | Prelude contents | `فيض[ت]`, `رياضيات.جذر`, `قايمة.رتّب_ب`, `نص.حرف_عند`, `زوج_نص`, `لفّاف_حروف`/`لفّاف_سطور`, `IsDebuggerPresent` are in عين-٠; `ترتيب` and `مدى[ت]` are pre-declared but stage 1. | 02 §9.4 *Decision*, 06 §4, 07 §1 — `types.PRELUDE_NAMES` |
+| 25 | Console output | `GetConsoleMode` + `WriteConsoleW` are in the عين-٠ Windows bindings: a console handle gets UTF-16 through `WriteConsoleW`, everything else gets the UTF-8 bytes through `WriteFile`. Without this Arabic does not print on a Windows console. | 06 §4 *Decision*, 07 §7 |
+| 26 | Operators on a type parameter | `== ≠ < > ≤ ≥` and `@هاش` are legal in a generic body and resolved per instantiation; a bad instantiation is `no_operator_for_type_argument` at the **instantiation site**. | 04 §8, 06 §2.4 — §5 above |
+| 27 | Relocations (erratum) | Stage 0 emits **ASLR-capable** images: `RELOCS_STRIPPED` clear, `DYNAMIC_BASE` set, `.reloc` synthesised from `DIR64` fixups. Code is PC-relative; an absolute pointer in data is registered with `pe.Fixup(kind=pe.DIR64, …)` and written by the linker. | 06 §5.1 (corrected), roadmap D-1 — §3.4 above |
+| 28 | `نص؟` | Uses the all-zero niche like a slice or a pointer, because a `نص`'s pointer is never null (the dangling-alignment rule). | 04 §1.2, §12, 05 §11 — `is_pointer_like` |

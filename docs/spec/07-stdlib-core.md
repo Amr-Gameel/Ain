@@ -175,6 +175,8 @@ The three `_خام` methods are the required, object-safe ones and form the vtab
 
 Paths are `نص` (UTF-8); the Windows layer converts to UTF-16 internally. `مشكلة_ملف` and `مشكلة_ذاكرة` implement `مطبوع` and `متساوي`, so user error types that wrap them can be `@اشتق(مطبوع)`.
 
+The three standard handles are the one place the Windows layer looks at *what* it is writing to: `ملف.اكتب` on a handle for which `GetConsoleMode` succeeds converts the bytes to UTF-16 and calls `WriteConsoleW`, so Arabic prints correctly in a console whatever the code page; on any other handle (a file, a pipe, a redirect) the UTF-8 bytes go out unchanged through `WriteFile`, so redirected output is byte-comparable in the golden tests (Part 6 §4).
+
 ## 8. Operating system, time, math
 
 | Function | Signature | Reads as |

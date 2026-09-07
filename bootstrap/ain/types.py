@@ -23,10 +23,11 @@ Layout
 * ``@مضغوط`` -> alignment 1, no padding; ``@محاذاة(ن)`` raises the alignment;
   ``@تخطيط(شفاف)`` gives a one-field struct the ABI of its field;
 * a tagged union is the tag at offset 0 (the smallest integer that fits, or
-  ``@تمثيل(…)``, or ``ط٣٢`` under ``@تخطيط(سي)``) followed by the largest payload
-  at the largest payload alignment;
-* ``ت؟`` is the all-zero niche for pointer-like types and ``{ط٨ tag, ت}``
-  otherwise; ``ت والا غ`` is ``{ط٨ tag, union{ت, غ}}``;
+  ``@تمثيل(…)``, or ``ط٣٢`` under a written-out ``@تخطيط(سي)``) followed by the
+  largest payload at the largest payload alignment;
+* ``ت؟`` is the all-zero niche for pointers, references, slices, ``نص`` and
+  function pointers, and ``{ط٨ tag, ت}`` otherwise; ``ت والا غ`` is
+  ``{ط٨ tag, union{ت, غ}}``;
 * ``نص`` and every slice are 16 bytes, ``منطقي`` 1, ``حرف`` 4, ``مقاس``/``فرق``
   8 on arm64.
 
@@ -77,6 +78,8 @@ __all__ = [
     "UNTYPED_INT", "UNTYPED_FLOAT",
     "INT_TYPES",
     "BUILTIN_TYPES",
+    "STAGE1_TYPE_NAMES",
+    "PRELUDE_NAMES",
     "POINTER_SIZE",
     "POINTER_ALIGN",
     "TAG_TYPE",
@@ -106,6 +109,7 @@ __all__ = [
     "result_layout",
     "result_payload_offset",
     "smallest_uint_for",
+    "smallest_int_for",
     # generics
     "type_key",
     "mangle",
@@ -615,6 +619,41 @@ BUILTIN_TYPES: dict[str, Type] = {
     }.items()
 }
 
+#: Built-in type names reserved for stage 1 (Part 2 §9.4), normalized.  Naming
+#: one is «ده من المرحلة ١», never «مش عارف الاسم».
+STAGE1_TYPE_NAMES: frozenset[str] = frozenset(
+    normalize_identifier(name) for name in ("ص١٢٨", "ط١٢٨")
+)
+
+#: The prelude, imported into every module and shadowable (Part 2 §9.4,
+#: Part 4 §18, Part 7 §1).  ``ain/prelude.py`` declares these; the checker
+#: injects them into every module's universe scope.  Values are ``True`` when
+#: the name exists in عين-٠ and ``False`` when it is pre-declared but stage 1.
+PRELUDE_NAMES: dict[str, bool] = {
+    normalize_identifier(name): in_subset
+    for name, in_subset in {
+        "اطبع": True,
+        "اكتب": True,
+        "اطبع_خطأ": True,
+        "وقّف": True,
+        "اتأكد": True,
+        "أكيد": True,
+        "نتيجة": True,
+        "تمام": True,
+        "مشكلة": True,
+        "مشكلة_ذاكرة": True,
+        "فيض": True,
+        "ترتيب": False,   # needs مقارن
+        "مدى": False,     # a range is a value only in index / لكل position
+        "قايمة": True,
+        "قاموس": True,
+        "مسودة": True,
+        "مخصص": True,
+        "نظام": True,
+        "ذاكرة": True,
+    }.items()
+}
+
 
 # --------------------------------------------------------------------------- #
 # Queries                                                                      #
@@ -653,21 +692,33 @@ def default_type(t: Type) -> Type:
 
 
 def is_pointer_like(t: Type) -> bool:
-    """Has an all-zero niche, so ``ت؟`` costs nothing (Part 4 §16).
+    """Has an all-zero niche, so ``ت؟`` costs nothing (Part 4 §1.2, §16).
 
-    Pointers, references, slices and function pointers.  (``&أي صفة`` joins them
-    at stage 1.)  A slice is two words but its first word is the pointer, so the
-    niche still works.
+    Exactly the list the specification gives: pointers, references, slices,
+    ``نص`` and function pointers.  (``&أي صفة`` joins them at stage 1.)  A slice
+    and a ``نص`` are two words, but the first word is a pointer that is never
+    null -- not even for ``""`` or an empty slice, which carry the dangling
+    alignment pointer of Part 4 §12 -- so the all-zero niche is sound.
+
+    Only the *first* ``؟`` uses the niche: the inner type of ``(*ت؟)؟`` is an
+    ``OptionalType``, which is not pointer-like, so the outer level falls back
+    to the tag layout.
     """
-    return isinstance(t, (PointerType, RefType, SliceType, FnPtrType))
+    return isinstance(t, (PointerType, RefType, SliceType, StrType, FnPtrType))
 
 
 def is_aggregate(t: Type) -> bool:
-    """Lives in memory rather than in one register (structs, arrays, unions, …)."""
+    """Lives in memory or in a register *pair* rather than in one register.
+
+    Structs, arrays, unions, slices, ``نص`` and results always; an optional
+    follows its payload when it uses the niche (``نص؟`` and ``[]ت؟`` are two
+    words like the thing they wrap, ``*ت؟`` is one word) and is an aggregate
+    whenever it carries a tag byte.
+    """
     if isinstance(t, (StructType, UnionType, ArrayType, SliceType, StrType, ResultType)):
         return True
     if isinstance(t, OptionalType):
-        return not optional_is_niche(t)
+        return is_aggregate(t.inner) if optional_is_niche(t) else True
     return False
 
 
@@ -689,6 +740,20 @@ def smallest_uint_for(max_value: int) -> IntType:
     if max_value <= 0xFFFFFFFF:
         return U32
     return U64
+
+
+def smallest_int_for(min_value: int, max_value: int) -> IntType:
+    """The narrowest tag type that holds ``min_value..max_value`` (Part 4 §6).
+
+    Unsigned while every tag is non-negative; **a negative explicit tag forces a
+    signed tag type**, which is the one place a union's tag is not a ``ط*``.
+    """
+    if min_value >= 0:
+        return smallest_uint_for(max_value)
+    for candidate in (S8, S16, S32, S64):
+        if candidate.fits(min_value) and candidate.fits(max_value):
+            return candidate
+    raise ValueError(f"no tag type holds {min_value}..{max_value}")
 
 
 def layout(t: Type) -> Layout:
@@ -771,18 +836,22 @@ def compute_union_layout(
 ) -> tuple[IntType, int, int, int]:
     """Lay out a tagged union: ``(tag_type, payload_offset, size, align)``.
 
-    The tag sits at offset 0 and is the smallest integer that fits the largest
-    tag value, unless ``@تمثيل(…)`` forces a width or ``@تخطيط(سي)`` demands a
-    C-visible ``ط٣٢`` (Part 4 §6, §16).  Every variant's payload fields are laid
-    out with C layout and given **absolute** offsets (payload_offset included).
+    The tag sits at offset 0 and is the smallest integer that fits the tag
+    values, unless ``@تمثيل(…)`` forces a width or ``@تخطيط(سي)`` **written out**
+    demands a C-visible ``ط٣٢`` (Part 4 §6 and the "Decision (stage 0)" of
+    §16: the default C layout of *structs* never widens a union's tag, so an
+    unannotated union gets ``ط٨``).  A negative explicit tag makes the tag
+    signed.  Every variant's payload is laid out with C layout and given
+    **absolute** offsets (payload_offset included).
     """
     max_tag = max((v.tag for v in variants), default=0)
+    min_tag = min((v.tag for v in variants), default=0)
     if attrs.repr_int is not None:
         tag_type = attrs.repr_int
     elif attrs.layout == "سي":
         tag_type = U32
     else:
-        tag_type = smallest_uint_for(max_tag)
+        tag_type = smallest_int_for(min_tag, max_tag)
     tag_size, tag_align = layout(tag_type)
 
     # Pass 1: relative payload layout, to learn the widest alignment.

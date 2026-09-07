@@ -67,6 +67,7 @@ __all__ = [
     "UNARY_FROM_TOKEN",
     "BINARY_FROM_TOKEN",
     "ASSIGN_FROM_TOKEN",
+    "SPEC_LEVEL",
     "BINARY_PRECEDENCE",
     "NON_ASSOCIATIVE",
     "POSTFIX_PRECEDENCE",
@@ -127,6 +128,7 @@ __all__ = [
     "InterpPart",
     "InterpolatedString",
     "CStringLit",
+    "ByteStringLit",
     "CharLit",
     "ByteLit",
     "BoolLit",
@@ -250,7 +252,13 @@ class Pattern(Node):
 
 
 class UnaryOp(Enum):
-    """Prefix operators (Part 3 §6 level 2)."""
+    """Prefix operators.
+
+    ``NEG``/``BIT_NOT``/``ADDR``/``DEREF`` are Part 3 §6 level 2; ``NOT`` is
+    level 12 (:data:`NOT_PRECEDENCE`) and is produced by ``not_expr``, not by
+    ``unary_expr``.  They share one node because the checker and the code
+    generator treat them alike.
+    """
 
     NEG = "-"
     NOT = "مش"
@@ -408,35 +416,57 @@ ASSIGN_FROM_TOKEN: dict[TokenKind, AssignOp] = {
     TokenKind.SHR_EQ: AssignOp.SHR,
 }
 
-#: Binding power for the Pratt loop; **larger binds tighter**.  The levels of
-#: Part 3 §6, scaled by ten so there is room between them.
+#: Binding power for the Pratt loop; **larger binds tighter**.
+#:
+#: :data:`SPEC_LEVEL` is the authority: it maps each numbered level of the
+#: Part 3 §6 table to the binding power used here, and every constant below is
+#: read out of it, so the two can never drift.  Levels are numbered *loosest
+#: last* in the specification and bind *tighter* the smaller they are.
+SPEC_LEVEL: dict[int, int] = {
+    1: 130,   # ف(…) س[…] س.حقل س.٠ س؟          postfix
+    2: 120,   # - ~ & * (prefix)                 right-associative
+    3: 110,   # زي                               cast
+    4: 100,   # * / % *% *|
+    5: 90,    # + - +% -% +| -|
+    6: 80,    # << >>
+    7: 70,    # &                                tighter than == (fixes C)
+    8: 60,    # ^
+    9: 50,    # |
+    10: 40,   # .. ..=                           non-associative
+    11: 30,   # == ≠ < > ≤ ≥                     non-associative, no chaining
+    12: 25,   # مش (prefix)                      below the comparisons
+    13: 20,   # و                                short-circuit
+    14: 10,   # أو                               short-circuit
+    15: 0,    # والا                             right-associative, lowest
+}
+
 BINARY_PRECEDENCE: dict[BinaryOp, int] = {
-    BinaryOp.MUL: 100,
-    BinaryOp.DIV: 100,
-    BinaryOp.REM: 100,
-    BinaryOp.MUL_WRAP: 100,
-    BinaryOp.MUL_SAT: 100,
-    BinaryOp.ADD: 90,
-    BinaryOp.SUB: 90,
-    BinaryOp.ADD_WRAP: 90,
-    BinaryOp.SUB_WRAP: 90,
-    BinaryOp.ADD_SAT: 90,
-    BinaryOp.SUB_SAT: 90,
-    BinaryOp.SHL: 80,
-    BinaryOp.SHR: 80,
-    BinaryOp.BIT_AND: 70,
-    BinaryOp.BIT_XOR: 60,
-    BinaryOp.BIT_OR: 50,
-    # ranges sit at 40, see RANGE_PRECEDENCE
-    BinaryOp.EQ: 30,
-    BinaryOp.NE: 30,
-    BinaryOp.LT: 30,
-    BinaryOp.GT: 30,
-    BinaryOp.LE: 30,
-    BinaryOp.GE: 30,
-    # مش sits at 25, see NOT_PRECEDENCE
-    BinaryOp.AND: 20,
-    BinaryOp.OR: 10,
+    BinaryOp.MUL: SPEC_LEVEL[4],
+    BinaryOp.DIV: SPEC_LEVEL[4],
+    BinaryOp.REM: SPEC_LEVEL[4],
+    BinaryOp.MUL_WRAP: SPEC_LEVEL[4],
+    BinaryOp.MUL_SAT: SPEC_LEVEL[4],
+    BinaryOp.ADD: SPEC_LEVEL[5],
+    BinaryOp.SUB: SPEC_LEVEL[5],
+    BinaryOp.ADD_WRAP: SPEC_LEVEL[5],
+    BinaryOp.SUB_WRAP: SPEC_LEVEL[5],
+    BinaryOp.ADD_SAT: SPEC_LEVEL[5],
+    BinaryOp.SUB_SAT: SPEC_LEVEL[5],
+    BinaryOp.SHL: SPEC_LEVEL[6],
+    BinaryOp.SHR: SPEC_LEVEL[6],
+    BinaryOp.BIT_AND: SPEC_LEVEL[7],
+    BinaryOp.BIT_XOR: SPEC_LEVEL[8],
+    BinaryOp.BIT_OR: SPEC_LEVEL[9],
+    # ranges are level 10, see RANGE_PRECEDENCE
+    BinaryOp.EQ: SPEC_LEVEL[11],
+    BinaryOp.NE: SPEC_LEVEL[11],
+    BinaryOp.LT: SPEC_LEVEL[11],
+    BinaryOp.GT: SPEC_LEVEL[11],
+    BinaryOp.LE: SPEC_LEVEL[11],
+    BinaryOp.GE: SPEC_LEVEL[11],
+    # مش is level 12, see NOT_PRECEDENCE
+    BinaryOp.AND: SPEC_LEVEL[13],
+    BinaryOp.OR: SPEC_LEVEL[14],
 }
 
 #: Ranges and comparisons do not chain: ``أ < ب < ج`` is a compile error
@@ -446,33 +476,29 @@ NON_ASSOCIATIVE: frozenset[BinaryOp] = frozenset(
 )
 
 #: Postfix: ``ف(…)`` ``س[…]`` ``س.حقل`` ``س؟`` (Part 3 §6 level 1).
-POSTFIX_PRECEDENCE = 130
+POSTFIX_PRECEDENCE = SPEC_LEVEL[1]
 
 #: Prefix ``-`` ``~`` ``&`` ``*`` (Part 3 §6 level 2, right-associative).
 #: ``مش`` is **not** here -- see :data:`NOT_PRECEDENCE`.
-UNARY_PRECEDENCE = 120
+UNARY_PRECEDENCE = SPEC_LEVEL[2]
 
 #: ``زي`` (Part 3 §6 level 3): binds tighter than arithmetic, so
 #: ``س زي ص٦٤ * ٢`` casts ``س`` and then multiplies.
-CAST_PRECEDENCE = 110
+CAST_PRECEDENCE = SPEC_LEVEL[3]
 
-#: ``..`` and ``..=`` (non-associative).
-RANGE_PRECEDENCE = 40
+#: ``..`` and ``..=`` (Part 3 §6 level 10, non-associative).
+RANGE_PRECEDENCE = SPEC_LEVEL[10]
 
-#: ``مش`` -- a **prefix** operator that binds just *below* the comparisons, so
-#: ``مش س == ص`` negates the whole comparison, the way an Egyptian says it
-#: (Part 2 §6 and §9.2 as revised).  It is looser than ``==`` and tighter than
-#: ``و``.
-#:
-#: .. warning::
-#:    Part 3 §6 still lists ``مش`` at level 2 beside ``- ~ & *``.  The lexical
-#:    chapter is the newer text and is followed here; see ARCHITECTURE.md,
-#:    "Spec gaps".
-NOT_PRECEDENCE = 25
+#: ``مش`` -- a **prefix** operator parsed at Part 3 §6 **level 12** by
+#: ``not_expr``, not in ``unary_expr`` (Part 3 §4, §7.12).  It binds just
+#: *below* the comparisons, so ``مش س == ص`` is ``مش (س == ص)``, the way an
+#: Egyptian says it; ``(مش س) == ص`` needs the parentheses.  Looser than ``==``
+#: (level 11), tighter than ``و`` (level 13), and its operand must be ``منطقي``.
+NOT_PRECEDENCE = SPEC_LEVEL[12]
 
-#: ``والا`` (right-associative, the lowest), so ``ف() والا |غ| { }`` covers the
-#: whole call.
-ORELSE_PRECEDENCE = 0
+#: ``والا`` (Part 3 §6 level 15, right-associative, the lowest), so
+#: ``ف() والا |غ| { }`` covers the whole call.
+ORELSE_PRECEDENCE = SPEC_LEVEL[15]
 
 
 # --------------------------------------------------------------------------- #
@@ -1146,6 +1172,19 @@ class CStringLit(Expr):
 
 
 @dataclass
+class ByteStringLit(Expr):
+    """``ب"\\x89PNG"`` -- a byte string, type ``[]ثابت بايت`` (Part 2 §4).
+
+    In عين-٠ (Part 6 §2.1).  The bytes need not be valid UTF-8, there is no
+    trailing NUL and no interpolation; the value is ``{ptr, len}`` over a
+    ``.rdata`` blob with static lifetime, exactly like a :class:`StringLit`
+    but with the slice type instead of ``نص``.
+    """
+
+    value: bytes
+
+
+@dataclass
 class CharLit(Expr):
     """``'ح'`` -- one Unicode scalar, type ``حرف`` (4 bytes)."""
 
@@ -1376,7 +1415,7 @@ class CatchBinding(Node):
 
 @dataclass
 class OrElse(Expr):
-    """``س والا ق`` -- or-else on an optional or a result (Part 3 §6 level 14).
+    """``س والا ق`` -- or-else on an optional or a result (Part 3 §6 level 15).
 
     ``rhs`` is either an :class:`Expr` (a value or a :class:`Block`) or a
     :class:`CatchBinding`.  ``والا رجّع …`` / ``والا اخرج …`` / ``والا كمّل`` are
@@ -1400,11 +1439,12 @@ class Some(Expr):
 class Intrinsic(Expr):
     """``@اسم(…)`` in expression position (Part 2 §9.5).
 
-    عين-٠ implements ``@حجم @محاذاة @إزاحة @فسّر @ضيّق @مش_مهيأ @فخ``
-    ``@جمع_بفيض @طرح_بفيض @ضرب_بفيض @اقرا_متقلب @اكتب_متقلب @هاش`` -- Part 6 §2.9
-    in the spelling of the revised Part 2 §9.5; see ARCHITECTURE.md §14.
-    Arguments that denote types arrive as expressions the checker
-    reinterprets, exactly as for :class:`Index`.
+    عين-٠ implements ``@حجم @محاذاة @إزاحة @فسّر @ضيّق @مش_مهيأ @فخ @هاش``
+    ``@جمع_بفيض @طرح_بفيض @ضرب_بفيض @اقرا_متقلب @اكتب_متقلب`` and the seven bit
+    intrinsics ``@عدّ_أصفار_البداية @عدّ_أصفار_النهاية @عدّ_الواحدات @لف_شمال``
+    ``@لف_يمين @اقلب_بايتات @ضرب_عالي`` (Part 6 §2.9).  Arguments that denote
+    types arrive as expressions the checker reinterprets, exactly as for
+    :class:`Index`.
     """
 
     name: str
