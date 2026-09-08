@@ -223,12 +223,12 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
   <div class="hero-grid">
     <div class="hero-copy">
       <p class="lede">A systems programming language whose keywords are Egyptian Arabic, written right&#8209;to&#8209;left, compiled straight to native machine code &mdash; no virtual machine, no garbage collector.</p>
-      <p class="measure">It is meant to do the work C++ does: kernels, drivers, runtimes, compilers. The reference compiler will be written in عين itself. The first target is an arm64 Windows laptop, and the toolchain already emits real executables that run on it.</p>
+      <p class="measure">It is meant to do the work C++ does: kernels, drivers, runtimes, compilers. The reference compiler will be written in عين itself. The first target is an arm64 Windows laptop, and the bootstrap compiler already turns the program on the right into an executable that runs on it.</p>
       <div class="badges">
-        <span class="badge on">arm64 PE &mdash; running</span>
-        <span class="badge">x64 &middot; planned</span>
-        <span class="badge">Linux &middot; macOS &middot; planned</span>
-        <span class="badge on">322 tests passing</span>
+        <span class="badge on">compiles &amp; runs on arm64 Windows</span>
+        <span class="badge on">144 programs passing</span>
+        <span class="badge on">1,211 tests</span>
+        <span class="badge">x64 &middot; Linux &middot; macOS &middot; planned</span>
       </div>
     </div>
 
@@ -240,7 +240,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 }</pre>
       </div>
       <div class="out">أهلا يا دنيا <b>&nbsp;&nbsp;&larr; exit 0</b></div>
-      <p class="note" style="margin-top:12px">Read it right to left: <em>daala ibda&#700;</em> &mdash; &ldquo;function: begin.&rdquo; <span class="ar">اطبع</span> (<em>itba&#700;</em>) is &ldquo;print.&rdquo;</p>
+      <p class="note" style="margin-top:12px">Read it right to left: <em>daala ibda&#700;</em> &mdash; &ldquo;function: begin.&rdquo; <span class="ar">اطبع</span> (<em>itba&#700;</em>) is &ldquo;print.&rdquo; That output is real: the bootstrap compiler produced a 5&nbsp;KB native executable and Windows ran it.</p>
     </div>
   </div>
 </header>
@@ -727,11 +727,23 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
   </div>
 
   <div class="proof">
-    <div class="pcard"><div class="big">322</div><div class="lab">tests passing on both Python 3.11 and 3.14</div></div>
+    <div class="pcard"><div class="big">1,211</div><div class="lab">tests passing on both Python 3.11 and 3.14</div></div>
     <div class="pcard"><div class="big">492,997</div><div class="lab">encoder cases cross-checked against two independent references</div></div>
-    <div class="pcard"><div class="big">51</div><div class="lab">golden programs written in عين, awaiting the compiler that runs them</div></div>
+    <div class="pcard"><div class="big">144</div><div class="lab">programs written in عين, compiled and run natively</div></div>
     <div class="pcard"><div class="big">0</div><div class="lab">external tools required: no C compiler, no assembler, no linker</div></div>
   </div>
+
+  <h3 style="margin:34px 0 12px">A program the compiler had never seen</h3>
+  <p class="measure" style="margin-bottom:16px">This one is worth singling out. It reads an arithmetic expression written in Arabic-Indic digits, tokenizes it into a tagged union, and evaluates it with a recursive-descent parser that honours precedence and parentheses &mdash; roughly the shape of the compiler that will eventually replace this one, written in the language it compiles.</p>
+  <div class="code">
+    <div class="code-head"><span>36_expr_eval.عين</span><span>tokenizer + evaluator, run natively</span></div>
+<pre class="ltr">$ py -3.14 ain0.py <span class="k">شغّل</span> tests/programs/36_expr_eval.عين
+
+<span class="s">٢+٣*٤ = 14</span>
+<span class="s">(٢+٣)*٤ = 20</span>
+<span class="s">١٠+٢*(٣+٤) = 24</span></pre>
+  </div>
+  <p class="note" style="margin-top:12px">Precedence and parentheses are correct, and the digits are Arabic-Indic all the way through the lexer it defines.</p>
 </section>
 
 <!-- ══════════════════════════ 06 ══════════════════════════ -->
@@ -753,20 +765,20 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
       <div class="mile-b"><div class="mile-t">Machine-level foundation</div><div class="mile-d">AArch64 encoder, assembler, PE writer, and two independent oracles. Hand-assembled programs run natively.</div></div>
       <div class="mile-e">done</div>
     </div>
-    <div class="mile">
+    <div class="mile is-done">
       <div class="mile-id">M1</div>
-      <div class="mile-b"><div class="mile-t">Stage-0 front end</div><div class="mile-d">Lexer, parser and checker for the bootstrap subset, with golden dumps and exact-diagnostic tests.</div></div>
-      <div class="mile-e">25&ndash;35 d</div>
+      <div class="mile-b"><div class="mile-t">Stage-0 front end</div><div class="mile-d">Lexer, parser and checker for the bootstrap subset. Arabic spelling normalization, both digit scripts, generics by monomorphization, exhaustiveness checking, diagnostics in Egyptian Arabic with source carets.</div></div>
+      <div class="mile-e">done</div>
     </div>
-    <div class="mile">
+    <div class="mile is-done">
       <div class="mile-id">M2</div>
-      <div class="mile-b"><div class="mile-t">Stage-0 code generation and core library</div><div class="mile-d">Hello world through structs, unions, generics, defer and error propagation, then the library the compiler itself needs.</div></div>
-      <div class="mile-e">40&ndash;55 d</div>
+      <div class="mile-b"><div class="mile-t">Stage-0 code generation and core library</div><div class="mile-d">Structs, tagged unions, optionals, results with propagation, defer, generics, slices, hash maps and foreign calls, all reaching native code. The core library is written in عين itself.</div></div>
+      <div class="mile-e">done</div>
     </div>
     <div class="mile">
       <div class="mile-id">M3</div>
-      <div class="mile-b"><div class="mile-t">Tools to build apps on this laptop</div><div class="mile-d">The command line, test runner, editor support for right-to-left source, and the formatter.</div></div>
-      <div class="mile-e">15&ndash;20 d</div>
+      <div class="mile-b"><div class="mile-t">Tools to build apps on this laptop</div><div class="mile-d">The command line and test runner exist. Still to come: the formatter, and polishing the right-to-left editor support.</div></div>
+      <div class="mile-e">part done</div>
     </div>
     <div class="mile">
       <div class="mile-id">M4</div>
@@ -821,8 +833,8 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
   <div class="snip">
     <div class="snip-copy">
       <h3>Written and committed</h3>
-      <p>The specification is seven chapters: overview, lexical structure, grammar, semantics, samples, the bootstrap subset, and the core library. The machine-level foundation is finished and tested. Forty-five golden test programs are written and waiting.</p>
-      <p class="note">The stage-0 compiler front end and code generator are being built now, against those tests.</p>
+      <p>The specification is seven chapters: overview, lexical structure, grammar, semantics, samples, the bootstrap subset, and the core library. The bootstrap compiler is about 15,300 lines of Python, and the core library about 1,800 lines of عين.</p>
+      <p class="note">Next is the milestone that matters: rewriting the compiler in عين, then compiling it with itself until the output stops changing.</p>
     </div>
     <div>
       <div class="code">
@@ -830,11 +842,15 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 <pre class="ltr"><span class="d">docs/spec/</span>        seven chapters, the authority
 <span class="d">docs/roadmap.md</span>   milestones, decisions, risks
 <span class="d">bootstrap/ain/</span>   stage-0 compiler <span class="c">(python)</span>
-  <span class="d">backend/arm64/</span> encoder, assembler
-  <span class="d">backend/pe.py</span>  windows executable writer
-<span class="d">bootstrap/مكتبة٠/</span> core library, written in عين
-<span class="d">bootstrap/tests/</span> 322 unit tests
-  <span class="d">programs/</span>      45 golden programs in عين
+  <span class="d">lexer.py</span>       <span class="n">1000</span>  normalization, digits, newlines
+  <span class="d">parser.py</span>      <span class="n">2024</span>  recursive descent + Pratt
+  <span class="d">check.py</span>       <span class="n">6044</span>  types, generics, exhaustiveness
+  <span class="d">codegen.py</span>     <span class="n">4468</span>  arm64 stack machine
+  <span class="d">backend/arm64/</span>       encoder, assembler, runtime
+  <span class="d">backend/pe.py</span>        windows executable writer
+<span class="d">bootstrap/مكتبة٠/</span> <span class="n">1817</span>  core library, written in عين
+<span class="d">bootstrap/tests/</span> <span class="n">1211</span>  tests
+  <span class="d">programs/</span>       <span class="n">144</span>  programs in عين, run natively
 <span class="d">tools/vscode-ain/</span> right-to-left editor support
 <span class="d">examples/</span>        أهلا.عين, جولة.عين</pre>
       </div>
@@ -843,20 +859,23 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 
   <div class="snip" style="margin-top:30px">
     <div class="snip-copy">
-      <h3>What building a program will look like</h3>
-      <p>One command, no toolchain to install, a native executable out the other side. The verbs are Egyptian imperatives: <span class="ar">ابني</span> build it, <span class="ar">شغّل</span> run it, <span class="ar">اختبر</span> test it, <span class="ar">نسّق</span> format it.</p>
+      <h3>Building a program today</h3>
+      <p>One command, no toolchain to install, a native executable out the other side. The verbs are Egyptian imperatives: <span class="ar">ابني</span> build it, <span class="ar">شغّل</span> run it, <span class="ar">اختبر</span> test it.</p>
+      <p class="note">These work now. The last two lines are what the command becomes once the compiler is written in عين and no longer needs Python.</p>
     </div>
     <div>
       <div class="code">
-        <div class="code-head"><span>the command line</span><span>stage 0</span></div>
-<pre class="ltr">py -3.14 ain0.py <span class="k">ابني</span> أهلا.عين -o أهلا.exe
-py -3.14 ain0.py <span class="k">شغّل</span> أهلا.عين
-py -3.14 ain0.py <span class="k">اختبر</span> tests/programs
+        <div class="code-head"><span>the command line</span><span>working today</span></div>
+<pre class="ltr">$ py -3.14 ain0.py <span class="k">ابني</span> أهلا.عين -o أهلا.exe
+$ ./أهلا.exe
+<span class="s">أهلا يا دنيا</span>
 
-<span class="c"># and once the compiler is written in itself</span>
-<span class="k">عين ابني</span> أهلا.عين
-<span class="k">عين شغّل</span> أهلا.عين
-<span class="k">عين نسّق</span> .</pre>
+$ py -3.14 ain0.py <span class="k">شغّل</span> أهلا.عين
+$ py -3.14 ain0.py <span class="k">اختبر</span> tests/programs
+
+<span class="c"># once the compiler is written in itself</span>
+$ <span class="k">عين ابني</span> أهلا.عين
+$ <span class="k">عين نسّق</span> .</pre>
       </div>
     </div>
   </div>
