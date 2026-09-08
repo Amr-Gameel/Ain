@@ -23,20 +23,28 @@ from .diagnostics import DiagnosticBag
 from .lexer import lex
 from .parser import parse
 from .source import SourceMap
+from .tokens import normalize_identifier
 
 __all__ = [
     "LIBRARY_DIR_NAME",
     "LIBRARY_ENV_VAR",
+    "PACKAGE_FILE",
     "SOURCE_EXTENSIONS",
     "library_root",
+    "package_root",
     "is_library_path",
     "load_prelude",
     "load_modules",
     "module_file",
+    "module_path_for",
 ]
 
 #: The directory the shipped library lives in, beside ``ain0.py``.
 LIBRARY_DIR_NAME = "مكتبة٠"
+
+#: Part 4 §18: the package manifest.  The package root is the nearest ancestor
+#: directory of the root file that holds one.
+PACKAGE_FILE = "عين.حزمة"
 
 #: Part 4 §18: an override for the library location.
 LIBRARY_ENV_VAR = "عين_مكتبة"
@@ -52,6 +60,25 @@ def library_root() -> str:
         return os.path.abspath(override)
     here = os.path.dirname(os.path.abspath(__file__))          # …/bootstrap/ain
     return os.path.join(os.path.dirname(here), LIBRARY_DIR_NAME)
+
+
+def package_root(entry_path: str) -> str:
+    """The package root of ``entry_path`` (Part 4 §18).
+
+    The nearest ancestor directory of the root file that contains a
+    ``عين.حزمة`` manifest; when there is none, the root file's own directory.
+    That is what lets a program in ``مترجم/اختبارات/`` say ``هات رموز`` and
+    reach ``مترجم/رموز.عين``.
+    """
+    own = os.path.dirname(os.path.abspath(entry_path))
+    current = own
+    while True:
+        if os.path.isfile(os.path.join(current, PACKAGE_FILE)):
+            return current
+        parent = os.path.dirname(current)
+        if parent == current:
+            return own
+        current = parent
 
 
 def is_library_path(path: str) -> bool:
@@ -102,11 +129,68 @@ def load_prelude(source_map: SourceMap, diags: DiagnosticBag) -> list[ast.Module
         return []
     modules: list[ast.Module] = []
     for path in _source_files(root):
-        module_path = SourceMap.module_path_for(root, path)
+        module_path = module_path_for(root, path)
         parsed = _parse_one(path, module_path, source_map, diags)
         if parsed is not None:
             modules.append(parsed)
     return modules
+
+
+def module_path_for(root: str, path: str) -> str:
+    """The module path of ``path`` with every segment **folded** (Part 2 §2.1).
+
+    A module path is a run of identifiers, and ``هات أدوات`` reaches the checker
+    already folded to ``ادوات``; a module whose file is spelled ``أدوات.عين``
+    must therefore register under the same folded key or nothing can import it.
+    """
+    dotted = SourceMap.module_path_for(root, path)
+    return ".".join(normalize_identifier(part) for part in dotted.split("."))
+
+
+def _folded_child(directory: str, segment: str, want_dir: bool) -> str | None:
+    """The entry of ``directory`` whose **folded** name is ``segment``.
+
+    A module path segment is an identifier, so ``هات أدوات`` arrives folded to
+    ``ادوات`` (Part 2 §2.1) while the file on disk is still spelled ``أدوات.عين``.
+    Comparing raw names would make such a module unreachable, so the exact match
+    is tried first and this scan is the fallback.
+    """
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return None
+    for name in names:
+        path = os.path.join(directory, name)
+        if want_dir:
+            if os.path.isdir(path) and normalize_identifier(name) == segment:
+                return path
+            continue
+        stem, extension = os.path.splitext(name)
+        if (
+            extension in SOURCE_EXTENSIONS
+            and os.path.isfile(path)
+            and normalize_identifier(stem) == segment
+        ):
+            return path
+    return None
+
+
+def _folded_module_file(root: str, parts: list[str]) -> str | None:
+    """``module_file`` again, matching every segment by its folded key."""
+    directory = root
+    for segment in parts[:-1]:
+        found = _folded_child(directory, segment, want_dir=True)
+        if found is None:
+            return None
+        directory = found
+    last = parts[-1]
+    found = _folded_child(directory, last, want_dir=False)
+    if found is not None:
+        return found
+    sub = _folded_child(directory, last, want_dir=True)     # أ/ب/ب.عين
+    if sub is not None:
+        return _folded_child(sub, last, want_dir=False)
+    return None
 
 
 def module_file(root: str, dotted: str) -> str | None:
@@ -121,7 +205,7 @@ def module_file(root: str, dotted: str) -> str | None:
         candidate = os.path.join(base, parts[-1] + extension)
         if os.path.isfile(candidate):
             return candidate
-    return None
+    return _folded_module_file(root, parts)
 
 
 def load_modules(
@@ -134,8 +218,8 @@ def load_modules(
 ) -> tuple[list[ast.Module], SourceMap, DiagnosticBag]:
     """Parse ``entry_path`` and everything it reaches through ``هات``.
 
-    ``root`` is the package root (default: the entry file's own directory,
-    Part 4 §18).  The prelude is loaded first when ``with_prelude`` is true, so
+    ``root`` is the package root (default: :func:`package_root` of the entry
+    file, Part 4 §18).  The prelude is loaded first when ``with_prelude`` is true, so
     the returned list is in the order :func:`ain.check.check` wants: library
     modules, then user modules (the entry module first, then breadth-first over
     its ``هات``).  ``check`` finds the entry function by name, not by position.
@@ -145,12 +229,12 @@ def load_modules(
     """
     smap = source_map if source_map is not None else SourceMap()
     bag = diags if diags is not None else DiagnosticBag()
-    package_root = os.path.abspath(root or os.path.dirname(os.path.abspath(entry_path)))
+    root_dir = os.path.abspath(root) if root else package_root(entry_path)
 
     modules: list[ast.Module] = load_prelude(smap, bag) if with_prelude else []
     seen = {module.path for module in modules}
 
-    entry_module_path = SourceMap.module_path_for(package_root, entry_path)
+    entry_module_path = module_path_for(root_dir, entry_path)
     user: list[ast.Module] = []
     queue: list[tuple[str, str]] = [(os.path.abspath(entry_path), entry_module_path)]
     while queue:
@@ -166,7 +250,7 @@ def load_modules(
             target = imported.dotted
             if target in seen:
                 continue
-            found = module_file(package_root, target)
+            found = module_file(root_dir, target)
             if found is not None:
                 queue.append((found, target))
     return modules + user, smap, bag

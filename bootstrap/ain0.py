@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """عين-٠ — the stage-0 compiler's command line (ARCHITECTURE §12).
 
-    py -3.14 ain0.py ابني ملف.عين -o out.exe
+    py -3.14 ain0.py ابني ملف.عين --ناتج out.exe
     py -3.14 ain0.py شغّل ملف.عين
     py -3.14 ain0.py افحص ملف.عين
+    py -3.14 ain0.py مساعدة
+
+Every verb and option has an Egyptian Arabic name (docs/سياسة-اللغة.md §3); the
+older English spellings still resolve as hidden aliases.  See ``ain/driver.py``.
 """
 
 from __future__ import annotations

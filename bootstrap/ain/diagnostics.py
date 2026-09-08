@@ -864,7 +864,7 @@ def pair_binding_needs_map(span: Span) -> Diagnostic:
         "error",
         "«لكل (م، ق)» مش بينفع غير مع قاموس",
         span,
-        notes=["مفيش tuples في عين-٠؛ الشكل ده بيربط المفتاح والقيمة على طول"],
+        notes=["مفيش أزواج (tuples) في عين-٠؛ الشكل ده بيربط المفتاح والقيمة على طول"],
         code="pair-binding-needs-map",
     )
 
@@ -1011,7 +1011,7 @@ def ffi_unsafe_type(type_name: str, span: Span) -> Diagnostic:
 
 def not_a_type(span: Span) -> Diagnostic:
     """Part 3 §7.3: a bracket item or intrinsic argument that is not a type."""
-    return Diagnostic("error", "متوقع نوع هنا", span, code="not-a-type")
+    return Diagnostic("error", "مستني نوع هنا", span, code="not-a-type")
 
 
 def not_generic(name: str, span: Span) -> Diagnostic:
