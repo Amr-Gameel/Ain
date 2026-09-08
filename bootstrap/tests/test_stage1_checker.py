@@ -21,8 +21,9 @@ What is deliberately **not** compared, and why:
     compared, the names are not.
 
 diagnostic *wording*
-    Only the stable ASCII ``code`` is compared, in order.  The Arabic text is
-    covered by the golden programs.
+    Only the stable ASCII ``code`` is compared here, in order.  The Egyptian
+    text, the span, the caret and the notes are compared -- over this same
+    corpus -- by ``test_stage1_diagnostics``.
 
 Building the tool needs stage 0; *running* it needs a Windows arm64 host, so
 elsewhere the test compiles the tool (which still catches a stage-1 source that
@@ -67,7 +68,10 @@ TIMEOUT = 300.0
 #: ``مترجم/اختبارات/لقيمات/`` holds deliberately broken lexer fixtures; they are
 #: not programs and neither stage can load them as a root file.
 SKIP_NAMES: set[str] = set()
-SKIP_DIRS = {"لقيمات"}
+SKIP_DIRS = {"لقيمات", "صفات"}
+#: ``مترجم/اختبارات/صفات/`` are stage-1 trait programs: they use `صفة`,
+#: `طبّق … على`, bounds and `أي صفة`, which stage 0 does not parse at all.
+#: Stage 1 owns them; ``test_stage1_traits.py`` is their runner.
 
 
 def flag(value: object) -> str:

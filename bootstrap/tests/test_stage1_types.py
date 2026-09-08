@@ -137,6 +137,12 @@ def stage0_dump(path: str) -> tuple[list[str], list[str]] | None:
     return lines, argv
 
 
+#: ``مترجم/اختبارات/صفات/`` are stage-1 trait programs: they use `صفة`,
+#: `طبّق … على`, bounds and `أي صفة`, which stage 0 does not parse at all.
+#: Stage 1 owns them; ``test_stage1_traits.py`` is their runner.
+SKIP_DIRS = {"صفات"}
+
+
 def corpus() -> list[str]:
     """Every ``.عين`` file worth laying out twice, in a stable order."""
     roots = [
@@ -147,7 +153,7 @@ def corpus() -> list[str]:
     found: list[str] = []
     for root in roots:
         for directory, subdirs, names in os.walk(root):
-            subdirs.sort()
+            subdirs[:] = sorted(d for d in subdirs if d not in SKIP_DIRS)
             for name in sorted(names):
                 if name.endswith(SOURCE_EXTENSIONS):
                     found.append(os.path.join(directory, name))
