@@ -46,6 +46,10 @@ PROGRAMS = os.path.join(HERE, "programs")
 #: Programs written to break the compiler rather than to show it off; they use
 #: the same header format and are discovered too, under this name prefix.
 ADVERSARIAL = "adversarial"
+#: The stage-1 compiler's own tests (``مترجم/اختبارات/``).  Same header format,
+#: same runner -- Part 6 §7 wants one corpus for every stage.
+STAGE1_TESTS = os.path.join(os.path.dirname(ROOT), "مترجم", "اختبارات")
+STAGE1_PREFIX = "مترجم_"
 SOURCE_EXTENSIONS = (".عين", ".ain")
 TIMEOUT = 10.0
 
@@ -138,6 +142,7 @@ def discover() -> list[tuple[str, str]]:
     found += _discover_in(
         os.path.join(PROGRAMS, ADVERSARIAL), prefix=ADVERSARIAL + "_"
     )
+    found += _discover_in(STAGE1_TESTS, prefix=STAGE1_PREFIX)
     return found
 
 
@@ -163,9 +168,9 @@ def selected(name: str) -> bool:
     ranges = _selection()
     if ranges is None:
         return True
-    if name.startswith(ADVERSARIAL + "_"):
-        # ``AIN_TESTS`` names numbers in the main sequence; the adversarial
-        # programs are not in it, so a selection excludes them.
+    if name.startswith(ADVERSARIAL + "_") or name.startswith(STAGE1_PREFIX):
+        # ``AIN_TESTS`` names numbers in the main sequence; the adversarial and
+        # stage-1 programs are not in it, so a selection excludes them.
         return False
     head = name.split("_", 1)[0]
     try:
