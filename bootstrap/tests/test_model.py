@@ -605,6 +605,11 @@ class TestTypeIdentityAndGenerics(unittest.TestCase):
         self.assertTrue(arabic.isascii())
         self.assertEqual(arabic, T.ascii_symbol("قايمة.جديد$نص"))
         self.assertNotEqual(arabic, T.ascii_symbol("قايمة.جديد$ص٣٢"))
+        # The stage-1 compiler hashes export names too (أنواع.رمز_لاتيني), and
+        # the two must agree or one exported symbol would have two names.  This
+        # pins the shared answer: FNV-1a over the UTF-8 bytes, 16 lowercase hex
+        # digits.  Verified against the عين implementation by running both.
+        self.assertEqual(arabic, "ain_44afccdbce5fa772")
 
     def test_unify_outermost_structure(self) -> None:
         t = T.TypeVar("ت")

@@ -1081,14 +1081,21 @@ def ascii_symbol(symbol: str, prefix: str = "ain_") -> str:
     """An ASCII-only name for a symbol that must appear in the image.
 
     ASCII symbols pass through unchanged (an ``@اسم("WriteFile")`` link name);
-    anything else becomes ``prefix`` plus 16 hex digits of BLAKE2b over the
+    anything else becomes ``prefix`` plus 16 hex digits of FNV-1a over the
     UTF-8 bytes, which is stable across runs and platforms (Part 4 §18: "hashed
     to ASCII for object files").
     """
     if symbol.isascii():
         return symbol
-    digest = hashlib.blake2b(symbol.encode("utf-8"), digest_size=8).hexdigest()
-    return f"{prefix}{digest}"
+    # FNV-1a over the UTF-8 bytes, to the letter of what the stage-1 compiler
+    # does (``أنواع.هاش_ثابت``).  It used to be BLAKE2b here, which no image
+    # ever exposed because stage 0 rejects ``@تصدير`` outright -- but the two
+    # compilers documenting one function and computing two different answers is
+    # a trap for whoever reaches it first, so they now agree.
+    digest = 0xCBF29CE484222325
+    for byte in symbol.encode("utf-8"):
+        digest = ((digest ^ byte) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return f"{prefix}{digest:016x}"
 
 
 # --------------------------------------------------------------------------- #
