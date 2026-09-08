@@ -472,8 +472,13 @@ on a Defer statement:     frames[-1].append(defer)      # no code emitted here
 on reaching the end of a Block (fall-through):
                           emit frames[-1] reversed, non-errdefer only
                           frames.pop()
-on رجّع:                   emit every frame reversed, innermost first,
-                          non-errdefer only, up to the function frame
+on رجّع:                   emit every frame reversed, innermost first, up to
+                          the function frame. In a function returning
+                          «ت والا غ» whose frames hold a «بعدين لو مشكلة»,
+                          the value is parked in ret_slot first and its **tag
+                          is tested at run time** (Part 4 §20): tag 1 replays
+                          errdefer and plain bodies interleaved, tag 0 replays
+                          the plain ones only. Two inline copies, one branch.
 on اخرج / كمّل:            emit every frame reversed down to (and including)
                           the loop body's frame
 on the مشكلة exit of ؟:    emit every frame reversed, **both** errdefer and
@@ -508,7 +513,7 @@ Every operation that can fail at run time gets a `TrapSite` from
 | `Call` to `أكيد` | `UNWRAP_NONE` / `UNWRAP_ERROR` |
 | `Call` to `اتأكد` / `وقّف` | `ASSERT` / `PANIC` |
 | `Cast` float→int, `@ضيّق`, `ن زي حرف` | `FLOAT_TO_INT`, `NARROW`, `INT_TO_CHAR` |
-| `Match` exhaustive only through a guard | `NO_MATCH` |
+| `Match` exhaustive only through a guard | `NO_MATCH` — a **backstop**: the checker rejects a `شوف` that is exhaustive only through guards, so a chain that reaches the fall-through always has an unguarded catch-all before it and the site is currently unreachable. It is allocated and emitted anyway, so a future relaxation of the exhaustiveness rule cannot fall off the end of a match |
 | a null `*ت؟` where a value was required | `NULL_POINTER` |
 | `@فخ()` | `UNREACHABLE` |
 
@@ -560,7 +565,11 @@ installed, spins on `brk`/`wfi`.
   * a literal `str` piece → `WritePiece(string_id, length)`;
   * an `InterpPart` → `WriteValue(expr, ty, radix, upper, arabic)`, where `ty` is
     the already-checked type of `expr` and `radix` is 10, or 16 for the `x`
-    specification (the only one عين-٠ accepts, Part 6 §2.1). `ty` may be any
+    specification (the only one عين-٠ accepts, Part 6 §2.1). A **pointer**
+    defaults to radix 16 and the checker puts a `WritePiece("0x")` in front of
+    it, so Part 6 §2.10's `0x` plus lowercase hex is a lowering and not a new
+    runtime routine; `{م:x}` on a pointer asks for the same thing and is
+    accepted. `ty` may be any
     integer type — `مقاس` and `فرق` included — `نص`, `حرف`, `منطقي` or a
     pointer; anything else is a checker error (Part 6 §2.10 *Decision*). With
     radix 16 a negative signed value prints the two's-complement bits of its
@@ -574,7 +583,8 @@ installed, spins on `brk`/`wfi`.
   ends with one `WriteFile`; nothing allocates (Part 4 §12). It emits one
   formatting helper per value type it actually sees:
   `عين.اطبع_عدد`, `عين.اطبع_عدد_١٦`, `عين.اطبع_نص`, `عين.اطبع_حرف`,
-  `عين.اطبع_منطقي`, `عين.اطبع_مؤشر`.
+  `عين.اطبع_منطقي` (a pointer reuses `عين.اطبع_عدد_١٦` behind the
+  checker's `0x` piece, so there is no separate `عين.اطبع_مؤشر`).
 * `اطبع` / `اكتب` / `اطبع_خطأ` are compiler-known (§9): the checker rewrites the
   call into the same `list[FormatOp]`, appending a `WritePiece` of `"\n"` for
   `اطبع` and `اطبع_خطأ`, and records which handle to write to.
@@ -728,8 +738,12 @@ Any other `//` line before the first declaration is an ordinary comment and is
 ignored by the runner; a directive is recognized by its exact prefix.
 
 `bootstrap/tests/test_programs.py` discovers every `.عين` file directly in that
-directory and every `NN_name/main.عين`, and generates one `unittest` case per
-test. Each case:
+directory and every `NN_name/main.عين`, plus everything in the
+`adversarial/` sub-directory (under test names prefixed `adversarial_`), and
+generates one `unittest` case per test. `adversarial/` holds programs written to
+*break* the compiler rather than to show it off — `tests/programs/adversarial/README.md`
+is its home, and `tests/run_adversarial.py` runs just that directory with one
+line per program. Each case:
 
 1. compiles the entry file to a temp directory with the real driver (a directory
    test's own directory is its package root, so `هات` resolves inside it);

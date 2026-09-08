@@ -66,6 +66,7 @@ __all__ = [
     "TrapTable",
     "EntryKind",
     "ENTRY_ERROR_TYPES",
+    "entry_error_ok",
     "Program",
     "TRAP_STUB_SYMBOL",
     "TRAP_BRK_IMM",
@@ -351,6 +352,10 @@ class FnInstance:
     no_return: bool = False
     #: ``@بدون_فحص`` -- integer overflow wraps instead of trapping (Part 4 §2).
     unchecked_arith: bool = False
+    #: ``@مدمج`` -- a body-less declaration in the shipped library whose machine
+    #: code the code generator supplies (Part 6 §2.9).  It is the only kind of
+    #: :class:`FnInstance` whose ``body`` may be ``None``.
+    is_builtin: bool = False
     #: ``@قسم("…")`` -- the section this function goes in (default ``.text``).
     section: str = ".text"
     #: Filled by the code generator.
@@ -566,6 +571,21 @@ class EntryKind(Enum):
 ENTRY_ERROR_TYPES: frozenset[str] = frozenset({"نص", "مشكلة_ذاكرة", "مشكلة_ملف"})
 
 
+def entry_error_ok(ty: Type) -> bool:
+    """Is ``ty`` a ``غ`` the عين-٠ entry stub knows how to print (ruling 12)?
+
+    A *nominal* prelude error is matched by its declared **name**: the library
+    puts ``مشكلة_ملف`` in ``نظام.ملفات`` and ``مشكلة_ذاكرة`` in ``نواة``, so
+    :meth:`ain.types.Type.key` gives ``نظام.ملفات.مشكلة_ملف`` while Part 4 §19
+    and :data:`ENTRY_ERROR_TYPES` name the type the way the programmer writes
+    it.  ``نص`` has no declaration and is matched by its key.
+    """
+    name = getattr(ty, "name", "")
+    if isinstance(ty, (StructType, UnionType)) and name:
+        return name in ENTRY_ERROR_TYPES
+    return ty.key() in ENTRY_ERROR_TYPES
+
+
 @dataclass
 class Program:
     """Everything the back end needs, and nothing it does not.
@@ -648,7 +668,7 @@ class Program:
             if fn.symbol in seen:
                 problems.append(f"duplicate function symbol {fn.symbol!r}")
             seen.add(fn.symbol)
-            if fn.body is None:
+            if fn.body is None and not fn.is_builtin:
                 problems.append(f"{fn.symbol!r} has no body")
         for extern in self.externs:
             if extern.symbol in seen:
@@ -667,7 +687,7 @@ class Program:
             elif self.entry_kind is EntryKind.RESULT:
                 if self.entry_error_ty is None:
                     problems.append("a فاضي والا غ entry needs entry_error_ty")
-                elif self.entry_error_ty.key() not in ENTRY_ERROR_TYPES:
+                elif not entry_error_ok(self.entry_error_ty):
                     problems.append(
                         f"the عين-٠ entry stub cannot print {self.entry_error_ty.key()!r}"
                     )

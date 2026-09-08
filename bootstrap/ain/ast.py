@@ -964,11 +964,20 @@ class Assign(Stmt):
     """``مكان op= قيمة``.  ``target`` is ``None`` for the discard form ``_ = ف()``.
 
     Assignment is a statement, never an expression (Part 3 §6).
+
+    ``resolved`` is the one annotation a statement carries: a compound
+    assignment (`+=`, `<<=`, …) performs the arithmetic of Part 4 §2 and so may
+    need a :class:`ain.program.TrapSite` exactly like the :class:`Binary` it
+    stands for.  The checker puts that site here (``None`` means "emit no
+    check", the same convention as :attr:`Expr.resolved`); like every other
+    annotation it is keyword-only, non-comparing and skipped by
+    :func:`walk`/:func:`dump`.
     """
 
     target: Expr | None
     op: AssignOp
     value: Expr
+    resolved: Any = _annot()
 
 
 @dataclass

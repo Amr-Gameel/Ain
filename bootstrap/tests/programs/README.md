@@ -3,8 +3,10 @@
 Whole-compiler tests: complete عين-٠ programs, compiled by the real driver, run,
 and compared against expectations that live **inside the source file**.
 
-`bootstrap/tests/test_programs.py` discovers everything in this directory and
-generates one `unittest` case per test. Part 6 §7 requires the same corpus to run
+`bootstrap/tests/test_programs.py` discovers everything in this directory --
+including the `adversarial/` sub-directory, whose tests are named
+`adversarial_<file stem>` and whose own README explains what belongs there --
+and generates one `unittest` case per test. Part 6 §7 requires the same corpus to run
 against stage 1 and stage 2 as a differential test, so this format is part of the
 deliverable, not a stage-0 convenience: **stage 1 must be able to read it too.**
 

@@ -51,6 +51,7 @@ __all__ = [
     "CharType",
     "UnitType",
     "NeverType",
+    "ErrorType",
     "StrType",
     "PointerType",
     "RefType",
@@ -74,7 +75,7 @@ __all__ = [
     "U8", "U16", "U32", "U64",
     "USIZE", "ISIZE",
     "F32", "F64",
-    "BOOL", "CHAR", "UNIT", "NEVER", "STR",
+    "BOOL", "CHAR", "UNIT", "NEVER", "ERROR", "STR",
     "UNTYPED_INT", "UNTYPED_FLOAT",
     "INT_TYPES",
     "BUILTIN_TYPES",
@@ -96,6 +97,7 @@ __all__ = [
     "is_aggregate",
     "is_zero_sized",
     "is_untyped",
+    "is_error",
     "default_type",
     "is_ffi_safe",
     "passes_indirect",
@@ -242,6 +244,22 @@ class NeverType(Type):
 
     def key(self) -> str:
         return "أبدا"
+
+
+@dataclass(eq=False)
+class ErrorType(Type):
+    """The **poison** type: "a diagnostic was already recorded here".
+
+    ARCHITECTURE §1 says a stage records problems and keeps going, and Part 4
+    §22 wants one message per mistake.  A sub-expression that failed returns
+    this instead of ``فاضي``, and every consumer that would otherwise re-blame
+    it (``coerce``, indexing, field access, a call, interpolation) stays quiet.
+    It is size 0, not spellable in source, and never reaches the code
+    generator -- a program that produces one has errors.
+    """
+
+    def key(self) -> str:
+        return "?"
 
 
 @dataclass(eq=False)
@@ -412,6 +430,16 @@ class FieldInfo:
     align_override: int | None = None
     default: Any = None  # ast.Expr | None
     span: Any = None  # source.Span | None
+    #: the first-seen source spelling (Part 2 §2.1).  ``name`` is the folded
+    #: key, which comparison uses and a *message* must never print: the fold
+    #: strips hamza carriers and maps ``ى`` to ``ي``, so ``رؤية`` folds to the
+    #: non-word ``روية``.  Empty means "same as ``name``".
+    spelling: str = ""
+
+    @property
+    def written(self) -> str:
+        """What to print in a diagnostic."""
+        return self.spelling or self.name
 
 
 @dataclass
@@ -430,10 +458,18 @@ class VariantInfo:
     is_positional: bool = True
     payload_size: int = 0
     payload_align: int = 1
+    #: the first-seen source spelling; see :attr:`FieldInfo.spelling`.
+    spelling: str = ""
+    span: Any = None  # source.Span | None
 
     @property
     def has_payload(self) -> bool:
         return bool(self.fields)
+
+    @property
+    def written(self) -> str:
+        """What to print in a diagnostic."""
+        return self.spelling or self.name
 
 
 # --------------------------------------------------------------------------- #
@@ -589,6 +625,8 @@ BOOL = BoolType()
 CHAR = CharType()
 UNIT = UnitType()
 NEVER = NeverType()
+#: The one poison value; see :class:`ErrorType`.
+ERROR = ErrorType()
 STR = StrType()
 
 UNTYPED_INT = UntypedIntType()
@@ -675,6 +713,11 @@ def is_float(t: Type) -> bool:
 
 def is_numeric(t: Type) -> bool:
     return isinstance(t, (IntType, FloatType, UntypedIntType, UntypedFloatType))
+
+
+def is_error(t: Type) -> bool:
+    """Has a diagnostic already been recorded for the expression of type ``t``?"""
+    return isinstance(t, ErrorType)
 
 
 def is_untyped(t: Type) -> bool:
@@ -771,7 +814,9 @@ def layout(t: Type) -> Layout:
         return 1, 1
     if isinstance(t, CharType):
         return 4, 4
-    if isinstance(t, (UnitType, NeverType)):
+    if isinstance(t, (UnitType, NeverType, ErrorType)):
+        # ``ErrorType`` never reaches the code generator (a program that has one
+        # has errors), but it must not blow up a layout query on the way there.
         return 0, 1
     if isinstance(t, (StrType, SliceType)):
         return 2 * POINTER_SIZE, POINTER_ALIGN

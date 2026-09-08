@@ -816,6 +816,20 @@ class TestProgram(unittest.TestCase):
         p.entry_error_ty = T.StructType("مشكلتي", "م")
         self.assertTrue(any("cannot print" in msg for msg in p.check_invariants()))
 
+    def test_entry_error_ok_matches_a_prelude_error_by_name(self) -> None:
+        # Regression: ``مشكلة_ذاكرة`` is declared in ``نواة`` and ``مشكلة_ملف`` in
+        # ``نظام.ملفات``, so ``Type.key()`` carries the module while ruling 12
+        # names the type the way the programmer writes it.
+        self.assertTrue(prog.entry_error_ok(T.STR))
+        memory = T.UnionType("مشكلة_ذاكرة", module="نواة")
+        self.assertEqual(memory.key(), "نواة.مشكلة_ذاكرة")
+        self.assertNotIn(memory.key(), prog.ENTRY_ERROR_TYPES)
+        self.assertTrue(prog.entry_error_ok(memory))
+        files = T.UnionType("مشكلة_ملف", module="نظام.ملفات")
+        self.assertTrue(prog.entry_error_ok(files))
+        self.assertFalse(prog.entry_error_ok(T.UnionType("مشكلتي", module="س")))
+        self.assertFalse(prog.entry_error_ok(T.S32))
+
     def test_const_values_know_their_size(self) -> None:
         self.assertEqual(prog.ConstInt(T.S32, 7).byte_size, 4)
         self.assertEqual(prog.ConstStr(T.STR, 0, 4).byte_size, 16)

@@ -76,6 +76,7 @@ __all__ = [
     "teh_marbuta_clash",
     "type_mismatch",
     "cannot_convert",
+    "cast_not_allowed",
     "wrong_arg_count",
     "not_callable",
     "immutable_assignment",
@@ -83,6 +84,7 @@ __all__ = [
     "not_a_place",
     "definite_assignment",
     "literal_out_of_range",
+    "read_only_outside_module",
     "non_exhaustive_match",
     "unreachable_arm",
     "unused_result",
@@ -98,6 +100,7 @@ __all__ = [
     "not_constant",
     "missing_entry_point",
     "bad_entry_signature",
+    "entry_takes_no_parameters",
     "bad_entry_error_type",
     "ffi_unsafe_type",
 ]
@@ -670,6 +673,24 @@ def cannot_convert(source: str, target: str, span: Span) -> Diagnostic:
     )
 
 
+def cast_not_allowed(
+    source: str, target: str, span: Span, advice: str = ""
+) -> Diagnostic:
+    """Part 4 §3: the reader *wrote* the cast and it is still not allowed.
+
+    :func:`cannot_convert` is worded for a failed **implicit** conversion and
+    its note ("try ``زي T``") is useless here -- that is exactly what was
+    written.  ``advice`` names the real remedy for the pair.
+    """
+    return Diagnostic(
+        "error",
+        f"مفيش تحويل بـ «زي» من {quote(source)} لـ {quote(target)}",
+        span,
+        notes=[advice] if advice else [],
+        code="cast-not-allowed",
+    )
+
+
 def wrong_arg_count(name: str, expected: int, found: int, span: Span) -> Diagnostic:
     return Diagnostic(
         "error",
@@ -699,6 +720,25 @@ def immutable_assignment(name: str, span: Span, declared: Span | None = None) ->
         span,
         notes=["استعمل «حط» بدل «خلي» لو محتاج تغيّره"],
         code="immutable-assignment",
+    )
+    if declared is not None:
+        diagnostic.with_related(declared, "اتعرّف هنا")
+    return diagnostic
+
+
+def read_only_outside_module(name: str, span: Span, declared: Span | None = None) -> Diagnostic:
+    """Ruling 1 (02 §9.1, 04 §5/§18): ``عام(قراءة)`` is readable everywhere and
+    writable only inside the module that declares it.
+
+    Distinct from :func:`immutable_assignment`, whose fix-it ("write ``حط``")
+    cannot be carried out here -- the declaration is already ``حط``.
+    """
+    diagnostic = Diagnostic(
+        "error",
+        f"{quote(name)} معرّف بـ «عام(قراءة)» فبيتقرا بس بره وحدته",
+        span,
+        notes=["التغيير بيحصل جوه الوحدة اللي معرّفاه"],
+        code="read-only-outside-module",
     )
     if declared is not None:
         diagnostic.with_related(declared, "اتعرّف هنا")
@@ -918,6 +958,22 @@ def bad_entry_signature(found: str, span: Span) -> Diagnostic:
     )
 
 
+def entry_takes_no_parameters(span: Span, generics: bool = False) -> Diagnostic:
+    """Part 4 §19: ``ابدأ`` has no parameters and no type parameters.
+
+    Its own message: :func:`bad_entry_signature` talks about the *return* type
+    and would print a whole function type the reader never wrote.
+    """
+    what = "معاملات نوع" if generics else "معاملات"
+    return Diagnostic(
+        "error",
+        f"«ابدأ» ماخدش {what}",
+        span,
+        notes=["الوسيطات بتيجي من «نظام.وسيطات»"],
+        code="entry-takes-no-parameters",
+    )
+
+
 def bad_entry_error_type(found: str, span: Span) -> Diagnostic:
     """Part 4 §19: in عين-٠ the ``غ`` of ``ابدأ(): فاضي والا غ`` is printable.
 
@@ -943,3 +999,200 @@ def ffi_unsafe_type(type_name: str, span: Span) -> Diagnostic:
         notes=["استعمل مؤشر وطول منفصلين"],
         code="ffi-unsafe-type",
     )
+
+
+# --------------------------------------------------------------------------- #
+# Checker additions (ain/check.py)                                             #
+# --------------------------------------------------------------------------- #
+#
+# Added with the checker, in the same style and with the same rule: the ASCII
+# `code` is the stable identity, the Arabic text may be reworded.
+
+
+def not_a_type(span: Span) -> Diagnostic:
+    """Part 3 §7.3: a bracket item or intrinsic argument that is not a type."""
+    return Diagnostic("error", "متوقع نوع هنا", span, code="not-a-type")
+
+
+def not_generic(name: str, span: Span) -> Diagnostic:
+    return Diagnostic(
+        "error",
+        f"{quote(name)} مش عام، فمالوش وسائط أنواع (generic)",
+        span,
+        code="not-generic",
+    )
+
+
+def wrong_type_arg_count(name: str, expected: int, found: int, span: Span) -> Diagnostic:
+    return Diagnostic(
+        "error",
+        f"{quote(name)} بتاخد {expected} نوع، وانت مديها {found}",
+        span,
+        code="wrong-type-arg-count",
+    )
+
+
+def recursive_type(name: str, span: Span) -> Diagnostic:
+    """Part 4 §6: a type may only contain itself through a pointer."""
+    return Diagnostic(
+        "error",
+        f"النوع {quote(name)} جواه نفسه من غير مؤشر",
+        span,
+        notes=["الرجوع على النوع نفسه بيكون بـ «*النوع؟»"],
+        code="recursive-type",
+    )
+
+
+def private_item(name: str, module: str, span: Span) -> Diagnostic:
+    """Part 4 §18: everything is private to its module unless ``عام``."""
+    return Diagnostic(
+        "error",
+        f"{quote(name)} مش «عام» في وحدة {quote(module)}",
+        span,
+        notes=["زوّد «عام» قدام التعريف لو عايزه يبان بره وحدته"],
+        code="private-item",
+    )
+
+
+def missing_field(type_name: str, names: Sequence[str], span: Span) -> Diagnostic:
+    """Part 4 §5: a struct literal must supply every field without a default."""
+    return Diagnostic(
+        "error",
+        f"ناقص حقول في {quote(type_name)}: {join_arabic(names)}",
+        span,
+        code="missing-field",
+    )
+
+
+def unknown_label(name: str, span: Span, candidates: Sequence[str] = ()) -> Diagnostic:
+    diagnostic = Diagnostic(
+        "error", f"مفيش حلقة اسمها {quote(name)}", span, code="unknown-label"
+    )
+    for guess in suggest(name, candidates, limit=1):
+        diagnostic.with_note(f"قصدك {quote(guess)}؟")
+    return diagnostic
+
+
+def not_in_loop(word: str, span: Span) -> Diagnostic:
+    return Diagnostic(
+        "error", f"{quote(word)} بره أي حلقة", span, code="not-in-loop"
+    )
+
+
+def cannot_infer(what: str, span: Span) -> Diagnostic:
+    """Part 4 §1.4: inference is local, so some places need an annotation."""
+    return Diagnostic(
+        "error",
+        f"مش عارف أستنتج {what} هنا",
+        span,
+        notes=["اكتب النوع صريح"],
+        code="cannot-infer",
+    )
+
+
+def unimplemented(what: str, span: Span | None = None) -> Diagnostic:
+    """A عين-٠ construct the stage-0 checker has not implemented **yet**.
+
+    Distinct from :func:`not_in_subset` (outside عين-٠) and
+    :func:`stage1_feature` (deliberately deferred to stage 1): this one is a
+    hole in the compiler, and every use is a line item in its status report.
+    """
+    return Diagnostic(
+        "error",
+        f"{what}: لسه مش متعمل في مترجم عين-٠",
+        span,
+        code="unimplemented",
+    )
+
+
+# -- optionals, results, بعدين and instantiation (part 2 of the checker) ----- #
+
+
+def return_in_defer(span: Span) -> Diagnostic:
+    """Part 4 §13.1: a deferred statement may not ``رجّع``."""
+    return Diagnostic(
+        "error",
+        "«بعدين» مايقدرش يعمل «رجّع»",
+        span,
+        notes=["الكود المؤجل بيتنسخ قبل كل خروج، فمفيش مكان يرجّع ليه"],
+        code="return-in-defer",
+    )
+
+
+def propagate_optional_in_result(span: Span) -> Diagnostic:
+    """Part 4 §4: ``؟`` on an optional inside a result-returning function."""
+    return Diagnostic(
+        "error",
+        "«؟» على اختيار جوه دالة بترجع نتيجة",
+        span,
+        notes=["اكتب «والا رجّع مشكلة(…)»"],
+        code="propagate-optional-in-result",
+    )
+
+
+def unused_optional(type_name: str, span: Span) -> Diagnostic:
+    """Part 4 §4: an unused optional is a lint, not an error (a result is)."""
+    return Diagnostic(
+        "warning",
+        f"الاختيار {quote(type_name)} اترمى من غير ما يتستعمل",
+        span,
+        notes=["لو ده مقصود اكتب «_ = …»"],
+        code="unused-optional",
+    )
+
+
+def instantiation_too_deep(chain: Sequence[str], span: Span | None) -> Diagnostic:
+    """Part 4 §8: instantiation is limited to 64 nested instantiations."""
+    return Diagnostic(
+        "error",
+        f"التخصيص متداخل أكتر من اللازم: {' ← '.join(chain)}",
+        span,
+        notes=["الحد ٦٤ تخصيص متداخل (٠٤ §٨)"],
+        code="instantiation-too-deep",
+    )
+
+
+def link_failed(reason: str) -> Diagnostic:
+    """The PE writer refused the image ARCHITECTURE §3.4 handed it.
+
+    Always an internal failure -- an undefined symbol, a fixup that does not
+    fit -- but ARCHITECTURE §1 says a stage *records* problems, so it reaches
+    the reader as a diagnostic rather than as a Python traceback.
+    """
+    return Diagnostic(
+        "error",
+        f"الربط فشل: {reason}",
+        None,
+        notes=["دي مشكلة جوّه المترجم نفسه، مش في الكود"],
+        code="link-failed",
+    )
+
+
+def entry_outside_root(name: str, span: Span) -> Diagnostic:
+    """Part 4 §19: ``ابدأ`` must live in the root module."""
+    return Diagnostic(
+        "error",
+        f"{quote(name)} لازم تبقى في وحدة الجذر (الملف اللي في سطر الأوامر)",
+        span,
+        code="entry-outside-root",
+    )
+
+
+__all__ += [
+    "not_a_type",
+    "not_generic",
+    "wrong_type_arg_count",
+    "recursive_type",
+    "private_item",
+    "missing_field",
+    "unknown_label",
+    "not_in_loop",
+    "cannot_infer",
+    "unimplemented",
+    "return_in_defer",
+    "propagate_optional_in_result",
+    "unused_optional",
+    "instantiation_too_deep",
+    "link_failed",
+    "entry_outside_root",
+]

@@ -64,6 +64,7 @@ __all__ = [
     "UNSAFE_SECOND_WORD",
     "CONTEXTUAL_3ALA",
     "CONTEXTUAL_MOSHKELA",
+    "CONTEXTUAL_QERA2A",
     # punctuation
     "PUNCTUATION",
     "PUNCTUATION_BY_LENGTH",
@@ -714,6 +715,10 @@ CONTEXTUAL_3ALA = UNSAFE_FIRST_WORD
 #: The folded key of ``مشكلة``.  It is *not* a keyword: the parser recognizes it
 #: only in the fixed sequence ``بعدين لو مشكلة`` (Part 2 §2.2, Part 3 §3).
 CONTEXTUAL_MOSHKELA = normalize_identifier("مشكلة")
+
+#: The folded key of ``قراءة``.  Not a keyword either: it is the one word the
+#: grammar allows inside ``عام( … )`` (Part 3 §1, ``vis``).
+CONTEXTUAL_QERA2A = normalize_identifier("قراءة")
 
 
 def keyword_lookup(folded: str) -> TokenKind | None:
