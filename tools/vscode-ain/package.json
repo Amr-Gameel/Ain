@@ -1,7 +1,7 @@
 {
   "name": "ain-lang",
   "displayName": "عين (Ain)",
-  "description": "Syntax highlighting and editor defaults for عين (Ain), an Egyptian-Arabic right-to-left systems language.",
+  "description": "تلوين وإعدادات محرر للغة عين: لغة برمجة للأنظمة كلماتها مصري وبتتكتب من اليمين للشمال.",
   "version": "0.1.0",
   "publisher": "ain-lang",
   "license": "MIT",

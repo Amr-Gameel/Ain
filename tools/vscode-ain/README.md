@@ -1,163 +1,152 @@
-# عين (Ain) — VS Code language support
+# عين — دعم محرر VS Code
 
-A dependency-free VS Code extension: a language contribution, a TextMate grammar and
-editor defaults for `.عين` / `.ain` files. There is no build step and no `node_modules` —
-the three JSON files *are* the extension.
+إضافة من غير أي اعتماديات: تعريف اللغة، وقواعد تلوين TextMate، وإعدادات محرر افتراضية لملفات
+`.عين` و`.ain`. مفيش خطوة بناء ومفيش `node_modules` — تلات ملفات JSON **هما** الإضافة.
 
 ```
 tools/vscode-ain/
-├── package.json                  language + grammar contributions, configurationDefaults for [ain]
-├── language-configuration.json   comments, brackets, auto-closing pairs, wordPattern
-├── syntaxes/ain.tmLanguage.json  the grammar (scope source.ain)
+├── package.json                  تعريف اللغة والقواعد، وإعدادات [ain] الافتراضية
+├── language-configuration.json   التعليقات والأقواس والإغلاق التلقائي وشكل الكلمة
+├── syntaxes/ain.tmLanguage.json  قواعد التلوين (النطاق source.ain)
 └── README.md
 ```
 
-## Install
+## التركيب
 
-`code --install-extension` only accepts a `.vsix` file, **not a folder**. Use one of:
+`code --install-extension` بياخد ملف `.vsix` بس، **مش مجلد**. استعمل واحدة من دول:
 
-**1. Copy or symlink into the extensions folder** (then restart VS Code, or run
-`Developer: Reload Window`):
+**١. انسخ المجلد أو اعمله وصلة** جوه مجلد الإضافات، وبعدين اقفل VS Code وافتحه، أو شغّل
+`Developer: Reload Window`:
 
 ```powershell
-# copy
+# نسخ
 Copy-Item -Recurse -Force `
   "$PWD\tools\vscode-ain" "$env:USERPROFILE\.vscode\extensions\ain-lang-0.1.0"
 
-# or link, so edits to the grammar take effect on the next reload (needs Developer Mode
-# or an elevated shell)
+# أو وصلة، عشان أي تعديل في القواعد يشتغل مع أول إعادة تحميل
+# (عايزة وضع المطوّر أو صدفة بصلاحيات مدير)
 New-Item -ItemType SymbolicLink `
   -Path "$env:USERPROFILE\.vscode\extensions\ain-lang-0.1.0" `
   -Target "$PWD\tools\vscode-ain"
 ```
 
-VS Code scans `~/.vscode/extensions` and reads each subfolder's `package.json`, so the
-folder name is a convention rather than a requirement — `ain-lang-0.1.0` (or the
-marketplace form `ain-lang.ain-lang-0.1.0`) keeps it recognizable next to the 25 extensions
-already there. Uninstalling is `Remove-Item -Recurse` on that folder.
+VS Code بيبص على `~/.vscode/extensions` وبيقرا `package.json` بتاع كل مجلد جواه، يعني اسم
+المجلد عُرف مش شرط — `ain-lang-0.1.0` (أو الشكل بتاع السوق `ain-lang.ain-lang-0.1.0`)
+بيخليها واضحة وسط الإضافات التانية. وعشان تشيلها، امسح المجلد ده.
 
-**2. Command palette:** `Developer: Install Extension from Location…` and pick
-`tools/vscode-ain`. Same effect, no shell.
+**٢. من لوحة الأوامر:** `Developer: Install Extension from Location…` واختار `tools/vscode-ain`.
+نفس النتيجة من غير صدفة.
 
-**3. Package a `.vsix`** (needs network the first time; Node 24 is present):
+**٣. اعمل ملف `.vsix`** (عايز نت أول مرة، و Node 24 موجود على الجهاز):
 
 ```powershell
-npx --yes @vscode/vsce package --out ain-lang-0.1.0.vsix   # run inside tools/vscode-ain
+npx --yes @vscode/vsce package --out ain-lang-0.1.0.vsix   # جوه tools/vscode-ain
 code --install-extension .\ain-lang-0.1.0.vsix
 ```
 
-Verify with `Developer: Inspect Editor Tokens and Scopes` on any `.عين` file: the status
-bar should say **عين** and the scopes should read `source.ain`.
+اتأكد إنها اشتغلت بـ`Developer: Inspect Editor Tokens and Scopes` على أي ملف `.عين`: شريط
+الحالة المفروض يقول **عين**، والنطاقات تقول `source.ain`.
 
-## What is highlighted
+## بيلوّن إيه
 
-| Scope | Covers |
+| النطاق | بيغطي إيه |
 |---|---|
 | `keyword.control` | `لو والا طول ما لحد ما لف لكل في اخرج كمّل شوف يبقى رجّع بعدين` |
 | `keyword.declaration` | `خلي حط ثابت دالة نوع يا صفة طبّق على عام هات من باسم بره اتحاد` |
 | `keyword.other` | `على مسؤوليتي ياخد ده أي زي و أو مش فيه` |
 | `constant.language` | `صح غلط مفيش` |
-| `support.type.primitive` | `ص٨ … ط٦٤ ع٣٢ ع٦٤ مقاس فرق بايت منطقي حرف نص فاضي` — both digit scripts (`ص٣٢` and `ص32`) |
-| `constant.numeric` | Western and Arabic-Indic literals with `_`, `٫`, `0x`/`0b`/`0o`, exponents |
-| `string.quoted.double` | `"…"`, `"""…"""`, `خام"…"`, `سي"…"`, `ب"…"`, with `constant.character.escape` and `{…}` as `meta.embedded.expression` |
-| `string.quoted.single` | `'ح'` and `ب'a'` |
-| `comment.line.double-slash` | `//`, plus `///` and `//!` as `.documentation` |
-| `comment.block` | `/* … */`, nested |
-| `entity.name.function` / `entity.name.type` | the name after `دالة` / after `نوع صفة اتحاد` / after the impl-target `على` / after `يا` |
-| `meta.attribute` | `@اسم(…)` and every `@…` intrinsic |
-| `keyword.operator` | the whole Part 2 §6 table, including `≤ ≥ ≠ +% -% *% +| -| *|` and `؟` |
-| `variable.other` | everything else |
+| `support.type.primitive` | `ص٨ … ط٦٤ ع٣٢ ع٦٤ مقاس فرق بايت منطقي حرف نص فاضي` — بنظامَي الأرقام (`ص٣٢` و`ص32`) |
+| `constant.numeric` | الأرقام العربية والإنجليزية، مع `_` و`٫` و`0x`/`0b`/`0o` والأسس |
+| `string.quoted.double` | `"…"` و`"""…"""` و`خام"…"` و`سي"…"` و`ب"…"`، ومعاها `constant.character.escape` و`{…}` كـ`meta.embedded.expression` |
+| `string.quoted.single` | `'ح'` و`ب'a'` |
+| `comment.line.double-slash` | `//`، وكمان `///` و`//!` كـ`.documentation` |
+| `comment.block` | `/* … */`، ومتداخلة |
+| `entity.name.function` / `entity.name.type` | الاسم بعد `دالة` / بعد `نوع صفة اتحاد` / بعد `على` بتاعة التطبيق / بعد `يا` |
+| `meta.attribute` | `@اسم(…)` وكل `@…` |
+| `keyword.operator` | جدول العمليات كله في الجزء ٢ §6، ومنه `≤ ≥ ≠ +% -% *% +| -| *|` و`؟` |
+| `variable.other` | أي حاجة تانية |
 
-**Word boundaries.** TextMate's `\b` is defined over ASCII word characters and does *not*
-work for Arabic: `\bلو\b` matches inside `لوحة`. Every keyword in this grammar is therefore
-wrapped in `(?<![\p{L}\p{M}\p{N}_])…(?![\p{L}\p{M}\p{N}_])`. VS Code's Oniguruma supports
-`\p{…}` and lookbehind, so this is exact — `لوحة`, `مفيش_فيه`, `من_بايتات`, `بعده` and
-`جاي_من` are left alone, and `و` only highlights when it is whitespace-separated
-(Part 2 §6), so `وبعدين` stays one identifier.
+**حدود الكلمة.** `\b` في TextMate متعرّفة على حروف ASCII بس، ومبتشتغلش مع العربي: `\bلو\b`
+بتطابق جوه `لوحة`. فكل كلمة محجوزة هنا متلفوفة في
+`(?<![\p{L}\p{M}\p{N}_])…(?![\p{L}\p{M}\p{N}_])`. محرك Oniguruma بتاع VS Code بيدعم `\p{…}`
+والنظر للورا، فالنتيجة مظبوطة: `لوحة` و`مفيش_فيه` و`من_بايتات` و`بعده` و`جاي_من` مبيتلونوش،
+و`و` مبتتلونش غير لما تكون لوحدها بين مسافتين (الجزء ٢ §6)، يعني `وبعدين` بتفضل اسم واحد.
 
-**Folded spellings.** The compiler normalizes before keyword lookup (Part 2 §2.1), so the
-grammar accepts both the canonical and the folded spelling: `رجّع|رجع`, `كمّل|كمل`,
-`طبّق|طبق`, `يبقى|يبقي`, `دالة|داله`, `صفة|صفه`, `بره|برا|برة`, `فيه|فية`, `أي|اي`,
-`أو|او`, `والا|وإلا|ولا`, `مفيش|مافيش`, and all three folded spellings of `مسؤوليتي`.
+**الإملا المسوّاة.** المترجم بيسوّي الإملا قبل ما يدوّر على الكلمة (الجزء ٢ §2.1)، فالقواعد
+بتقبل الشكلين: `رجّع|رجع` و`كمّل|كمل` و`طبّق|طبق` و`يبقى|يبقي` و`دالة|داله` و`صفة|صفه`
+و`بره|برا|برة` و`فيه|فية` و`أي|اي` و`أو|او` و`والا|وإلا|ولا` و`مفيش|مافيش`، وتلات أشكال
+`مسؤوليتي`.
 
-**`على` is contextual.** It is highlighted as a keyword in exactly the two places the
-language treats it as one: `على مسؤوليتي` (the `UNSAFE` token) and `طبّق [صفة] على نوع`
-(where it is followed by the target type). Everywhere else it is left as an identifier, so
-the name `علي` — and `على` used as a name — is not painted as a keyword.
+**`على` حسب السياق.** بتتلون ككلمة محجوزة في المكانين اللي اللغة بتعاملها فيهم كده بالظبط:
+`على مسؤوليتي`، و`طبّق [صفة] على نوع` (لما يجي بعدها اسم النوع). غير كده بتفضل اسم عادي،
+عشان الاسم `علي` — و`على` لما تكون اسم — ما يتلونوش غلط.
 
-Known grammar limitations, all consequences of TextMate being regular:
+حدود معروفة في القواعد، وكلها ناتجة إن TextMate نظامية (regular):
 
-- user-defined type names in annotations (`ش: شكل`) are `variable.other`, not
-  `entity.name.type`; only declaration sites are recognized;
-- a format specification `{تعبير:مواصفة}` is recognized only when the `:` is the last one
-  before the closing `}` — the spec's depth-zero rule cannot be expressed here, so
-  `{ف(اسم: ٣)}` correctly gets no specification but a nested cast might;
-- prefix `*` (dereference) and `&` (address-of) share the scopes of the binary `*` and `&`.
+- أسامي الأنواع اللي المستخدم بيعرّفها في التعليقات النوعية (`ش: شكل`) بتطلع `variable.other`
+  مش `entity.name.type`؛ أماكن التعريف بس هي اللي بتتعرف؛
+- مواصفة التنسيق `{تعبير:مواصفة}` بتتعرف بس لما `:` تكون آخر واحدة قبل `}` — قاعدة العمق صفر
+  اللي في المواصفة مش ممكن تتكتب هنا، يعني `{ف(اسم: ٣)}` بتطلع صح من غير مواصفة، بس تحويل
+  متداخل ممكن يغلط؛
+- `*` و`&` البادئة (فك المؤشر وأخد العنوان) بياخدوا نفس نطاق `*` و`&` الثنائية.
 
-The grammar is a second, informal definition of the lexer and will drift from
-`bootstrap/ain/tokens.py`. The roadmap's mitigation (M3) is to generate the keyword
-alternations from that same table and fail a test when they disagree.
+القواعد دي تعريف تاني غير رسمي للمحلل اللفظي، وهتبعد عن `bootstrap/ain/tokens.py` مع الوقت.
+الحل في خريطة الطريق (M3) إن قايمة الكلمات تتولّد من نفس الجدول، ويقع اختبار لو الاتنين اختلفوا.
 
-## Editor defaults
+## إعدادات المحرر الافتراضية
 
-`contributes.configurationDefaults` sets, for `[ain]` files only:
+`contributes.configurationDefaults` بيحط دول لملفات `[ain]` بس:
 
 ```jsonc
 "editor.fontFamily": "Dubai, 'Noto Sans Arabic', 'Kawkab Mono', Consolas, monospace",
 "editor.fontSize": 16,
-"editor.renderControlCharacters": true,       // Trojan Source defence, in the editor
+"editor.renderControlCharacters": true,       // دفاع ضد Trojan Source، جوه المحرر
 "editor.unicodeHighlight.invisibleCharacters": true,
-"editor.unicodeHighlight.ambiguousCharacters": false,  // else every Arabic letter is flagged
-"editor.unicodeHighlight.nonBasicASCII": false,        // else the whole file is flagged
-"editor.wordSeparators": "…،؛؟«»≠≤≥",         // Arabic punctuation ends a word
+"editor.unicodeHighlight.ambiguousCharacters": false,  // والا كل حرف عربي هيتعلّم عليه
+"editor.unicodeHighlight.nonBasicASCII": false,        // والا الملف كله هيتعلّم عليه
+"editor.wordSeparators": "…،؛؟«»≠≤≥",         // علامات الترقيم العربية بتنهي الكلمة
 "editor.autoClosingBrackets": "languageDefined"
 ```
 
-Measured on this machine: **Dubai** (4 weights) is installed and covers Arabic; **Cascadia
-Mono/Code have no Arabic glyphs at all**, so they are only a fallback for the Latin runs.
-Kawkab Mono and Noto Sans Arabic are not installed and are not in `winget`; installing
-either by hand improves the result (Kawkab Mono is a true Arabic monospace on DejaVu Sans
-Mono metrics) but is never a build dependency.
+اتقاس على الجهاز ده: خط **Dubai** (٤ أوزان) متركّب وبيغطي العربي، و**Cascadia Mono/Code**
+مفيهمش أي حرف عربي خالص، فهما بديل للمقاطع اللاتينية بس. `Kawkab Mono` و`Noto Sans Arabic`
+مش متركبين ومش في `winget`؛ تركيب أي واحد فيهم بالإيد بيحسّن الشكل (`Kawkab Mono` خط عربي
+ثابت العرض فعلاً، على مقاسات DejaVu Sans Mono)، بس ده مش شرط للبناء أبداً.
 
-`ambiguousCharacters` and `nonBasicASCII` are deliberately **off** where the roadmap draft
-had them on: with them on, VS Code flags every Arabic letter and every Arabic-Indic digit
-in the file, which drowns the signal. `invisibleCharacters` and `renderControlCharacters`
-stay on — those are the two that actually catch a bidi override or a stray `U+200F`, and
-they complement the lexer's outright rejection of `U+202A–U+202E`, `U+2066–U+2069` and
-`U+061C`.
+`ambiguousCharacters` و`nonBasicASCII` **مقفولين** بالقصد، عكس اللي كان مكتوب في مسودة خريطة
+الطريق: لو فتحتهم، VS Code هيعلّم على كل حرف عربي وكل رقم عربي في الملف، والإشارة المفيدة
+هتضيع وسط الضوضا. أما `invisibleCharacters` و`renderControlCharacters` فمفتوحين، لأن دول
+الاتنين اللي بيمسكوا فعلاً رمز قلب اتجاه أو `U+200F` سرحان، وبيكمّلوا رفض المحلل اللفظي
+المباشر لـ`U+202A–U+202E` و`U+2066–U+2069` و`U+061C`.
 
-The repo also ships `.vscode/settings.json` with `files.associations`, `files.encoding`,
-`files.eol` and the same `[ain]` block, so the association works even before the extension
-is installed. If VS Code marks one of the `editor.unicodeHighlight.*` keys as not
-overridable per-language in a future release, move that key out of the `[ain]` block to the
-top level; nothing else depends on it.
+المستودع كمان فيه `.vscode/settings.json` وفيه `files.associations` و`files.encoding`
+و`files.eol` ونفس بلوك `[ain]`، يعني الربط بيشتغل حتى قبل ما تركّب الإضافة. ولو VS Code في
+إصدار جاي قال إن واحد من مفاتيح `editor.unicodeHighlight.*` مينفعش يتغير حسب اللغة، طلّع
+المفتاح ده بره بلوك `[ain]` للمستوى الأعلى؛ مفيش حاجة تانية معتمدة عليه.
 
-## RTL honesty
+## الكلام بصراحة عن الاتجاه
 
-VS Code has **no per-file or per-editor RTL paragraph direction**. It renders each line
-with the Unicode Bidirectional Algorithm using the *base direction of the first strong
-character on that line*:
+VS Code **مفيهوش اتجاه فقرة لكل ملف أو لكل محرر**. بيرسم كل سطر بخوارزمية الاتجاهين بتاعة
+يونيكود، وبيحدد الاتجاه الأساسي من *أول حرف قوي في السطر*:
 
-- a line starting with an Arabic keyword (`دالة`, `خلي`, `لو`, `//` followed by Arabic…)
-  is laid out right-to-left and reads correctly;
-- a line starting with a Latin identifier, a digit, `@`, `0x…` or a `"` string
-  (`@تخطيط(سي)` is fine — `@` is neutral and `تخطيط` is the first strong character, but
-  `0xFF & س` is not) starts LTR, and the Arabic run inside it is placed to the *left* of
-  the Latin one. The characters are in the right logical order and the file is byte-correct
-  — it just looks mirrored.
+- السطر اللي بيبدأ بكلمة عربية (`دالة`، `خلي`، `لو`، أو `//` وبعدها عربي…) بيتعرض من اليمين
+  للشمال وبيتقري صح؛
+- السطر اللي بيبدأ باسم لاتيني أو رقم أو `@` أو `0x…` أو علامة تنصيص بيبدأ من الشمال لليمين،
+  والمقطع العربي اللي جواه بيتحط على *شماله*. (`@تخطيط(سي)` تمام، لأن `@` محايدة و`تخطيط` هي
+  أول حرف قوي، إنما `0xFF & س` لأ.) الحروف كلها في ترتيبها المنطقي الصح والملف سليم بايت
+  ببايت — بس شكله مقلوب.
 
-The fix is one `U+200F RIGHT-TO-LEFT MARK` at the start of such a line. The lexer treats
-RLM outside literals as whitespace (Part 2 §1), and the formatter `عين نضّف` (M3) will
-insert it automatically before any Latin-leading line and strip stray bidi marks
-elsewhere. Until then, either let a line start with an Arabic token, or type the RLM
-yourself (in VS Code: `Ctrl+Shift+P` → *Insert Unicode Character*, or paste it).
+الحل رمز `U+200F` واحد في أول السطر ده. المحلل اللفظي بيعتبره مسافة بيضا بره النصوص
+(الجزء ٢ §1)، والمنسّق `عين نسّق` (M3) هيحطه لوحده قبل أي سطر بادئ بلاتيني، وهيشيل رموز
+الاتجاه السرحانة من باقي الملف. لحد ما ده يحصل، يا إما تخلي السطر يبدأ برمز عربي، يا إما تحط
+الرمز بإيدك (في VS Code: `Ctrl+Shift+P` ← *Insert Unicode Character*، أو الصقه).
 
-This is the project's largest unsolved usability item — see the roadmap's Risk R-1 and O-4.
-Everything else here is a workaround around it, not a solution.
+دي أكبر مشكلة استعمال لسه محلولة في المشروع — بص على الخطر R-1 والقرار المفتوح O-4 في خريطة
+الطريق. كل اللي فوق ده التفاف حواليها، مش حل ليها.
 
-## Try it
+## جرّب
 
 ```
-examples/أهلا.عين      hello world (Part 5 §1)
-examples/جولة.عين      a tour: every construct of عين-٠ that the grammar colours
+examples/أهلا.عين      أول برنامج (الجزء ٥ §1)
+examples/جولة.عين      جولة: كل تركيب في عين-٠ بتلوّنه القواعد
 ```
