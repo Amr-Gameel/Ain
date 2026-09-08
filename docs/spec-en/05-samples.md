@@ -795,7 +795,7 @@ Output:
 ```
 Interpolation is compiled into builder writes; there is no `+` on `نص` — concatenation goes through `مسودة` and names its allocator. In عين-٠ the `خلي رسالة = "أهلا يا {اسم}…"` binding is not available either: an interpolated literal may only be the direct argument of `اطبع`/`اكتب`/`اطبع_خطأ` (Part 6 §2.10), so the عين-٠ variant builds `رسالة` with `مسودة` or prints it in place.
 
-## 18. Modules across two files  [عين-٠]
+## 18. Modules across two files  [عين-٠ except the float formatting]
 
 `هندسة/أشكال.عين`:
 ```

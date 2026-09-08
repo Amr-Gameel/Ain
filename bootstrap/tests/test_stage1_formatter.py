@@ -129,6 +129,10 @@ def corpus() -> list[str]:
     roots = [
         os.path.join(BOOTSTRAP, "tests", "programs"),
         os.path.join(BOOTSTRAP, "مكتبة٠"),
+        # The stage-1 library (decision D-13).  It is outside عين-٠ -- traits --
+        # so the differential tests skip it, but the formatter is token level
+        # and this is the only corpus that covers it.
+        os.path.join(PROJECT, "مكتبة"),
         STAGE1,
         os.path.join(PROJECT, "examples"),
     ]

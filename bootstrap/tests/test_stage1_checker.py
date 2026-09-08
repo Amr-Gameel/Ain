@@ -71,7 +71,10 @@ SKIP_NAMES: set[str] = set()
 #: ``مترجم/اختبارات/إغلاقات/`` are stage-1 closure programs: they use
 #: ``ياخد`` and closures that capture, which stage 0 refuses outright.
 #: Stage 1 owns them; ``test_stage1_closures.py`` is their runner.
-SKIP_DIRS = {"لقيمات", "صفات", "إغلاقات"}
+#: ``مترجم/اختبارات/كسور/`` are stage-1 float-formatting programs: printing
+#: a ``ع٦٤`` is a type error in stage 0 (``مترجم/سجل-الكسور.md``), so the
+#: two checkers disagree there by construction.
+SKIP_DIRS = {"لقيمات", "صفات", "إغلاقات", "كسور"}
 #: ``مترجم/اختبارات/صفات/`` are stage-1 trait programs: they use `صفة`,
 #: `طبّق … على`, bounds and `أي صفة`, which stage 0 does not parse at all.
 #: Stage 1 owns them; ``test_stage1_traits.py`` is their runner.

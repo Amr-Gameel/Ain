@@ -522,7 +522,8 @@ three-month project has not written one.
 | `bootstrap/عين٠.py` (`ain0.py`) | Stage-0 driver: `ابني افحص شغّل` | M1 | Python |
 | `bootstrap/ain/{lexer,parser,checker,mono}.py` | Stage-0 front end | M1 | Python |
 | `bootstrap/ain/codegen.py` | Stage-0 arm64 code generation | M2 | Python |
-| `مكتبة٠/` | The عين-٠ standard library | M2 | عين-٠ |
+| `bootstrap/مكتبة٠/` | The عين-٠ standard library, frozen with stage 0 (D-13) | M2 ✅ | عين-٠ |
+| `مكتبة/` | The standard library that grows with the language (D-13) | M6 ▶ | عين |
 | `عين` CLI (`ابني شغّل اختبر افحص نضّف وثّق`) | Everyday driver | M3 → M6 | Python → عين |
 | `عين اختبر` test runner | Discover, compile, run, diff | M3 | Python → عين |
 | `editor/vscode-ain/` extension | Language contribution, file association | M3 | TypeScript/JSON |
@@ -778,7 +779,7 @@ Arabic terms used in this roadmap, with Egyptian-pronunciation transliterations.
 |---|---|---|
 | عين · عين-٠ | ʿAyn · ʿAyn-ṣifr | the language ("eye" / "spring" / the letter ع) · its bootstrap subset (Part 6) |
 | عين٠.py · عين١ · عين٢ · عين٣ | — | the four bootstrap stages |
-| مترجم · مكتبة٠ | mutargem · maktaba-ṣifr | "translator" (the compiler source) · "library zero" (the عين-٠ standard library) |
+| مترجم · مكتبة٠ · مكتبة | mutargem · maktaba-ṣifr · maktaba | "translator" (the compiler source) · "library zero" (the frozen عين-٠ standard library) · "library" (the one that grows with the language) |
 | ابني · شغّل · اختبر · افحص · نضّف · وثّق | ebni · shaghghal · ekhtebar · efḥaṣ · naḍḍaf · wassaʾ | the CLI verbs: build · run · test · check · format · document |
 | حزمة · أدوات · تثبيت | ḥezma · adawāt · tathbīt | "bundle" (`عين.حزمة`) · "tools" (scripts dir) · "fixing in place" (the fixpoint script) |
 | دالة · نوع · يا | dāla · nōʿ · ya | "function" · "type/kind" (structs, unions, aliases) · "either" (the variant marker) |

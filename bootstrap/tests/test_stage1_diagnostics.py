@@ -68,7 +68,10 @@ TIMEOUT = 300.0
 #: ``مترجم/اختبارات/إغلاقات/`` are stage-1 closure programs: they use
 #: ``ياخد`` and closures that capture, which stage 0 refuses outright.
 #: Stage 1 owns them; ``test_stage1_closures.py`` is their runner.
-SKIP_DIRS = {"لقيمات", "صفات", "إغلاقات"}
+#: ``مترجم/اختبارات/كسور/`` are stage-1 float-formatting programs: printing
+#: a ``ع٦٤`` is a type error in stage 0 (``مترجم/سجل-الكسور.md``), so the
+#: two checkers disagree there by construction.
+SKIP_DIRS = {"لقيمات", "صفات", "إغلاقات", "كسور"}
 
 #: A floor under the exact assertion, so a shrunken corpus cannot pass silently.
 MIN_FILES = 150

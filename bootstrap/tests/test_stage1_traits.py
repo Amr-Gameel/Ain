@@ -50,7 +50,10 @@ from test_programs import (  # noqa: E402
 STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
 TESTS = os.path.join(STAGE1, "اختبارات", "صفات")
-LIBRARY = os.path.join(BOOTSTRAP, "مكتبة٠")
+#: The **stage-1** library (decision D-13).  ``bootstrap/مكتبة٠`` is frozen at
+#: the عين-٠ subset and cannot hold a single ``صفة``; the prelude traits these
+#: programs exercise live in ``مكتبة/``.
+LIBRARY = os.path.join(PROJECT, "مكتبة")
 SOURCE_EXTENSIONS = (".عين", ".ain")
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 20.0

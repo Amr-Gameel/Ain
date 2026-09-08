@@ -1,5 +1,15 @@
 # `مكتبة٠` — the عين-٠ prelude, written in عين-٠
 
+> **This library is frozen (decision D-13).** It is part of the bootstrap: it is
+> pinned to the عين-٠ subset because *stage 0 parses every file in this
+> directory on every build*, so a single `صفة` here stops `examples/أهلا.عين`
+> from compiling. Change it only to fix a bug.
+>
+> The library that grows with the language is **`مكتبة/` at the repository
+> root** — that is where traits, closures and everything else outside عين-٠
+> belong, and it is what the عين compiler uses by default. The two started
+> identical; `مكتبة/README.md` lists what has diverged since.
+
 This directory is the stage-0 standard library (Part 6 §4, Part 7). It is
 ordinary عين-٠ source: `ain/prelude.py` lexes and parses every `**/*.عين` file
 here before user code, the checker collects the modules first, and the public

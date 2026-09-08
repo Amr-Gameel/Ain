@@ -66,6 +66,10 @@ TRAP_WORD = "يوقّف"
 TRAP_LINE = re.compile(r"^.+:\d+:\d+: .+$")
 
 
+#: Bidi control marks ``عين نسّق`` may put in front of a comment line.
+BIDI_MARKS = "‎‏؜"
+
+
 class Expectations:
     """The header of one golden program."""
 
@@ -83,7 +87,13 @@ class Expectations:
     def parse(self) -> None:
         with open(self.path, "r", encoding="utf-8") as handle:
             for raw in handle:
-                line = raw.rstrip("\n").rstrip("\r")
+                # ``عين نسّق`` puts a RIGHT-TO-LEFT MARK in front of a comment
+                # line whose first strong character is Latin, so a formatted
+                # golden file can hold ``‏// يطلع: …``.  The mark is not
+                # whitespace, so it has to come off before the ``//`` test --
+                # otherwise the header parse stops at that line and every
+                # expectation below it is silently lost.
+                line = raw.rstrip("\n").rstrip("\r").lstrip(BIDI_MARKS)
                 stripped = line.strip()
                 if not stripped:
                     continue

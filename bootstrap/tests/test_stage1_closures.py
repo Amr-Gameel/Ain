@@ -55,7 +55,9 @@ from test_programs import (  # noqa: E402
 STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
 TESTS = os.path.join(STAGE1, "اختبارات", "إغلاقات")
-LIBRARY = os.path.join(BOOTSTRAP, "مكتبة٠")
+#: The **stage-1** library (decision D-13): closures are outside عين-٠ too, so
+#: these programs are compiled against the library that may use them.
+LIBRARY = os.path.join(PROJECT, "مكتبة")
 SOURCE_EXTENSIONS = (".عين", ".ain")
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 20.0
