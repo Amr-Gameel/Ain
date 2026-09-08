@@ -68,7 +68,10 @@ TIMEOUT = 300.0
 #: ``مترجم/اختبارات/لقيمات/`` holds deliberately broken lexer fixtures; they are
 #: not programs and neither stage can load them as a root file.
 SKIP_NAMES: set[str] = set()
-SKIP_DIRS = {"لقيمات", "صفات"}
+#: ``مترجم/اختبارات/إغلاقات/`` are stage-1 closure programs: they use
+#: ``ياخد`` and closures that capture, which stage 0 refuses outright.
+#: Stage 1 owns them; ``test_stage1_closures.py`` is their runner.
+SKIP_DIRS = {"لقيمات", "صفات", "إغلاقات"}
 #: ``مترجم/اختبارات/صفات/`` are stage-1 trait programs: they use `صفة`,
 #: `طبّق … على`, bounds and `أي صفة`, which stage 0 does not parse at all.
 #: Stage 1 owns them; ``test_stage1_traits.py`` is their runner.

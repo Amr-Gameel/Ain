@@ -140,7 +140,10 @@ def stage0_dump(path: str) -> tuple[list[str], list[str]] | None:
 #: ``مترجم/اختبارات/صفات/`` are stage-1 trait programs: they use `صفة`,
 #: `طبّق … على`, bounds and `أي صفة`, which stage 0 does not parse at all.
 #: Stage 1 owns them; ``test_stage1_traits.py`` is their runner.
-SKIP_DIRS = {"صفات"}
+#: ``مترجم/اختبارات/إغلاقات/`` are stage-1 closure programs: they use
+#: ``ياخد`` and closures that capture, which stage 0 refuses outright.
+#: Stage 1 owns them; ``test_stage1_closures.py`` is their runner.
+SKIP_DIRS = {"صفات", "إغلاقات"}
 
 
 def corpus() -> list[str]:

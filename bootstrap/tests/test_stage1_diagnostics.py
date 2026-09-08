@@ -65,7 +65,10 @@ TIMEOUT = 300.0
 
 #: ``لقيمات/`` holds deliberately broken lexer fixtures, and ``صفات/`` holds
 #: stage-1-only programs stage 0 rejects wholesale -- neither is a comparison.
-SKIP_DIRS = {"لقيمات", "صفات"}
+#: ``مترجم/اختبارات/إغلاقات/`` are stage-1 closure programs: they use
+#: ``ياخد`` and closures that capture, which stage 0 refuses outright.
+#: Stage 1 owns them; ``test_stage1_closures.py`` is their runner.
+SKIP_DIRS = {"لقيمات", "صفات", "إغلاقات"}
 
 #: A floor under the exact assertion, so a shrunken corpus cannot pass silently.
 MIN_FILES = 150
