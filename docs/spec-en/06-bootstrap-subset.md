@@ -102,7 +102,7 @@ Stage 0 is a naive stack machine: every expression leaves its result in `x0` (or
 | function | `stp x29, x30, [sp, #-16]!; mov x29, sp; sub sp, sp, #frame`; parameters spilled from `x0–x7` to slots; return in `x0`/`x0:x1`/`x8`-indirect per AAPCS64; stack probe loop for frames > 4 KiB |
 | call | arguments evaluated in source order into slots, then loaded into `x0–x7`/`v0–v7`, aggregates > 16 bytes copied to the caller's frame and passed by pointer; `bl` for local functions; `adrp x16, slot; ldr x16, [x16, :lo12:slot]; blr x16` for `بره` |
 | `خلي` / `حط` | frame slot; `خلي` immutability and definite assignment are front-end checks only |
-| integers `+ - *`, prefix `-` | `adds`/`subs`/`smulh`+`mul`/`negs` with `b.vs`/compare branching to the trap routine; `@بدون_فحص` drops the checks; `+% -% *%` plain; `+| -|` compare-and-select |
+| integers `+ - *`, prefix `-` | `adds`/`subs`/`smulh`+`mul`/`negs` with `b.vs`/compare branching to the trap routine; `@بدون_فحص` drops the checks; `+% -% *%` plain; `+\| -\|` compare-and-select |
 | `/ %` | zero check, `MIN/-1` check (kept under `@بدون_فحص`), `sdiv`/`udiv`, `msub` for `%` |
 | shifts | count check against width — the only shift trap; bits shifted out are dropped, never checked (Part 4 §2 *Decision*) — (`and` with `width-1` under `@بدون_فحص`), `lsl`/`lsr`/`asr` |
 | bit intrinsics | `clz`, `rbit`+`clz`, `cnt`+`addv`, `ror`, `rev`, `smulh`/`umulh` |
