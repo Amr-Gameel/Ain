@@ -1,7 +1,7 @@
 <title>عين (Ain)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 
 <style>
 :root{
@@ -14,7 +14,7 @@
   --code-bg:#11192A; --code-ink:#D9E2F0; --code-dim:#7F90AA;
   --code-kw:#F0BC63; --code-str:#7FD1A8; --code-num:#8FB8F5; --code-com:#68788F;
   --shadow:0 1px 2px rgba(16,22,35,.05), 0 8px 24px -12px rgba(16,22,35,.18);
-  --measure:64ch;
+  --measure:62ch;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -41,170 +41,136 @@
 
 *{box-sizing:border-box}
 body{
+  direction:rtl;
   background:var(--paper); color:var(--ink);
-  font-family:"IBM Plex Sans","IBM Plex Sans Arabic",system-ui,sans-serif;
-  font-size:16px; line-height:1.6; margin:0;
+  font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;
+  font-size:16.5px; line-height:1.85; margin:0;
   -webkit-font-smoothing:antialiased;
 }
 .wrap{max-width:1080px; margin:0 auto; padding:0 28px}
 p{margin:0}
 a{color:var(--lapis)}
 :focus-visible{outline:2px solid var(--lapis); outline-offset:3px; border-radius:2px}
+.ltr{direction:ltr; text-align:left}
+.lat{font-family:Newsreader,Georgia,serif; direction:ltr; unicode-bidi:isolate}
 
-/* ---------- type ---------- */
-.ar{font-family:"IBM Plex Sans Arabic","IBM Plex Sans",sans-serif}
-.display{font-family:"Aref Ruqaa","IBM Plex Sans Arabic",serif; font-weight:400}
-h1,h2,h3{font-family:Newsreader,Georgia,serif; font-weight:500; text-wrap:balance; margin:0; letter-spacing:-.01em}
-h2{font-size:clamp(1.5rem,3vw,2rem); line-height:1.15}
-h3{font-size:1.075rem; font-weight:600; line-height:1.3}
-.lede{font-family:Newsreader,Georgia,serif; font-size:clamp(1.125rem,2.1vw,1.375rem); line-height:1.5; color:var(--ink-2)}
-.eyebrow{
-  font-family:"IBM Plex Mono",monospace; font-size:.7rem; letter-spacing:.14em;
-  text-transform:uppercase; color:var(--ink-3);
-}
+h1,h2,h3{margin:0; text-wrap:balance; font-weight:600}
+h2{font-family:"Aref Ruqaa",serif; font-weight:400; font-size:clamp(1.75rem,3.4vw,2.35rem); line-height:1.3}
+h3{font-size:1.08rem; line-height:1.5}
+.lede{font-size:clamp(1.1rem,2.1vw,1.3rem); line-height:1.75; color:var(--ink-2)}
+.eyebrow{font-family:"IBM Plex Mono",monospace; font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); direction:ltr}
 .measure{max-width:var(--measure)}
-.note{font-size:.875rem; color:var(--ink-3); line-height:1.55}
-.num{font-variant-numeric:tabular-nums}
+.note{font-size:.9rem; color:var(--ink-3); line-height:1.7}
+.num{font-variant-numeric:tabular-nums; direction:ltr; unicode-bidi:isolate}
 
-/* ---------- section scaffolding ---------- */
 section{padding:56px 0; border-top:1px solid var(--rule-soft)}
 .sec-head{display:flex; gap:20px; align-items:baseline; margin-bottom:26px}
 .sec-num{
-  font-family:"IBM Plex Sans Arabic",sans-serif; font-size:1.5rem; color:var(--gold);
-  line-height:1; flex:none; width:2.2ch; text-align:center;
-  border-bottom:2px solid var(--gold); padding-bottom:6px;
+  font-size:1.45rem; color:var(--gold); line-height:1; flex:none; width:2.2ch; text-align:center;
+  border-bottom:2px solid var(--gold); padding-bottom:6px; font-weight:500;
 }
-.sec-title{display:flex; flex-direction:column; gap:6px}
-.sec-title .ar-h{font-family:"Aref Ruqaa",serif; font-size:1.05rem; color:var(--ink-3); line-height:1.1}
+.sec-title{display:flex; flex-direction:column; gap:4px}
+.sec-title .lat-h{font-family:Newsreader,serif; font-size:.95rem; color:var(--ink-3); direction:ltr; unicode-bidi:isolate}
 
-/* ---------- hero ---------- */
 header{padding:60px 0 52px}
-.brandline{display:flex; align-items:center; gap:18px; flex-wrap:wrap}
-.mark{
-  font-family:"Aref Ruqaa",serif; font-size:clamp(4rem,13vw,7.5rem); line-height:.82;
-  color:var(--ink); letter-spacing:0;
-}
-.mark-meta{display:flex; flex-direction:column; gap:4px; padding-bottom:8px}
-.mark-name{font-family:Newsreader,serif; font-size:1.5rem; font-weight:500; line-height:1}
-.mark-gloss{font-size:.82rem; color:var(--ink-3)}
+.brandline{display:flex; align-items:center; gap:20px; flex-wrap:wrap}
+.mark{font-family:"Aref Ruqaa",serif; font-size:clamp(4rem,13vw,7.5rem); line-height:.82; color:var(--ink)}
+.mark-meta{display:flex; flex-direction:column; gap:4px; padding-bottom:10px}
+.mark-name{font-family:Newsreader,serif; font-size:1.5rem; line-height:1; direction:ltr; unicode-bidi:isolate}
+.mark-gloss{font-size:.86rem; color:var(--ink-3)}
 .hero-grid{display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:40px; align-items:start; margin-top:34px}
 @media(max-width:860px){.hero-grid{grid-template-columns:1fr; gap:28px}}
 .hero-copy{display:flex; flex-direction:column; gap:18px}
 .badges{display:flex; flex-wrap:wrap; gap:8px}
-.badge{
-  font-family:"IBM Plex Mono",monospace; font-size:.72rem; letter-spacing:.02em;
-  padding:5px 9px; border:1px solid var(--rule); border-radius:3px; color:var(--ink-2);
-  background:var(--surface);
-}
+.badge{font-size:.8rem; padding:5px 11px; border:1px solid var(--rule); border-radius:3px; color:var(--ink-2); background:var(--surface)}
 .badge.on{border-color:var(--verified); color:var(--verified); background:var(--verified-soft)}
 
-/* ---------- code ---------- */
 .code{
   background:var(--code-bg); color:var(--code-ink); border-radius:4px;
   font-family:"IBM Plex Mono","IBM Plex Sans Arabic",ui-monospace,monospace;
-  font-size:.875rem; line-height:1.85; overflow-x:auto; box-shadow:var(--shadow);
+  font-size:.875rem; line-height:1.9; overflow-x:auto; box-shadow:var(--shadow);
 }
 .code pre{margin:0; padding:18px 20px; white-space:pre; direction:rtl; text-align:right}
 .code pre.ltr{direction:ltr; text-align:left}
 .code-head{
   display:flex; justify-content:space-between; align-items:center; gap:12px;
   padding:9px 14px; background:rgba(255,255,255,.045); border-bottom:1px solid rgba(255,255,255,.08);
-  font-family:"IBM Plex Mono",monospace; font-size:.7rem; letter-spacing:.08em;
-  text-transform:uppercase; color:var(--code-dim);
+  font-size:.72rem; color:var(--code-dim);
 }
+.code-head .f{font-family:"IBM Plex Mono",monospace; direction:ltr; unicode-bidi:isolate}
 .k{color:var(--code-kw)} .s{color:var(--code-str)} .n{color:var(--code-num)} .c{color:var(--code-com)} .d{color:var(--code-dim)}
 .out{
   border:1px solid var(--rule); border-top:none; background:var(--surface-2);
   padding:10px 14px; font-family:"IBM Plex Mono","IBM Plex Sans Arabic",monospace;
-  font-size:.8rem; color:var(--ink-2); direction:rtl; text-align:right;
-  border-radius:0 0 4px 4px;
+  font-size:.82rem; color:var(--ink-2); direction:rtl; text-align:right; border-radius:0 0 4px 4px;
 }
-.out b{font-weight:400; color:var(--ink-3); direction:ltr; unicode-bidi:isolate}
+.out b{font-weight:400; color:var(--ink-3)}
 
-/* ---------- principles ---------- */
-.principles{display:grid; grid-template-columns:repeat(auto-fit,minmax(232px,1fr)); gap:1px; background:var(--rule-soft); border:1px solid var(--rule-soft)}
+.principles{display:grid; grid-template-columns:repeat(auto-fit,minmax(238px,1fr)); gap:1px; background:var(--rule-soft); border:1px solid var(--rule-soft)}
 .principle{background:var(--surface); padding:20px 18px; display:flex; flex-direction:column; gap:9px}
-.principle .ar-h{font-family:"IBM Plex Sans Arabic",sans-serif; font-size:1rem; font-weight:600; color:var(--gold); direction:rtl; text-align:right}
-.principle p{font-size:.875rem; color:var(--ink-2); line-height:1.55}
+.principle .h{font-size:1.02rem; font-weight:600; color:var(--gold); line-height:1.5}
+.principle p{font-size:.9rem; color:var(--ink-2); line-height:1.7}
 
-/* ---------- keyword table ---------- */
 .kw-bar{display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:18px}
-.kw-bar input{
-  font:inherit; font-size:.875rem; padding:8px 12px; border:1px solid var(--rule);
-  background:var(--surface); color:var(--ink); border-radius:3px; min-width:220px;
-}
+.kw-bar input[type=search]{font:inherit; font-size:.9rem; padding:8px 12px; border:1px solid var(--rule); background:var(--surface); color:var(--ink); border-radius:3px; min-width:250px}
 .kw-bar input::placeholder{color:var(--ink-3)}
-.toggle{display:flex; align-items:center; gap:8px; font-size:.82rem; color:var(--ink-2); cursor:pointer}
+.toggle{display:flex; align-items:center; gap:8px; font-size:.86rem; color:var(--ink-2); cursor:pointer}
 .toggle input{accent-color:var(--lapis); width:15px; height:15px}
-.kw-count{font-family:"IBM Plex Mono",monospace; font-size:.75rem; color:var(--ink-3); margin-inline-start:auto}
+.kw-count{font-size:.82rem; color:var(--ink-3); margin-inline-start:auto}
 .kw-group{margin-bottom:26px}
-.kw-group > h3{margin-bottom:10px; color:var(--ink-2); font-size:.82rem; text-transform:uppercase; letter-spacing:.1em; font-family:"IBM Plex Mono",monospace; font-weight:500}
-.kw-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:1px; background:var(--rule-soft); border:1px solid var(--rule-soft)}
+.kw-group > h3{margin-bottom:10px; color:var(--ink-3); font-size:.85rem; font-weight:600}
+.kw-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(232px,1fr)); gap:1px; background:var(--rule-soft); border:1px solid var(--rule-soft)}
 .kw{background:var(--surface); padding:13px 15px; display:grid; grid-template-columns:auto 1fr; column-gap:12px; row-gap:2px; align-items:baseline}
-.kw-word{
-  grid-row:span 2; font-family:"IBM Plex Sans Arabic",sans-serif; font-size:1.32rem; font-weight:600;
-  color:var(--gold); direction:rtl; line-height:1.35; align-self:center;
-}
-.kw-mean{font-size:.83rem; color:var(--ink); line-height:1.35}
-.kw-tr{font-family:"IBM Plex Mono",monospace; font-size:.68rem; color:var(--ink-3); letter-spacing:.01em}
+.kw-word{grid-row:span 2; font-size:1.3rem; font-weight:600; color:var(--gold); line-height:1.5; align-self:center}
+.kw-mean{font-size:.87rem; color:var(--ink); line-height:1.55}
+.kw-tr{font-family:"IBM Plex Mono",monospace; font-size:.68rem; color:var(--ink-3); direction:ltr; unicode-bidi:isolate; text-align:right}
 body.no-tr .kw-tr{display:none}
 body.no-tr .kw-word{grid-row:span 1}
 .kw.hide{display:none}
-.kw-empty{padding:18px; color:var(--ink-3); font-size:.875rem; display:none}
+.kw-empty{padding:18px; color:var(--ink-3); font-size:.9rem; display:none}
 .kw-empty.show{display:block}
 
-/* ---------- generic table ---------- */
 .tbl-scroll{overflow-x:auto; border:1px solid var(--rule); border-radius:4px; background:var(--surface)}
-table{border-collapse:collapse; width:100%; font-size:.875rem}
-th,td{text-align:left; padding:11px 14px; border-bottom:1px solid var(--rule-soft); vertical-align:top}
-th{
-  font-family:"IBM Plex Mono",monospace; font-size:.7rem; letter-spacing:.09em; text-transform:uppercase;
-  color:var(--ink-3); font-weight:500; background:var(--surface-2); white-space:nowrap;
-}
+table{border-collapse:collapse; width:100%; font-size:.9rem}
+th,td{text-align:start; padding:11px 14px; border-bottom:1px solid var(--rule-soft); vertical-align:top; line-height:1.65}
+th{font-size:.78rem; color:var(--ink-3); font-weight:600; background:var(--surface-2); white-space:nowrap}
 tr:last-child td{border-bottom:none}
 td.mono,th.mono{font-family:"IBM Plex Mono","IBM Plex Sans Arabic",monospace; font-variant-numeric:tabular-nums}
-td.rtl{direction:rtl; text-align:right; font-family:"IBM Plex Sans Arabic",sans-serif}
+td.ltrcell{direction:ltr; text-align:left; font-family:"IBM Plex Mono",monospace}
 
-/* ---------- snippets ---------- */
 .snips{display:flex; flex-direction:column; gap:34px}
 .snip{display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr); gap:26px; align-items:start}
 @media(max-width:820px){.snip{grid-template-columns:1fr; gap:14px}}
-.snip-copy{display:flex; flex-direction:column; gap:9px; position:sticky; top:20px}
+.snip-copy{display:flex; flex-direction:column; gap:10px; position:sticky; top:20px}
 @media(max-width:820px){.snip-copy{position:static}}
-.snip-copy p{font-size:.875rem; color:var(--ink-2); line-height:1.6}
+.snip-copy p{font-size:.9rem; color:var(--ink-2); line-height:1.75}
 
-/* ---------- pipeline ---------- */
-.pipe{display:grid; grid-template-columns:repeat(auto-fit,minmax(152px,1fr)); gap:1px; background:var(--rule-soft); border:1px solid var(--rule-soft); margin-bottom:26px}
+.pipe{display:grid; grid-template-columns:repeat(auto-fit,minmax(158px,1fr)); gap:1px; background:var(--rule-soft); border:1px solid var(--rule-soft); margin-bottom:26px}
 .stage{background:var(--surface); padding:15px 16px; display:flex; flex-direction:column; gap:5px}
-.stage-i{font-family:"IBM Plex Mono",monospace; font-size:.68rem; color:var(--ink-3)}
-.stage-n{font-size:.9rem; font-weight:600}
-.stage-d{font-size:.78rem; color:var(--ink-3); line-height:1.45}
+.stage-i{font-size:.72rem; color:var(--ink-3)}
+.stage-n{font-size:.95rem; font-weight:600}
+.stage-d{font-size:.8rem; color:var(--ink-3); line-height:1.6}
 .stage.done{background:var(--verified-soft)}
 .stage.done .stage-n{color:var(--verified)}
 
-/* ---------- roadmap ---------- */
 .road{border:1px solid var(--rule); border-radius:4px; overflow:hidden; background:var(--surface)}
-.mile{display:grid; grid-template-columns:64px minmax(0,1fr) 108px; gap:16px; padding:14px 18px; border-bottom:1px solid var(--rule-soft); align-items:baseline}
+.mile{display:grid; grid-template-columns:60px minmax(0,1fr) 96px; gap:16px; padding:14px 18px; border-bottom:1px solid var(--rule-soft); align-items:baseline}
 .mile:last-child{border-bottom:none}
-.mile-id{font-family:"IBM Plex Mono",monospace; font-size:.82rem; font-weight:500; color:var(--lapis)}
+.mile-id{font-family:"IBM Plex Mono",monospace; font-size:.84rem; font-weight:500; color:var(--lapis); direction:ltr; unicode-bidi:isolate}
 .mile.is-done .mile-id{color:var(--verified)}
 .mile-b{display:flex; flex-direction:column; gap:3px}
-.mile-t{font-size:.925rem; font-weight:600}
-.mile-d{font-size:.82rem; color:var(--ink-3); line-height:1.5}
-.mile-e{font-family:"IBM Plex Mono",monospace; font-size:.78rem; color:var(--ink-2); text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
-.mile.is-done .mile-e{color:var(--verified)}
-@media(max-width:700px){
-  .mile{grid-template-columns:52px minmax(0,1fr); }
-  .mile-e{grid-column:2; text-align:left}
-}
+.mile-t{font-size:.95rem; font-weight:600}
+.mile-d{font-size:.85rem; color:var(--ink-3); line-height:1.65}
+.mile-e{font-size:.82rem; color:var(--ink-2); text-align:start; font-variant-numeric:tabular-nums; white-space:nowrap}
+.mile.is-done .mile-e{color:var(--verified); font-weight:600}
+@media(max-width:700px){.mile{grid-template-columns:52px minmax(0,1fr)} .mile-e{grid-column:2}}
 
-/* ---------- proof strip ---------- */
-.proof{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:18px; margin-top:22px}
+.proof{display:grid; grid-template-columns:repeat(auto-fit,minmax(212px,1fr)); gap:18px; margin-top:22px}
 .pcard{border:1px solid var(--rule); border-radius:4px; background:var(--surface); padding:16px 18px; display:flex; flex-direction:column; gap:7px}
-.pcard .big{font-family:"IBM Plex Mono",monospace; font-size:1.5rem; font-weight:500; color:var(--lapis); font-variant-numeric:tabular-nums; line-height:1}
-.pcard .lab{font-size:.8rem; color:var(--ink-3); line-height:1.45}
+.pcard .big{font-family:"IBM Plex Mono",monospace; font-size:1.55rem; font-weight:500; color:var(--lapis); font-variant-numeric:tabular-nums; line-height:1; direction:ltr; unicode-bidi:isolate; text-align:start}
+.pcard .lab{font-size:.85rem; color:var(--ink-3); line-height:1.65}
 
-footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--ink-3); font-size:.85rem}
+footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--ink-3); font-size:.88rem}
 .foot-grid{display:flex; justify-content:space-between; gap:24px; flex-wrap:wrap; align-items:flex-end}
 @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important}}
 </style>
@@ -216,171 +182,171 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
     <div class="mark">عين</div>
     <div class="mark-meta">
       <div class="mark-name">Ain</div>
-      <div class="mark-gloss">ʿayn &middot; the eye, the spring, the letter&nbsp;ع</div>
+      <div class="mark-gloss">العين اللي بتشوف، والعين اللي بينبع منها المية، وحرف الـع</div>
     </div>
   </div>
 
   <div class="hero-grid">
     <div class="hero-copy">
-      <p class="lede">A systems programming language whose keywords are Egyptian Arabic, written right&#8209;to&#8209;left, compiled straight to native machine code &mdash; no virtual machine, no garbage collector.</p>
-      <p class="measure">It is meant to do the work C++ does: kernels, drivers, runtimes, compilers. The reference compiler will be written in عين itself. The first target is an arm64 Windows laptop, and the bootstrap compiler already turns the program on the right into an executable that runs on it.</p>
+      <p class="lede">لغة برمجة للأنظمة، كلماتها مصري، بتتكتب من اليمين للشمال، وبتترجم لكود آلة أصلي على طول: من غير آلة افتراضية ومن غير تنضيف ذاكرة تلقائي.</p>
+      <p class="measure">اللغة معمولة عشان تعمل الشغل اللي بتعمله ‏<span class="lat">C++</span>‏: أنوية نظم التشغيل، والمشغّلات، وبيئات التشغيل، والمترجمات. والمترجم الأساسي بتاعها هيتكتب بـعين نفسها. أول جهاز مستهدف لابتوب ويندوز على معالج <span class="lat">arm64</span>، والمترجم المبدئي بالفعل بيحوّل البرنامج اللي على الشمال لملف تنفيذي بيشتغل عليه.</p>
       <div class="badges">
-        <span class="badge on">compiles &amp; runs on arm64 Windows</span>
-        <span class="badge on">144 programs passing</span>
-        <span class="badge on">1,211 tests</span>
-        <span class="badge">x64 &middot; Linux &middot; macOS &middot; planned</span>
+        <span class="badge on">بتترجم وبتشتغل على ويندوز arm64</span>
+        <span class="badge on">١٤٤ برنامج شغال</span>
+        <span class="badge on">١٢١١ اختبار ناجح</span>
+        <span class="badge">x64 و لينكس و ماك: لسه</span>
       </div>
     </div>
 
     <div>
       <div class="code">
-        <div class="code-head"><span>أهلا.عين</span><span>hello world</span></div>
+        <div class="code-head"><span class="f">أهلا.عين</span><span>أول برنامج</span></div>
 <pre><span class="k">دالة</span> ابدأ() {
     اطبع(<span class="s">"أهلا يا دنيا"</span>)
 }</pre>
       </div>
-      <div class="out">أهلا يا دنيا <b>&nbsp;&nbsp;&larr; exit 0</b></div>
-      <p class="note" style="margin-top:12px">Read it right to left: <em>daala ibda&#700;</em> &mdash; &ldquo;function: begin.&rdquo; <span class="ar">اطبع</span> (<em>itba&#700;</em>) is &ldquo;print.&rdquo; That output is real: the bootstrap compiler produced a 5&nbsp;KB native executable and Windows ran it.</p>
+      <div class="out">أهلا يا دنيا <b>&nbsp;&nbsp;(خرج بالكود 0)</b></div>
+      <p class="note" style="margin-top:12px">الخرج ده حقيقي: المترجم المبدئي طلّع ملف تنفيذي حجمه ٥ كيلوبايت وويندوز شغّله.</p>
     </div>
   </div>
 </header>
 
-<!-- ══════════════════════════ 01 ══════════════════════════ -->
+<!-- ١ -->
 <section>
   <div class="sec-head">
     <div class="sec-num">١</div>
     <div class="sec-title">
-      <h2>Five commitments</h2>
-      <div class="ar-h">المبادئ</div>
+      <h2>خمس مبادئ</h2>
+      <div class="lat-h">Five commitments</div>
     </div>
   </div>
 
   <div class="principles">
     <div class="principle">
-      <div class="ar-h">اقرا الكود بصوت عالي</div>
-      <p><strong>Read the code aloud.</strong> Every keyword is a fragment of Cairo speech. The test for any keyword: would a Cairene say this sentence to a colleague over the phone? Modern Standard Arabic appears only where Egyptians themselves use it.</p>
+      <div class="h">اقرا الكود بصوت عالي</div>
+      <p>كل كلمة محجوزة في اللغة دي جزء من كلام الناس في القاهرة. الامتحان بتاع أي كلمة: هل ممكن مصري يقولها لزميله في التليفون وهو بيشرح الكود؟ الفصحى بتظهر بس في المواضع اللي المصريين نفسهم بيستعملوها فيها.</p>
     </div>
     <div class="principle">
-      <div class="ar-h">مفيش حاجة مستخبية</div>
-      <p><strong>Nothing hidden.</strong> No collector, no reference counting, no exceptions, no hidden allocation, no copies larger than a register pair you did not write. Every allocation names its allocator.</p>
+      <div class="h">مفيش حاجة مستخبية</div>
+      <p>مفيش تنضيف ذاكرة تلقائي، ولا عدّ مراجع، ولا استثناءات، ولا حجز ذاكرة من ورا ظهرك، ولا نسخ لأي حاجة أكبر من رجيسترين من غير ما تكتبه بإيدك. وكل حجز ذاكرة لازم يقول بيحجز منين.</p>
     </div>
     <div class="principle">
-      <div class="ar-h">الغلط يبان بدري</div>
-      <p><strong>Errors surface early.</strong> Overflow, division by zero, out-of-bounds and null unwrap are compile errors when knowable and traps when not &mdash; in every build mode, release included.</p>
+      <div class="h">الغلط يبان بدري</div>
+      <p>الفيضان، والقسمة على صفر، والخروج بره حدود المصفوفة، وفتح قيمة مفيش: كلها أخطاء ترجمة لو نقدر نعرفها بدري، وبتوقّف البرنامج لو معرفناهاش. وده في كل أوضاع البناء، حتى في وضع الإصدار.</p>
     </div>
     <div class="principle">
-      <div class="ar-h">اللغة صغيرة والمكتبة كبيرة</div>
-      <p><strong>Small core, generous library.</strong> Forty-one keywords. Iteration, strings, containers and formatting are library code written in عين; the compiler knows only what the bootstrap needs.</p>
+      <div class="h">اللغة صغيرة والمكتبة كبيرة</div>
+      <p>واحد وأربعين كلمة محجوزة بس. اللف على العناصر، والنصوص، والحاويات، والتنسيق: كل ده مكتبة مكتوبة بـعين. المترجم مش عارف غير الشوية حاجات اللي البناء المبدئي محتاجها.</p>
     </div>
     <div class="principle">
-      <div class="ar-h">من اليمين للشمال من غير ما تفكر</div>
-      <p><strong>Right-to-left is native.</strong> Not a skin over an English language. The symbol set was chosen so a bidi-correct editor renders code with no surprises &mdash; which is why there is no arrow token anywhere.</p>
+      <div class="h">من اليمين للشمال من غير ما تفكر</div>
+      <p>مش لغة إنجليزي مدهونة بالعربي من بره. مجموعة الرموز نفسها اتختارت عشان المحرر اللي بيحترم الاتجاهين يعرض الكود من غير مفاجآت، وعشان كده مفيش أي سهم في اللغة كلها.</p>
     </div>
   </div>
 </section>
 
-<!-- ══════════════════════════ 02 ══════════════════════════ -->
+<!-- ٢ -->
 <section>
   <div class="sec-head">
     <div class="sec-num">٢</div>
     <div class="sec-title">
-      <h2>The words</h2>
-      <div class="ar-h">الكلمات المحجوزة</div>
+      <h2>الكلمات</h2>
+      <div class="lat-h">The keywords</div>
     </div>
   </div>
 
-  <p class="measure" style="margin-bottom:22px">Forty-one keywords, each chosen for how it sounds spoken. Where a colloquial Egyptian word was available it won over the formal one: <span class="ar" style="color:var(--gold)">والا</span> not <span class="ar">وإلا</span>, <span class="ar" style="color:var(--gold)">شوف</span> not <span class="ar">طابق</span>, <span class="ar" style="color:var(--gold)">اخرج</span> not <span class="ar">اكسر</span>. Because Egyptian spelling is not standardized, the compiler folds diacritics, hamza carriers and letter variants before lookup &mdash; <span class="ar">رجّع</span> and <span class="ar">رجع</span> are the same word.</p>
+  <p class="measure" style="margin-bottom:22px">واحد وأربعين كلمة، كل واحدة اتختارت على أساس شكلها وهي متقالة بصوت عالي. ولما كانت في كلمة مصرية دارجة موجودة، بتكسب على الفصيحة: <b style="color:var(--gold)">والا</b> مش «وإلا»، و<b style="color:var(--gold)">شوف</b> مش «طابق»، و<b style="color:var(--gold)">اخرج</b> مش «اكسر». ولأن الإملا المصري مش متوحّد، المترجم بيسوّي التشكيل والهمزات وشكل الحروف قبل ما يدوّر على الكلمة: يعني <b>رجّع</b> و<b>رجع</b> نفس الكلمة.</p>
 
   <div class="kw-bar">
-    <input id="kwq" type="search" placeholder="Filter by Arabic, sound, or meaning" aria-label="Filter keywords">
-    <label class="toggle"><input type="checkbox" id="trtog" checked> Show pronunciation</label>
+    <input id="kwq" type="search" placeholder="دوّر بالعربي أو بالنطق أو بالمعنى" aria-label="دوّر في الكلمات">
+    <label class="toggle"><input type="checkbox" id="trtog" checked> ورّيني النطق</label>
     <span class="kw-count" id="kwcount"></span>
   </div>
 
   <div id="kwroot">
     <div class="kw-group">
-      <h3>Declaring things</h3>
+      <h3>التعريفات</h3>
       <div class="kw-grid">
-        <div class="kw"><div class="kw-word">خلي</div><div class="kw-mean">immutable binding &mdash; &ldquo;let it be&rdquo;</div><div class="kw-tr">khalli &middot; let</div></div>
-        <div class="kw"><div class="kw-word">حط</div><div class="kw-mean">mutable binding &mdash; &ldquo;put&rdquo;</div><div class="kw-tr">&#7717;o&#7789;&#7789; &middot; var</div></div>
-        <div class="kw"><div class="kw-word">ثابت</div><div class="kw-mean">compile-time constant &mdash; &ldquo;fixed&rdquo;</div><div class="kw-tr">s&#257;bet &middot; const</div></div>
-        <div class="kw"><div class="kw-word">دالة</div><div class="kw-mean">function</div><div class="kw-tr">d&#257;la &middot; fn</div></div>
-        <div class="kw"><div class="kw-word">رجّع</div><div class="kw-mean">return &mdash; &ldquo;give it back&rdquo;</div><div class="kw-tr">ragga&#700; &middot; return</div></div>
-        <div class="kw"><div class="kw-word">نوع</div><div class="kw-mean">struct, tagged union, or alias &mdash; &ldquo;kind&rdquo;</div><div class="kw-tr">n&#333;&#700; &middot; type</div></div>
-        <div class="kw"><div class="kw-word">يا</div><div class="kw-mean">variant marker &mdash; &ldquo;either &hellip; or&rdquo;</div><div class="kw-tr">ya &middot; case</div></div>
-        <div class="kw"><div class="kw-word">صفة</div><div class="kw-mean">trait &mdash; &ldquo;a quality&rdquo;</div><div class="kw-tr">&#7779;ifa &middot; trait</div></div>
-        <div class="kw"><div class="kw-word">طبّق</div><div class="kw-mean">implementation block &mdash; &ldquo;apply&rdquo;</div><div class="kw-tr">&#7789;abba&#700; &middot; impl</div></div>
-        <div class="kw"><div class="kw-word">عام</div><div class="kw-mean">public; private is the default</div><div class="kw-tr">&#700;&#257;m &middot; pub</div></div>
-        <div class="kw"><div class="kw-word">هات</div><div class="kw-mean">import &mdash; &ldquo;bring it&rdquo;</div><div class="kw-tr">h&#257;t &middot; import</div></div>
-        <div class="kw"><div class="kw-word">من</div><div class="kw-mean">selective import &mdash; &ldquo;from&rdquo;</div><div class="kw-tr">men &middot; from</div></div>
-        <div class="kw"><div class="kw-word">باسم</div><div class="kw-mean">import alias &mdash; &ldquo;under the name&rdquo;</div><div class="kw-tr">b-esm &middot; as</div></div>
-        <div class="kw"><div class="kw-word">بره</div><div class="kw-mean">extern block &mdash; &ldquo;outside&rdquo;</div><div class="kw-tr">barra &middot; extern</div></div>
-        <div class="kw"><div class="kw-word">اتحاد</div><div class="kw-mean">untagged C union</div><div class="kw-tr">itti&#7717;&#257;d &middot; union</div></div>
-        <div class="kw"><div class="kw-word">بعدين</div><div class="kw-mean">defer &mdash; &ldquo;later&rdquo;</div><div class="kw-tr">ba&#700;d&#275;n &middot; defer</div></div>
-        <div class="kw"><div class="kw-word">على مسؤوليتي</div><div class="kw-mean">unsafe &mdash; &ldquo;on my own responsibility&rdquo;</div><div class="kw-tr">&#700;ala mas&#702;oleyti &middot; unsafe</div></div>
+        <div class="kw"><div class="kw-word">خلي</div><div class="kw-mean">ربط قيمة مش هتتغير</div><div class="kw-tr">khalli &middot; let</div></div>
+        <div class="kw"><div class="kw-word">حط</div><div class="kw-mean">ربط تقدر تحط فيه قيمة تانية</div><div class="kw-tr">&#7717;o&#7789;&#7789; &middot; var</div></div>
+        <div class="kw"><div class="kw-word">ثابت</div><div class="kw-mean">قيمة بتتحسب وقت الترجمة</div><div class="kw-tr">s&#257;bet &middot; const</div></div>
+        <div class="kw"><div class="kw-word">دالة</div><div class="kw-mean">دالة</div><div class="kw-tr">d&#257;la &middot; fn</div></div>
+        <div class="kw"><div class="kw-word">رجّع</div><div class="kw-mean">رجّع القيمة لللي نادى</div><div class="kw-tr">ragga&#700; &middot; return</div></div>
+        <div class="kw"><div class="kw-word">نوع</div><div class="kw-mean">هيكل، أو اتحاد بعلامة، أو اسم بديل</div><div class="kw-tr">n&#333;&#700; &middot; type</div></div>
+        <div class="kw"><div class="kw-word">يا</div><div class="kw-mean">بتفصل احتمالات الاتحاد: يا ده يا ده</div><div class="kw-tr">ya &middot; case</div></div>
+        <div class="kw"><div class="kw-word">صفة</div><div class="kw-mean">صفة مشتركة بين أنواع</div><div class="kw-tr">&#7779;ifa &middot; trait</div></div>
+        <div class="kw"><div class="kw-word">طبّق</div><div class="kw-mean">بتفتح بلوك تنفيذ على نوع</div><div class="kw-tr">&#7789;abba&#700; &middot; impl</div></div>
+        <div class="kw"><div class="kw-word">عام</div><div class="kw-mean">متاح لبره الوحدة، والأصل إنه مقفول</div><div class="kw-tr">&#700;&#257;m &middot; pub</div></div>
+        <div class="kw"><div class="kw-word">هات</div><div class="kw-mean">هات وحدة تانية</div><div class="kw-tr">h&#257;t &middot; import</div></div>
+        <div class="kw"><div class="kw-word">من</div><div class="kw-mean">هات حاجات مخصوصة من وحدة</div><div class="kw-tr">men &middot; from</div></div>
+        <div class="kw"><div class="kw-word">باسم</div><div class="kw-mean">سمّي الوحدة باسم تاني</div><div class="kw-tr">b-esm &middot; as</div></div>
+        <div class="kw"><div class="kw-word">بره</div><div class="kw-mean">دوال جاية من مكتبة بره</div><div class="kw-tr">barra &middot; extern</div></div>
+        <div class="kw"><div class="kw-word">اتحاد</div><div class="kw-mean">اتحاد من غير علامة، زي سي</div><div class="kw-tr">itti&#7717;&#257;d &middot; union</div></div>
+        <div class="kw"><div class="kw-word">بعدين</div><div class="kw-mean">نفّذ ده وإحنا خارجين من البلوك</div><div class="kw-tr">ba&#700;d&#275;n &middot; defer</div></div>
+        <div class="kw"><div class="kw-word">على مسؤوليتي</div><div class="kw-mean">بلوك المترجم مش ضامن أمانه</div><div class="kw-tr">&#700;ala mas&#702;oleyti &middot; unsafe</div></div>
       </div>
     </div>
 
     <div class="kw-group">
-      <h3>Control flow</h3>
+      <h3>التحكم في السير</h3>
       <div class="kw-grid">
-        <div class="kw"><div class="kw-word">لو</div><div class="kw-mean">if</div><div class="kw-tr">law &middot; if</div></div>
-        <div class="kw"><div class="kw-word">والا</div><div class="kw-mean">else; also the or-else operator on optionals and results</div><div class="kw-tr">walla &middot; else</div></div>
-        <div class="kw"><div class="kw-word">طول ما</div><div class="kw-mean">while &mdash; &ldquo;as long as&rdquo;</div><div class="kw-tr">&#7789;&#363;l ma &middot; while</div></div>
-        <div class="kw"><div class="kw-word">لحد ما</div><div class="kw-mean">until</div><div class="kw-tr">la&#7717;add ma &middot; until</div></div>
-        <div class="kw"><div class="kw-word">لف</div><div class="kw-mean">infinite loop &mdash; &ldquo;go around&rdquo;</div><div class="kw-tr">leff &middot; loop</div></div>
-        <div class="kw"><div class="kw-word">لكل</div><div class="kw-mean">for each</div><div class="kw-tr">le-koll &middot; for</div></div>
-        <div class="kw"><div class="kw-word">في</div><div class="kw-mean">in &mdash; the loop preposition</div><div class="kw-tr">fi &middot; in</div></div>
-        <div class="kw"><div class="kw-word">اخرج</div><div class="kw-mean">break &mdash; &ldquo;get out&rdquo;</div><div class="kw-tr">okhrog &middot; break</div></div>
-        <div class="kw"><div class="kw-word">كمّل</div><div class="kw-mean">continue &mdash; &ldquo;keep going&rdquo;</div><div class="kw-tr">kammel &middot; continue</div></div>
-        <div class="kw"><div class="kw-word">شوف</div><div class="kw-mean">match &mdash; &ldquo;look at&rdquo;</div><div class="kw-tr">sh&#363;f &middot; match</div></div>
-        <div class="kw"><div class="kw-word">يبقى</div><div class="kw-mean">separates a pattern from its arm &mdash; &ldquo;then it is&rdquo;</div><div class="kw-tr">yeb&#702;a &middot; =&gt;</div></div>
-        <div class="kw"><div class="kw-word">فيه</div><div class="kw-mean">the present value of an optional &mdash; &ldquo;there is&rdquo;</div><div class="kw-tr">f&#299;h &middot; some</div></div>
-        <div class="kw"><div class="kw-word">مفيش</div><div class="kw-mean">the absent value &mdash; &ldquo;there is none&rdquo;</div><div class="kw-tr">maf&#299;sh &middot; none</div></div>
+        <div class="kw"><div class="kw-word">لو</div><div class="kw-mean">شرط</div><div class="kw-tr">law &middot; if</div></div>
+        <div class="kw"><div class="kw-word">والا</div><div class="kw-mean">غير كده، وكمان بتدي قيمة بديلة</div><div class="kw-tr">walla &middot; else</div></div>
+        <div class="kw"><div class="kw-word">طول ما</div><div class="kw-mean">لف طول ما الشرط صح</div><div class="kw-tr">&#7789;&#363;l ma &middot; while</div></div>
+        <div class="kw"><div class="kw-word">لحد ما</div><div class="kw-mean">لف لحد ما الشرط يبقى صح</div><div class="kw-tr">la&#7717;add ma &middot; until</div></div>
+        <div class="kw"><div class="kw-word">لف</div><div class="kw-mean">لفة من غير شرط</div><div class="kw-tr">leff &middot; loop</div></div>
+        <div class="kw"><div class="kw-word">لكل</div><div class="kw-mean">لكل عنصر في حاجة</div><div class="kw-tr">le-koll &middot; for</div></div>
+        <div class="kw"><div class="kw-word">في</div><div class="kw-mean">حرف الجر بتاع اللفة</div><div class="kw-tr">fi &middot; in</div></div>
+        <div class="kw"><div class="kw-word">اخرج</div><div class="kw-mean">اخرج من اللفة</div><div class="kw-tr">okhrog &middot; break</div></div>
+        <div class="kw"><div class="kw-word">كمّل</div><div class="kw-mean">كمّل للفة اللي بعدها</div><div class="kw-tr">kammel &middot; continue</div></div>
+        <div class="kw"><div class="kw-word">شوف</div><div class="kw-mean">طابق القيمة على أنماط</div><div class="kw-tr">sh&#363;f &middot; match</div></div>
+        <div class="kw"><div class="kw-word">يبقى</div><div class="kw-mean">بتفصل النمط عن نتيجته</div><div class="kw-tr">yeb&#702;a &middot; =&gt;</div></div>
+        <div class="kw"><div class="kw-word">فيه</div><div class="kw-mean">القيمة موجودة جوه الاختياري</div><div class="kw-tr">f&#299;h &middot; some</div></div>
+        <div class="kw"><div class="kw-word">مفيش</div><div class="kw-mean">مفيش قيمة أصلاً</div><div class="kw-tr">maf&#299;sh &middot; none</div></div>
       </div>
     </div>
 
     <div class="kw-group">
-      <h3>Values and operators</h3>
+      <h3>القيم والعمليات</h3>
       <div class="kw-grid">
-        <div class="kw"><div class="kw-word">صح</div><div class="kw-mean">true &mdash; &ldquo;right&rdquo;</div><div class="kw-tr">&#7779;a&#7717;&#7717; &middot; true</div></div>
-        <div class="kw"><div class="kw-word">غلط</div><div class="kw-mean">false &mdash; &ldquo;wrong&rdquo;</div><div class="kw-tr">ghala&#7789; &middot; false</div></div>
-        <div class="kw"><div class="kw-word">ده</div><div class="kw-mean">the receiver in a method, and the Self type</div><div class="kw-tr">da &middot; self</div></div>
-        <div class="kw"><div class="kw-word">أي</div><div class="kw-mean">trait object &mdash; &ldquo;any&rdquo;</div><div class="kw-tr">ayy &middot; dyn</div></div>
-        <div class="kw"><div class="kw-word">زي</div><div class="kw-mean">cast &mdash; &ldquo;like&rdquo;</div><div class="kw-tr">zayy &middot; as</div></div>
-        <div class="kw"><div class="kw-word">و</div><div class="kw-mean">logical and</div><div class="kw-tr">we &middot; &amp;&amp;</div></div>
-        <div class="kw"><div class="kw-word">أو</div><div class="kw-mean">logical or</div><div class="kw-tr">aw &middot; ||</div></div>
-        <div class="kw"><div class="kw-word">مش</div><div class="kw-mean">logical not</div><div class="kw-tr">mesh &middot; !</div></div>
-        <div class="kw"><div class="kw-word">ياخد</div><div class="kw-mean">closure capture list &mdash; &ldquo;takes with it&rdquo;</div><div class="kw-tr">y&#257;khod &middot; move</div></div>
-        <div class="kw"><div class="kw-word">على</div><div class="kw-mean">names the target of an implementation &mdash; &ldquo;on&rdquo;</div><div class="kw-tr">&#700;ala &middot; on</div></div>
-        <div class="kw"><div class="kw-word">ما</div><div class="kw-mean">particle; only inside طول ما and لحد ما</div><div class="kw-tr">ma &middot; particle</div></div>
-        <div class="kw"><div class="kw-word">_</div><div class="kw-mean">wildcard pattern and discard binding</div><div class="kw-tr">&mdash; &middot; _</div></div>
+        <div class="kw"><div class="kw-word">صح</div><div class="kw-mean">صح</div><div class="kw-tr">&#7779;a&#7717;&#7717; &middot; true</div></div>
+        <div class="kw"><div class="kw-word">غلط</div><div class="kw-mean">غلط</div><div class="kw-tr">ghala&#7789; &middot; false</div></div>
+        <div class="kw"><div class="kw-word">ده</div><div class="kw-mean">الكائن نفسه جوه الدالة، ونوعه</div><div class="kw-tr">da &middot; self</div></div>
+        <div class="kw"><div class="kw-word">أي</div><div class="kw-mean">أي نوع فيه الصفة دي</div><div class="kw-tr">ayy &middot; dyn</div></div>
+        <div class="kw"><div class="kw-word">زي</div><div class="kw-mean">حوّل القيمة لنوع تاني</div><div class="kw-tr">zayy &middot; as</div></div>
+        <div class="kw"><div class="kw-word">و</div><div class="kw-mean">و المنطقية</div><div class="kw-tr">we &middot; and</div></div>
+        <div class="kw"><div class="kw-word">أو</div><div class="kw-mean">أو المنطقية</div><div class="kw-tr">aw &middot; or</div></div>
+        <div class="kw"><div class="kw-word">مش</div><div class="kw-mean">النفي</div><div class="kw-tr">mesh &middot; not</div></div>
+        <div class="kw"><div class="kw-word">ياخد</div><div class="kw-mean">الدالة تاخد القيم دي معاها</div><div class="kw-tr">y&#257;khod &middot; move</div></div>
+        <div class="kw"><div class="kw-word">على</div><div class="kw-mean">بتحدد النوع اللي بنطبّق عليه</div><div class="kw-tr">&#700;ala &middot; on</div></div>
+        <div class="kw"><div class="kw-word">ما</div><div class="kw-mean">أداة، بتيجي بس في طول ما و لحد ما</div><div class="kw-tr">ma &middot; particle</div></div>
+        <div class="kw"><div class="kw-word">_</div><div class="kw-mean">أي حاجة، أو ارمي القيمة</div><div class="kw-tr">&mdash; &middot; wildcard</div></div>
       </div>
     </div>
   </div>
-  <div class="kw-empty" id="kwempty">No keyword matches that.</div>
+  <div class="kw-empty" id="kwempty">مفيش كلمة بالشكل ده.</div>
 
-  <h3 style="margin:30px 0 10px">Type names come from school</h3>
-  <p class="measure" style="margin-bottom:16px">Every Egyptian learns <span class="ar">صحيح</span> (<em>&#7779;a&#7717;&#299;&#7717;</em>, whole number) and <span class="ar">طبيعي</span> (<em>&#7789;ab&#299;&#700;i</em>, natural number) in primary school. Their initials carry the integer types, so a width is read as a number of bits, in either digit script.</p>
+  <h3 style="margin:30px 0 10px">أسامي الأنواع جاية من المدرسة</h3>
+  <p class="measure" style="margin-bottom:16px">كل مصري اتعلم في الابتدائي يعني إيه <b>عدد صحيح</b> ويعني إيه <b>عدد طبيعي</b>. أول حرف من كل واحدة بقى اسم النوع، والرقم اللي بعده هو عدد البتّات، وتقدر تكتبه بأي أرقام.</p>
   <div class="tbl-scroll">
     <table>
-      <tr><th class="mono">Type</th><th>Meaning</th><th class="mono">Type</th><th>Meaning</th></tr>
-      <tr><td class="mono rtl">ص٨ ص١٦ ص٣٢ ص٦٤</td><td>signed integers, 8&ndash;64 bits</td><td class="mono rtl">نص</td><td>UTF-8 string view (pointer + length)</td></tr>
-      <tr><td class="mono rtl">ط٨ ط١٦ ط٣٢ ط٦٤</td><td>unsigned integers</td><td class="mono rtl">حرف</td><td>one Unicode scalar value</td></tr>
-      <tr><td class="mono rtl">ع٣٢ ع٦٤</td><td>IEEE&nbsp;754 floats</td><td class="mono rtl">منطقي</td><td>boolean</td></tr>
-      <tr><td class="mono rtl">مقاس &middot; فرق</td><td>pointer-sized unsigned &middot; signed</td><td class="mono rtl">فاضي</td><td>the unit type &mdash; &ldquo;empty&rdquo;</td></tr>
-      <tr><td class="mono rtl">*ت &middot; &amp;ت &middot; []ت &middot; [٨]ت</td><td>raw pointer, reference, slice, array</td><td class="mono rtl">ت؟ &middot; ت والا غ</td><td>optional &middot; result (value or error)</td></tr>
+      <tr><th>النوع</th><th>معناه</th><th>النوع</th><th>معناه</th></tr>
+      <tr><td class="mono">ص٨ ص١٦ ص٣٢ ص٦٤</td><td>أعداد صحيحة بإشارة، من ٨ لـ٦٤ بت</td><td class="mono">نص</td><td>نص يونيكود، مؤشر وطول</td></tr>
+      <tr><td class="mono">ط٨ ط١٦ ط٣٢ ط٦٤</td><td>أعداد طبيعية من غير إشارة</td><td class="mono">حرف</td><td>حرف يونيكود واحد</td></tr>
+      <tr><td class="mono">ع٣٢ ع٦٤</td><td>أعداد عشرية</td><td class="mono">منطقي</td><td>صح أو غلط</td></tr>
+      <tr><td class="mono">مقاس · فرق</td><td>بحجم المؤشر، من غير إشارة وبإشارة</td><td class="mono">فاضي</td><td>مفيش قيمة أصلاً</td></tr>
+      <tr><td class="mono">*ت · &amp;ت · []ت · [٨]ت</td><td>مؤشر خام، مرجع، شريحة، مصفوفة</td><td class="mono">ت؟ · ت والا غ</td><td>اختياري · قيمة أو مشكلة</td></tr>
     </table>
   </div>
 </section>
 
-<!-- ══════════════════════════ 03 ══════════════════════════ -->
+<!-- ٣ -->
 <section>
   <div class="sec-head">
     <div class="sec-num">٣</div>
     <div class="sec-title">
-      <h2>The language in seven programs</h2>
-      <div class="ar-h">جولة في اللغة</div>
+      <h2>اللغة في سبع برامج</h2>
+      <div class="lat-h">The language in seven programs</div>
     </div>
   </div>
 
@@ -388,13 +354,13 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 
     <div class="snip">
       <div class="snip-copy">
-        <h3>Structs and methods</h3>
-        <p>A method is a plain function whose first parameter is <span class="ar">ده</span> &mdash; &ldquo;this.&rdquo; Write <span class="ar">&amp;ده</span> and it takes a mutable reference; the call site adds the <span class="ar">&amp;</span> for you. Structs are values: assigning one copies it.</p>
-        <p class="note">Fields may carry defaults. Layout is C layout, so a struct can describe an on-disk record or a Win32 parameter block.</p>
+        <h3>الهياكل والدوال بتاعتها</h3>
+        <p>الدالة اللي أول معامل فيها <b>ده</b> بتبقى دالة على النوع. ولو كتبت <b>&amp;ده</b> بتاخد مرجع تقدر تعدّل بيه، والمترجم بيحط الـ<b>&amp;</b> لوحده وقت النداء.</p>
+        <p class="note">الهياكل قيم: لما تساويها بتتنسخ. والحقول ممكن يكون ليها قيم افتراضية، والترتيب في الذاكرة زي سي، فينفع تستعملها لملف على الديسك أو لنداء ويندوز.</p>
       </div>
       <div>
         <div class="code">
-          <div class="code-head"><span>نقطة.عين</span><span>structs &middot; methods</span></div>
+          <div class="code-head"><span class="f">نقطة.عين</span><span>هياكل ودوال</span></div>
 <pre><span class="k">نوع</span> نقطة {
     س: <span class="k">ع٦٤</span>
     ص: <span class="k">ع٦٤</span>
@@ -414,7 +380,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 <span class="k">دالة</span> ابدأ() {
     <span class="k">حط</span> ن = نقطة.جديد(<span class="n">٣٫٠</span>، <span class="n">٤٫٠</span>)
     <span class="k">خلي</span> نسخة = ن                 <span class="c">// نسخة بالقيمة</span>
-    ن.زحزح(<span class="n">١٫٠</span>، <span class="n">٠٫٠</span>)              <span class="c">// (&amp;ن).زحزح تلقائي</span>
+    ن.زحزح(<span class="n">١٫٠</span>، <span class="n">٠٫٠</span>)              <span class="c">// المترجم بيحط الـ&amp; لوحده</span>
     اطبع(<span class="s">"{نسخة.س} {ن.س}"</span>)
 }</pre>
         </div>
@@ -424,14 +390,14 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 
     <div class="snip">
       <div class="snip-copy">
-        <h3>Tagged unions and exhaustive matching</h3>
-        <p>One keyword, <span class="ar">نوع</span>, introduces every named type; the body says which kind it is. A body of <span class="ar">يا</span> arms is a tagged union &mdash; &ldquo;either a circle, or a rectangle, or a triangle.&rdquo;</p>
-        <p><span class="ar">شوف</span> (&ldquo;look at&rdquo;) matches, and <span class="ar">يبقى</span> (&ldquo;then it is&rdquo;) separates the pattern from its result. Arms bind payloads by position or name, take guards, and combine with <code>|</code>.</p>
-        <p class="note">Drop the <span class="ar">نقطة</span> arm and it will not compile: <span class="ar">شوف مش شامل، ناقصك: نقطة</span> &mdash; &ldquo;the match isn&rsquo;t complete; you&rsquo;re missing: point.&rdquo;</p>
+        <h3>الاتحادات بعلامة، والمطابقة الشاملة</h3>
+        <p>كلمة واحدة، <b>نوع</b>، بتعرّف كل الأنواع، وجسمها هو اللي بيقول هي إيه. لو جسمها احتمالات مكتوبة بـ<b>يا</b> يبقى اتحاد بعلامة: «يا دايرة يا مستطيل يا مثلث».</p>
+        <p><b>شوف</b> بتطابق، و<b>يبقى</b> بتفصل النمط عن نتيجته. والاحتمالات بتربط حمولتها بالترتيب أو بالاسم، وبتقبل شرط زيادة، وبتتجمع بعلامة <b class="lat">|</b>.</p>
+        <p class="note">لو شلت احتمال <b>نقطة</b> مش هيترجم، وهيقولك: «شوف مش شامل، ناقصك: نقطة».</p>
       </div>
       <div>
         <div class="code">
-          <div class="code-head"><span>شكل.عين</span><span>sum types &middot; pattern matching</span></div>
+          <div class="code-head"><span class="f">شكل.عين</span><span>اتحادات ومطابقة</span></div>
 <pre><span class="k">نوع</span> شكل {
     <span class="k">يا</span> دايرة(نق: <span class="k">ع٦٤</span>)
     <span class="k">يا</span> مستطيل(عرض: <span class="k">ع٦٤</span>، ارتفاع: <span class="k">ع٦٤</span>)
@@ -449,22 +415,22 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
     }
 }</pre>
         </div>
-        <div class="out">دايرة &middot; مربع &middot; مضلع &middot; نقطة</div>
+        <div class="out">دايرة · مربع · مضلع · نقطة</div>
       </div>
     </div>
 
     <div class="snip">
       <div class="snip-copy">
-        <h3>Optionals</h3>
-        <p>A trailing <span class="ar">؟</span> &mdash; the Arabic question mark &mdash; makes a type optional. The absent value is <span class="ar">مفيش</span>, the most Egyptian word in the language.</p>
-        <p><span class="ar">لو فيه</span> (&ldquo;if there is&rdquo;) unwraps and binds in one move. <span class="ar">والا</span> supplies a fallback. For pointers, references and slices the optional costs nothing: absence is the null bit pattern.</p>
+        <h3>الاختياري</h3>
+        <p>علامة الاستفهام <b>؟</b> في آخر النوع بتخليه اختياري، والقيمة الغايبة اسمها <b>مفيش</b>، أشهر كلمة في المصري.</p>
+        <p><b>لو فيه</b> بتفتح القيمة وبتربطها في خطوة واحدة، و<b>والا</b> بتدي بديل. وللمؤشرات والمراجع والشرايح الاختياري مش بيكلّف ولا بايت زيادة: الغياب هو الصفر نفسه.</p>
       </div>
       <div>
         <div class="code">
-          <div class="code-head"><span>دوّر.عين</span><span>optionals</span></div>
+          <div class="code-head"><span class="f">دوّر.عين</span><span>الاختياري</span></div>
 <pre><span class="k">دالة</span> دوّر(أرقام: []<span class="k">ثابت ص٣٢</span>، هدف: <span class="k">ص٣٢</span>): <span class="k">مقاس؟</span> {
     <span class="k">لكل</span> ق، ي <span class="k">في</span> أرقام {
-        <span class="k">لو</span> ق == هدف { <span class="k">رجّع</span> ي }   <span class="c">// رفع تلقائي: مقاس → مقاس؟</span>
+        <span class="k">لو</span> ق == هدف { <span class="k">رجّع</span> ي }   <span class="c">// بيترفع لوحده لـ مقاس؟</span>
     }
     <span class="k">رجّع مفيش</span>
 }
@@ -488,14 +454,14 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 
     <div class="snip">
       <div class="snip-copy">
-        <h3>Errors are values, and cleanup is <span class="ar">بعدين</span></h3>
-        <p>There are no exceptions and no unwinding. <span class="ar">ت والا غ</span> is &ldquo;a T or else an error&rdquo;; a trailing <span class="ar">؟</span> propagates the error to the caller, and an unused result is a compile error.</p>
-        <p><span class="ar">بعدين</span> means &ldquo;later&rdquo;: the statement runs when the block exits, by any path. <span class="ar">بعدين لو مشكلة</span> runs only on the error path, which is how a half-written file gets deleted.</p>
-        <p class="note">Deferred statements are copied inline at each exit in reverse order. There is no runtime list and nothing to allocate.</p>
+        <h3>المشاكل قيم، والتنضيف بـ<span style="color:var(--gold)">بعدين</span></h3>
+        <p>مفيش استثناءات ومفيش فك للمكدس. <b>ت والا غ</b> معناها «قيمة من نوع ت، والا مشكلة»، وعلامة <b>؟</b> في الآخر بتمرّر المشكلة لللي نادى. ولو سبت نتيجة من غير ما تتعامل معاها، ده خطأ ترجمة.</p>
+        <p><b>بعدين</b> يعني بالظبط كده: نفّذ السطر ده وإحنا خارجين من البلوك، خرجنا إزاي ما خرجنا. و<b>بعدين لو مشكلة</b> بتشتغل بس لو خرجنا بمشكلة، وبكده الملف نص المكتوب بيتمسح لوحده.</p>
+        <p class="note">السطور المؤجلة بتتنسخ في كل مخرج بالعكس. مفيش قايمة وقت التشغيل ومفيش حجز ذاكرة.</p>
       </div>
       <div>
         <div class="code">
-          <div class="code-head"><span>انسخ.عين</span><span>errors &middot; defer</span></div>
+          <div class="code-head"><span class="f">انسخ.عين</span><span>المشاكل والتأجيل</span></div>
 <pre><span class="k">هات</span> نظام.ملفات <span class="k">باسم</span> ملفات
 
 <span class="k">دالة</span> انسخ_ملف(مصدر_م: <span class="k">نص</span>، هدف_م: <span class="k">نص</span>): <span class="k">فاضي والا</span> مشكلة_ملف {
@@ -504,7 +470,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 
     <span class="k">حط</span> هدف = ملفات.اعمل(هدف_م)<span class="k">؟</span>
     <span class="k">بعدين</span> هدف.اقفل()
-    <span class="k">بعدين لو مشكلة</span> { _ = ملفات.امسح(هدف_م) }  <span class="c">// لو فشلنا بس</span>
+    <span class="k">بعدين لو مشكلة</span> { _ = ملفات.امسح(هدف_م) }  <span class="c">// بس لو فشلنا</span>
 
     <span class="k">حط</span> مؤقت: [<span class="n">٤٠٩٦</span>]<span class="k">بايت</span> = @مش_مهيأ
     <span class="k">لف</span> {
@@ -515,19 +481,19 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
     اطبع(<span class="s">"خلصنا"</span>)
 }</pre>
         </div>
-        <div class="out">خلصنا <b>&nbsp;&nbsp;&larr; then اقفل on هدف, then on مصدر</b></div>
+        <div class="out">خلصنا <b>&nbsp;&nbsp;(وبعدها بتتقفل: هدف، وبعدين مصدر)</b></div>
       </div>
     </div>
 
     <div class="snip">
       <div class="snip-copy">
-        <h3>Generics</h3>
-        <p>Generic parameters go in square brackets, never angle brackets. That is a right-to-left decision as much as a parsing one: nested <code>&lt; &gt;</code> inside bidirectional text is the worst rendering case there is, and it removes the classic <code>a &lt; b &gt; (c)</code> ambiguity for free.</p>
-        <p class="note">Generics are monomorphized: one machine-code copy per instantiation, no boxing, no dispatch.</p>
+        <h3>الأنواع العامة</h3>
+        <p>المعاملات النوعية بتتكتب بين قوسين مربعين، مش بين علامتَي أصغر وأكبر. وده قرار خاص بالاتجاه زي ما هو قرار خاص بالتحليل: تداخل <b class="lat">&lt; &gt;</b> جوه نص باتجاهين هو أسوأ حالة ممكنة في العرض، وفوق كده القوسين المربعين بيشيلوا لبس <b class="lat">أ &lt; ب &gt; (ج)</b> من أصله.</p>
+        <p class="note">الأنواع العامة بتتنسخ لكل استعمال: نسخة كود آلة لكل نوع، من غير تغليف ومن غير توجيه وقت التشغيل.</p>
       </div>
       <div>
         <div class="code">
-          <div class="code-head"><span>صندوق.عين</span><span>generics</span></div>
+          <div class="code-head"><span class="f">صندوق.عين</span><span>أنواع عامة</span></div>
 <pre><span class="k">دالة</span> أكبر[<span class="k">ت</span>: مقارن](أ: <span class="k">ت</span>، ب: <span class="k">ت</span>): <span class="k">ت</span> {
     <span class="k">رجّع لو</span> أ &gt; ب { أ } <span class="k">والا</span> { ب }
 }
@@ -551,14 +517,14 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 
     <div class="snip">
       <div class="snip-copy">
-        <h3>Talking to the operating system</h3>
-        <p>A <span class="ar">بره</span> (&ldquo;outside&rdquo;) block declares foreign functions, and the compiler writes the PE import directory itself &mdash; no import libraries, no C runtime.</p>
-        <p>Latin symbol names live inside string literals so the source line stays Arabic and renders cleanly. The Arabic name is what you call.</p>
-        <p class="note">Raw pointers may only be dereferenced inside <span class="ar">على مسؤوليتي</span>: on my own responsibility.</p>
+        <h3>الكلام مع نظام التشغيل</h3>
+        <p>بلوك <b>بره</b> بيعرّف دوال جاية من مكتبة برّانية، والمترجم بيكتب جدول الاستيراد بتاع الملف التنفيذي بنفسه: من غير مكتبات ربط ومن غير بيئة تشغيل سي.</p>
+        <p>الأسامي اللاتينية بتفضل جوه نصوص، فالسطر يفضل عربي وبيتعرض مظبوط. والاسم العربي هو اللي بتناديه.</p>
+        <p class="note">المؤشرات الخام مبتتفكش غير جوه <b>على مسؤوليتي</b>.</p>
       </div>
       <div>
         <div class="code">
-          <div class="code-head"><span>ويندوز.عين</span><span>ffi &middot; unsafe</span></div>
+          <div class="code-head"><span class="f">ويندوز.عين</span><span>النداء الخارجي</span></div>
 <pre><span class="k">بره</span> <span class="s">"kernel32"</span> {
     @اسم(<span class="s">"GetStdHandle"</span>)
     <span class="k">دالة</span> جيب_مقبض_قياسي(رقم: <span class="k">ط٣٢</span>): <span class="k">*فاضي؟</span>
@@ -573,7 +539,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
     ): <span class="k">ص٣٢</span>
 }
 
-<span class="k">ثابت</span> مقبض_الإخراج: <span class="k">ط٣٢</span> = <span class="n">0xFFFF_FFF5</span>   <span class="c">// STD_OUTPUT_HANDLE</span>
+<span class="k">ثابت</span> مقبض_الإخراج: <span class="k">ط٣٢</span> = <span class="n">0xFFFF_FFF5</span>
 
 <span class="k">دالة</span> ابدأ() {
     <span class="k">خلي</span> رسالة = <span class="s">"أهلا من عين على ويندوز\n"</span>
@@ -590,13 +556,13 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 
     <div class="snip">
       <div class="snip-copy">
-        <h3>Loops, and how a line ends</h3>
-        <p>Statements end at the newline; there are no semicolons to forget. <span class="ar">طول ما</span> is &ldquo;as long as,&rdquo; <span class="ar">لحد ما</span> is &ldquo;until,&rdquo; <span class="ar">لف</span> is &ldquo;go around&rdquo; and can yield a value through <span class="ar">اخرج</span>.</p>
-        <p class="note">Both digit scripts are accepted: <span class="ar">١٢٣</span> and <code>123</code> are the same number. A single literal may not mix them &mdash; that is always a typo.</p>
+        <h3>اللفّات، والسطر بيخلص إزاي</h3>
+        <p>السطر بيخلص لما يخلص: مفيش فاصلة منقوطة تنساها. <b>طول ما</b> بتلف طول ما الشرط صح، و<b>لحد ما</b> بتلف لحد ما يتحقق، و<b>لف</b> بتلف من غير شرط وتقدر تطلّع قيمة بـ<b>اخرج</b>.</p>
+        <p class="note">الأرقام العربية والإنجليزية الاتنين مقبولين: <b>١٢٣</b> و<b class="lat">123</b> نفس الرقم. بس مينفعش تخلطهم جوه رقم واحد، لأن ده غلطة مطبعية دايماً.</p>
       </div>
       <div>
         <div class="code">
-          <div class="code-head"><span>لفات.عين</span><span>loops</span></div>
+          <div class="code-head"><span class="f">لفات.عين</span><span>اللفّات</span></div>
 <pre><span class="k">دالة</span> ابدأ() {
     <span class="k">حط</span> ع = <span class="n">٠</span>
     <span class="k">طول ما</span> ع &lt; <span class="n">٣</span> { اكتب(<span class="s">"{ع} "</span>)؛ ع += <span class="n">١</span> }
@@ -624,84 +590,84 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
   </div>
 </section>
 
-<!-- ══════════════════════════ 04 ══════════════════════════ -->
+<!-- ٤ -->
 <section>
   <div class="sec-head">
     <div class="sec-num">٤</div>
     <div class="sec-title">
-      <h2>Designing for the other direction</h2>
-      <div class="ar-h">من اليمين للشمال</div>
+      <h2>تصميم للاتجاه التاني</h2>
+      <div class="lat-h">Designing for the other direction</div>
     </div>
   </div>
 
-  <p class="measure" style="margin-bottom:20px">Unicode mirrors paired glyphs inside a right-to-left run. That single fact ruled out several symbols every other language takes for granted, and each exclusion bought something back.</p>
+  <p class="measure" style="margin-bottom:20px">يونيكود بيعكس شكل الأقواس والعلامات المتقابلة جوه النص اللي بيمشي من اليمين للشمال. الحقيقة الواحدة دي شالت رموز كل اللغات التانية بتاخدها كأنها مسلّمات، وكل رمز اتشال جاب معاه مكسب.</p>
 
   <div class="tbl-scroll">
     <table>
-      <tr><th style="width:44%">What breaks</th><th>What عين does instead</th></tr>
+      <tr><th style="width:44%">اللي بيتكسر</th><th>اللي عين بتعمله بدل منه</th></tr>
       <tr>
-        <td><code>&gt;=</code> renders as <code>=&lt;</code> in a right-to-left run, because <code>&gt;</code> mirrors and <code>=</code> does not. <code>!=</code> becomes <code>=!</code>.</td>
-        <td>Comparisons are single code points: <span class="mono">&le; &ge; &ne;</span>. The ASCII digraphs are still accepted; the formatter rewrites them.</td>
+        <td><b class="lat">&gt;=</b> بتتعرض <b class="lat">=&lt;</b> جوه نص من اليمين للشمال، لأن علامة الأكبر بتتعكس وعلامة يساوي لأ. و<b class="lat">!=</b> بتبقى <b class="lat">=!</b>.</td>
+        <td>علامات المقارنة رموز واحدة: <b class="lat">&le; &ge; &ne;</b>. والشكل القديم لسه مقبول والمنسّق بيصلحه.</td>
       </tr>
       <tr>
-        <td><code>-&gt;</code> and <code>=&gt;</code> point the wrong way, or mirror into <code>-&lt;</code> and <code>=&lt;</code>.</td>
-        <td>There is no arrow token in the grammar. A return type follows a colon; a match arm uses the spoken word <span class="ar" style="color:var(--gold)">يبقى</span>, &ldquo;then it is.&rdquo;</td>
+        <td>السهام <b class="lat">-&gt;</b> و<b class="lat">=&gt;</b> بتوجّه في الناحية الغلط، أو بتتعكس وتبقى <b class="lat">-&lt;</b> و<b class="lat">=&lt;</b>.</td>
+        <td>مفيش سهم واحد في اللغة كلها. نوع الرجوع بييجي بعد نقطتين، واحتمالات <b>شوف</b> بتستعمل كلمة <b style="color:var(--gold)">يبقى</b>.</td>
       </tr>
       <tr>
-        <td>Nested <code>&lt; &gt;</code> generics mixed with Latin names are the worst bidirectional case &mdash; and <code>a &lt; b &gt; (c)</code> is genuinely ambiguous.</td>
-        <td>Generics use square brackets: <span class="ar mono">قايمة[نص]</span>. <code>&lt;</code> and <code>&gt;</code> are comparison operators, only ever.</td>
+        <td>تداخل <b class="lat">&lt; &gt;</b> مع أسامي لاتينية أسوأ حالة في العرض، وفوق كده <b class="lat">أ &lt; ب &gt; (ج)</b> فيها لبس حقيقي.</td>
+        <td>الأنواع العامة بأقواس مربعة: <b>قايمة[نص]</b>. وعلامتَي الأصغر والأكبر للمقارنة بس، ومحصلش غير كده.</td>
       </tr>
       <tr>
-        <td>A line starting with a Latin token is laid out left-to-right by naive editors, so the whole line flips.</td>
-        <td>Foreign symbol names stay inside string literals, in an <span class="ar">@اسم("&hellip;")</span> annotation, and the formatter emits one invisible right-to-left mark where a line still needs it.</td>
+        <td>السطر اللي بيبدأ برمز لاتيني، المحررات البسيطة بتقلبه كله للاتجاه التاني.</td>
+        <td>الأسامي البرّانية بتفضل جوه نصوص، في تعليق <b>@اسم("…")</b>، والمنسّق بيحط علامة اتجاه مخفية في السطور اللي لسه محتاجاها.</td>
       </tr>
       <tr>
-        <td>Egyptians do not spell consistently: <span class="ar">رجّع/رجع</span>, <span class="ar">قائمة/قايمة</span>, <span class="ar">مسؤوليتي/مسئوليتي</span> are the same word on different days.</td>
-        <td>Identifiers and keywords are folded before lookup: diacritics and tatweel stripped, hamza carriers and <span class="ar">ى/ي</span> normalized. Refusing to compile over a hamza would be hostile.</td>
+        <td>المصريين مش بيكتبوا بإملا واحد: <b>رجّع/رجع</b> و<b>قائمة/قايمة</b> و<b>مسؤوليتي/مسئوليتي</b> نفس الكلمة في يومين مختلفين.</td>
+        <td>الأسامي والكلمات المحجوزة بتتسوّى قبل البحث: التشكيل والتطويل بيتشالوا، والهمزات و<b>ى/ي</b> بتترد لأصلها. الرفض بسبب همزة تصرف عدائي.</td>
       </tr>
       <tr>
-        <td>Invisible bidirectional overrides let source read one way and compile another &mdash; the Trojan Source attack.</td>
-        <td>Embeddings, overrides and isolates are rejected everywhere in a source file, comments and strings included. Write the escape if you truly need one.</td>
+        <td>رموز الاتجاه المخفية بتخلي الكود يتقري بشكل ويترجم بشكل تاني، وده هجوم <b class="lat">Trojan Source</b>.</td>
+        <td>رموز التضمين والقلب والعزل مرفوضة في أي مكان في الملف، حتى في التعليقات والنصوص. لو محتاجها فعلاً اكتبها بترميز صريح.</td>
       </tr>
     </table>
   </div>
 </section>
 
-<!-- ══════════════════════════ 05 ══════════════════════════ -->
+<!-- ٥ -->
 <section>
   <div class="sec-head">
     <div class="sec-num">٥</div>
     <div class="sec-title">
-      <h2>From Arabic to machine code</h2>
-      <div class="ar-h">من الكلام للحديد</div>
+      <h2>من الكلام للحديد</h2>
+      <div class="lat-h">From Arabic to machine code</div>
     </div>
   </div>
 
-  <p class="measure" style="margin-bottom:22px">The laptop this is being built on runs Windows on arm64 and has no C compiler, no LLVM and no linker. So the bootstrap compiler does the whole job itself: it encodes AArch64 instructions and writes the Windows executable, byte by byte. That constraint turned out to be a feature &mdash; there is no toolchain to install and nothing between the source and the silicon.</p>
+  <p class="measure" style="margin-bottom:22px">اللابتوب اللي المشروع ده بيتبني عليه بيشغّل ويندوز على معالج <span class="lat">arm64</span>، ومفيهوش مترجم سي ولا <span class="lat">LLVM</span> ولا رابط. فالمترجم المبدئي بيعمل الشغل كله بنفسه: بيرمّز تعليمات المعالج وبيكتب الملف التنفيذي بايت بايت. والقيد ده طلع مكسب: مفيش أدوات تتركّب، ومفيش حاجة واقفة بين الكود والسيليكون.</p>
 
   <div class="pipe">
-    <div class="stage done"><div class="stage-i">stage 0 &middot; python</div><div class="stage-n">Lexer</div><div class="stage-d">Normalizes Arabic spelling, folds both digit scripts</div></div>
-    <div class="stage done"><div class="stage-i">stage 0 &middot; python</div><div class="stage-n">Parser</div><div class="stage-d">Recursive descent, no arrow tokens to disambiguate</div></div>
-    <div class="stage done"><div class="stage-i">stage 0 &middot; python</div><div class="stage-n">Checker</div><div class="stage-d">Types, exhaustiveness, generics by monomorphization</div></div>
-    <div class="stage done"><div class="stage-i">stage 0 &middot; python</div><div class="stage-n">AArch64 encoder</div><div class="stage-d">237 instruction encoders, verified three ways</div></div>
-    <div class="stage done"><div class="stage-i">stage 0 &middot; python</div><div class="stage-n">PE writer</div><div class="stage-d">Headers, sections, imports, relocations &mdash; no linker</div></div>
+    <div class="stage done"><div class="stage-i">مرحلة صفر</div><div class="stage-n">المحلل اللفظي</div><div class="stage-d">بيسوّي الإملا المصري، وبيقبل نظامَي الأرقام</div></div>
+    <div class="stage done"><div class="stage-i">مرحلة صفر</div><div class="stage-n">المحلل النحوي</div><div class="stage-d">نزول تكراري، ومفيش سهام يفكّها</div></div>
+    <div class="stage done"><div class="stage-i">مرحلة صفر</div><div class="stage-n">المدقق</div><div class="stage-d">الأنواع، والشمول، والأنواع العامة بالنسخ</div></div>
+    <div class="stage done"><div class="stage-i">مرحلة صفر</div><div class="stage-n">المرمّز</div><div class="stage-d">٢٣٧ تعليمة، اتراجعت بتلات طرق مستقلة</div></div>
+    <div class="stage done"><div class="stage-i">مرحلة صفر</div><div class="stage-n">كاتب الملف</div><div class="stage-d">الترويسات والأقسام والاستيراد، من غير رابط</div></div>
   </div>
 
   <div class="snip" style="align-items:start">
     <div class="snip-copy">
-      <h3>Verified three independent ways</h3>
-      <p>An instruction encoder is the kind of code where a single wrong bit is invisible until something crashes months later. So it was checked against two references written from the architecture manual without seeing it: a disassembler and an interpreter that executes the raw words.</p>
-      <p class="note">Round-trip and semantic agreement across 492,997 generated cases, plus every one of the 8,192 bitmask-immediate encodings brute-forced in both widths. The exercise found two real encoder bugs.</p>
+      <h3>اتراجع بتلات طرق مستقلة</h3>
+      <p>مرمّز التعليمات نوع الكود اللي بتّة واحدة غلط فيه مبتبانش غير بعد شهور لما حاجة تقع. فاتراجع قدام مرجعين اتكتبوا من دليل المعمارية من غير ما يشوفوه: مفكّك تعليمات، ومفسّر بينفّذ الكلمات الخام.</p>
+      <p class="note">اتفقوا في ٤٩٢٬٩٩٧ حالة، وكمان كل الـ٨٬١٩٢ ترميز ممكن للقيم المقنّعة اتجربوا واحدة واحدة. الشغلانة دي طلّعت غلطتين حقيقيتين.</p>
     </div>
     <div>
       <div class="code">
-        <div class="code-head"><span>the same instruction, three ways</span><span>arm64</span></div>
-<pre class="ltr"><span class="c">عين source        </span>  <span class="k">رجّع</span>
+        <div class="code-head"><span>نفس التعليمة بتلات صور</span><span class="f">arm64</span></div>
+<pre class="ltr"><span class="c">عين               </span>  <span class="k">رجّع</span>
 <span class="c">a64 mnemonic      </span>  ret
 <span class="c">encoded word      </span>  <span class="n">0xD65F03C0</span>
 <span class="c">bytes in the file </span>  <span class="n">c0 03 5f d6</span>
 
-<span class="c">stack frame the compiler emits for every function</span>
+<span class="c">the frame every function gets</span>
   stp x29, x30, [sp, #-16]!   <span class="n">0xA9BF7BFD</span>
   mov x29, sp                 <span class="n">0x910003FD</span>
   ...
@@ -711,161 +677,160 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
     </div>
   </div>
 
-  <h3 style="margin:34px 0 12px">Programs that already run on the target machine</h3>
-  <p class="measure" style="margin-bottom:16px">These were assembled by the Python backend, linked into arm64 Windows executables, and launched by the operating system loader. Output and exit codes are what came back.</p>
-  <div class="tbl-scroll">
-    <table>
-      <tr><th>Program</th><th>What it exercises</th><th class="mono">stdout</th><th class="mono">exit</th></tr>
-      <tr><td class="mono">hello.exe</td><td>Win32 imports through the IAT, UTF-8 console output</td><td class="mono rtl">أهلا يا دنيا</td><td class="mono">0</td></tr>
-      <tr><td class="mono">sum.exe</td><td>Loop, division and remainder, decimal formatting</td><td class="mono">5050</td><td class="mono">186</td></tr>
-      <tr><td class="mono">fib.exe</td><td>Recursion with real stack frames and callee-saved registers</td><td class="mono">6765</td><td class="mono">0</td></tr>
-      <tr><td class="mono">float.exe</td><td>Double-precision arithmetic, float to integer conversion</td><td class="mono">7</td><td class="mono">7</td></tr>
-      <tr><td class="mono">data.exe</td><td>Mutable globals reached through page-relative addressing</td><td class="mono">10</td><td class="mono">10</td></tr>
-      <tr><td class="mono">bss.exe</td><td>Zero-filled section, cross-page addressing</td><td class="mono">42</td><td class="mono">42</td></tr>
-      <tr><td class="mono">pcrel.exe</td><td>Negative page deltas, literal pools, branch fixups</td><td class="mono">5555</td><td class="mono">179</td></tr>
-    </table>
-  </div>
-
-  <div class="proof">
-    <div class="pcard"><div class="big">1,211</div><div class="lab">tests passing on both Python 3.11 and 3.14</div></div>
-    <div class="pcard"><div class="big">492,997</div><div class="lab">encoder cases cross-checked against two independent references</div></div>
-    <div class="pcard"><div class="big">144</div><div class="lab">programs written in عين, compiled and run natively</div></div>
-    <div class="pcard"><div class="big">0</div><div class="lab">external tools required: no C compiler, no assembler, no linker</div></div>
-  </div>
-
-  <h3 style="margin:34px 0 12px">A program the compiler had never seen</h3>
-  <p class="measure" style="margin-bottom:16px">This one is worth singling out. It reads an arithmetic expression written in Arabic-Indic digits, tokenizes it into a tagged union, and evaluates it with a recursive-descent parser that honours precedence and parentheses &mdash; roughly the shape of the compiler that will eventually replace this one, written in the language it compiles.</p>
+  <h3 style="margin:34px 0 12px">برنامج المترجم مشفهوش قبل كده</h3>
+  <p class="measure" style="margin-bottom:16px">البرنامج ده يستاهل وقفة. بيقرا مسألة حسابية مكتوبة بأرقام عربية، وبيقسّمها لرموز جوه اتحاد بعلامة، وبيحسبها بمحلل نزول تكراري بيحترم الأولويات والأقواس. يعني تقريباً نفس شكل المترجم اللي هيحل محل المترجم الحالي، ومكتوب باللغة اللي هو بيترجمها.</p>
   <div class="code">
-    <div class="code-head"><span>36_expr_eval.عين</span><span>tokenizer + evaluator, run natively</span></div>
+    <div class="code-head"><span class="f">36_expr_eval.عين</span><span>اتبنى واتشغّل أصلي</span></div>
 <pre class="ltr">$ py -3.14 ain0.py <span class="k">شغّل</span> tests/programs/36_expr_eval.عين
 
 <span class="s">٢+٣*٤ = 14</span>
 <span class="s">(٢+٣)*٤ = 20</span>
 <span class="s">١٠+٢*(٣+٤) = 24</span></pre>
   </div>
-  <p class="note" style="margin-top:12px">Precedence and parentheses are correct, and the digits are Arabic-Indic all the way through the lexer it defines.</p>
+  <p class="note" style="margin-top:12px">الأولويات والأقواس مظبوطة، والأرقام عربية على طول الخط جوه المحلل اللي البرنامج بيعرّفه بنفسه.</p>
+
+  <h3 style="margin:34px 0 12px">برامج بتشتغل فعلاً على الجهاز المستهدف</h3>
+  <div class="tbl-scroll">
+    <table>
+      <tr><th>البرنامج</th><th>بيجرّب إيه</th><th>الخرج</th><th>كود الخروج</th></tr>
+      <tr><td class="ltrcell">hello.exe</td><td>استيراد دوال ويندوز، وطباعة عربي</td><td class="mono">أهلا يا دنيا</td><td class="mono">0</td></tr>
+      <tr><td class="ltrcell">sum.exe</td><td>لفة، وقسمة وباقي، وتحويل لعشري</td><td class="mono">5050</td><td class="mono">186</td></tr>
+      <tr><td class="ltrcell">fib.exe</td><td>استدعاء ذاتي بإطارات مكدس حقيقية</td><td class="mono">6765</td><td class="mono">0</td></tr>
+      <tr><td class="ltrcell">float.exe</td><td>حساب عشري، وتحويله لصحيح</td><td class="mono">7</td><td class="mono">7</td></tr>
+      <tr><td class="ltrcell">data.exe</td><td>متغيرات عامة بعنونة نسبية للصفحة</td><td class="mono">10</td><td class="mono">10</td></tr>
+      <tr><td class="ltrcell">bss.exe</td><td>قسم مصفّر، وعنونة عبر الصفحات</td><td class="mono">42</td><td class="mono">42</td></tr>
+      <tr><td class="ltrcell">pcrel.exe</td><td>فروق صفحات سالبة، وقفزات بعيدة</td><td class="mono">5555</td><td class="mono">179</td></tr>
+    </table>
+  </div>
+
+  <div class="proof">
+    <div class="pcard"><div class="big">1,211</div><div class="lab">اختبار ناجح على بايثون ٣٫١١ و٣٫١٤</div></div>
+    <div class="pcard"><div class="big">492,997</div><div class="lab">حالة ترميز اتراجعت قدام مرجعين مستقلين</div></div>
+    <div class="pcard"><div class="big">144</div><div class="lab">برنامج مكتوب بـعين، اتبنى واتشغّل أصلي</div></div>
+    <div class="pcard"><div class="big">0</div><div class="lab">أدوات برّانية مطلوبة: لا مترجم سي ولا مجمّع ولا رابط</div></div>
+  </div>
 </section>
 
-<!-- ══════════════════════════ 06 ══════════════════════════ -->
+<!-- ٦ -->
 <section>
   <div class="sec-head">
     <div class="sec-num">٦</div>
     <div class="sec-title">
-      <h2>The road to a self-hosted compiler</h2>
-      <div class="ar-h">خريطة الطريق</div>
+      <h2>الطريق لمترجم بيترجم نفسه</h2>
+      <div class="lat-h">The road to self-hosting</div>
     </div>
   </div>
 
-  <p class="measure" style="margin-bottom:12px">A language is self-hosting when its compiler is written in itself. The proof is a fixpoint: the compiler compiles its own source to produce a second compiler, that one compiles the same source again, and the two binaries are byte-identical.</p>
-  <p class="measure" style="margin-bottom:22px">Estimates below are focused working days for one developer with an AI pair &mdash; not calendar time. Self-hosting is the milestone that matters; everything after it is easier, because the compiler is finally written in a language built for the job.</p>
+  <p class="measure" style="margin-bottom:12px">اللغة بتبقى قايمة بنفسها لما مترجمها يبقى مكتوب بيها. والإثبات نقطة ثبات: المترجم بيترجم كوده وبيطلّع مترجم تاني، والتاني بيترجم نفس الكود تاني، والاتنين يطلعوا متطابقين بايت ببايت.</p>
+  <p class="measure" style="margin-bottom:22px">التقديرات اللي تحت أيام شغل مركّز لشخص واحد مع مساعد ذكاء اصطناعي، مش وقت على النتيجة. النقطة المهمة هي الاستقلال بالنفس، وكل اللي بعدها أسهل، لأن المترجم ساعتها هيبقى مكتوب بلغة معمولة مخصوص للشغلانة دي.</p>
 
   <div class="road">
     <div class="mile is-done">
       <div class="mile-id">M0</div>
-      <div class="mile-b"><div class="mile-t">Machine-level foundation</div><div class="mile-d">AArch64 encoder, assembler, PE writer, and two independent oracles. Hand-assembled programs run natively.</div></div>
-      <div class="mile-e">done</div>
+      <div class="mile-b"><div class="mile-t">أساس على مستوى الآلة</div><div class="mile-d">مرمّز التعليمات والمجمّع وكاتب الملف التنفيذي، ومعاهم مرجعين مستقلين. برامج مكتوبة بالإيد بتشتغل أصلي.</div></div>
+      <div class="mile-e">خلص</div>
     </div>
     <div class="mile is-done">
       <div class="mile-id">M1</div>
-      <div class="mile-b"><div class="mile-t">Stage-0 front end</div><div class="mile-d">Lexer, parser and checker for the bootstrap subset. Arabic spelling normalization, both digit scripts, generics by monomorphization, exhaustiveness checking, diagnostics in Egyptian Arabic with source carets.</div></div>
-      <div class="mile-e">done</div>
+      <div class="mile-b"><div class="mile-t">واجهة المترجم المبدئي</div><div class="mile-d">المحلل اللفظي والنحوي والمدقق. تسوية الإملا، ونظامَي الأرقام، والأنواع العامة بالنسخ، وفحص الشمول، ورسايل أخطاء بالمصري بمؤشر على مكان الغلط.</div></div>
+      <div class="mile-e">خلص</div>
     </div>
     <div class="mile is-done">
       <div class="mile-id">M2</div>
-      <div class="mile-b"><div class="mile-t">Stage-0 code generation and core library</div><div class="mile-d">Structs, tagged unions, optionals, results with propagation, defer, generics, slices, hash maps and foreign calls, all reaching native code. The core library is written in عين itself.</div></div>
-      <div class="mile-e">done</div>
+      <div class="mile-b"><div class="mile-t">توليد الكود والمكتبة الأساسية</div><div class="mile-d">الهياكل والاتحادات والاختياري والمشاكل والتأجيل والأنواع العامة والشرايح والقواميس والنداء الخارجي، كلها بتوصل لكود آلة. والمكتبة نفسها مكتوبة بـعين.</div></div>
+      <div class="mile-e">خلص</div>
     </div>
     <div class="mile">
       <div class="mile-id">M3</div>
-      <div class="mile-b"><div class="mile-t">Tools to build apps on this laptop</div><div class="mile-d">The command line and test runner exist. Still to come: the formatter, and polishing the right-to-left editor support.</div></div>
-      <div class="mile-e">part done</div>
+      <div class="mile-b"><div class="mile-t">أدوات البناء على الجهاز ده</div><div class="mile-d">سطر الأوامر ومشغّل الاختبارات موجودين. اللي فاضل: المنسّق، وتحسين دعم المحرر للاتجاه.</div></div>
+      <div class="mile-e">نصه خلص</div>
     </div>
     <div class="mile">
       <div class="mile-id">M4</div>
-      <div class="mile-b"><div class="mile-t">The compiler, rewritten in عين</div><div class="mile-d">Roughly 14,500 lines, mirroring stage 0 module for module, tested differentially against it. The largest single milestone.</div></div>
-      <div class="mile-e">60&ndash;80 d</div>
+      <div class="mile-b"><div class="mile-t">المترجم مكتوب بـعين</div><div class="mile-d">حوالي ١٤٬٥٠٠ سطر، بنفس تقسيم المرحلة صفر وحدة بوحدة، وبيتراجع بالمقارنة بيها. أكبر مرحلة لوحدها، وبدأت دلوقتي.</div></div>
+      <div class="mile-e">٦٠–٨٠ يوم</div>
     </div>
     <div class="mile">
       <div class="mile-id">M5</div>
-      <div class="mile-b"><div class="mile-t">Self-hosting fixpoint</div><div class="mile-d">The compiler compiles itself, twice, to byte-identical output. Checked nightly from then on.</div></div>
-      <div class="mile-e">10&ndash;15 d</div>
+      <div class="mile-b"><div class="mile-t">نقطة الثبات</div><div class="mile-d">المترجم بيترجم نفسه، مرتين، والنتيجة متطابقة بايت ببايت. وبيتراجع كل يوم بعد كده.</div></div>
+      <div class="mile-e">١٠–١٥ يوم</div>
     </div>
     <div class="mile">
       <div class="mile-id">M6</div>
-      <div class="mile-b"><div class="mile-t">Completing the language</div><div class="mile-d">Traits, closures with captures, tuples, iterators, full string interpolation, named and default arguments.</div></div>
-      <div class="mile-e">45&ndash;60 d</div>
+      <div class="mile-b"><div class="mile-t">تكميل اللغة</div><div class="mile-d">الصفات، والدوال اللي بتاخد بيئتها معاها، والصفوف، والمكرّرات، والتنسيق الكامل، والحجج بالاسم والافتراضية.</div></div>
+      <div class="mile-e">٤٥–٦٠ يوم</div>
     </div>
     <div class="mile">
       <div class="mile-id">M7</div>
-      <div class="mile-b"><div class="mile-t">Windows quality</div><div class="mile-d">Unwind tables, stack traces on a trap, debugger support.</div></div>
-      <div class="mile-e">20&ndash;30 d</div>
+      <div class="mile-b"><div class="mile-t">جودة على ويندوز</div><div class="mile-d">جداول فك المكدس، وأثر الاستدعاءات عند التوقف، ودعم المنقّح.</div></div>
+      <div class="mile-e">٢٠–٣٠ يوم</div>
     </div>
     <div class="mile">
       <div class="mile-id">M8</div>
-      <div class="mile-b"><div class="mile-t">x64, and a C backend</div><div class="mile-d">A second architecture proves the backend is a backend. The C backend carries the language to hosts with no native support yet.</div></div>
-      <div class="mile-e">35&ndash;45 d</div>
+      <div class="mile-b"><div class="mile-t">معمارية x64، وخلفية سي</div><div class="mile-d">معمارية تانية بتثبت إن الخلفية خلفية فعلاً. وخلفية سي بتوصّل اللغة لأجهزة لسه مفيش ليها دعم أصلي.</div></div>
+      <div class="mile-e">٣٥–٤٥ يوم</div>
     </div>
     <div class="mile">
       <div class="mile-id">M9</div>
-      <div class="mile-b"><div class="mile-t">Linux and macOS</div><div class="mile-d">ELF and Mach-O writers, the System V calling convention, through the C backend first.</div></div>
-      <div class="mile-e">30&ndash;40 d</div>
+      <div class="mile-b"><div class="mile-t">لينكس وماك</div><div class="mile-d">كاتب ملفات <span class="lat">ELF</span> و<span class="lat">Mach-O</span>، واصطلاح النداء بتاع <span class="lat">System V</span>، عن طريق خلفية سي الأول.</div></div>
+      <div class="mile-e">٣٠–٤٠ يوم</div>
     </div>
     <div class="mile">
       <div class="mile-id">M10</div>
-      <div class="mile-b"><div class="mile-t">Optimizer and ecosystem</div><div class="mile-d">An SSA intermediate form, register allocation, inlining; then the build system and package manager that make it usable by other people.</div></div>
-      <div class="mile-e">60&ndash;90 d</div>
+      <div class="mile-b"><div class="mile-t">المحسّن والمنظومة</div><div class="mile-d">تمثيل وسيط، وتوزيع الرجيسترات، والتضمين. وبعدين نظام البناء ومدير الحزم اللي بيخلوا ناس تانية تستعملها.</div></div>
+      <div class="mile-e">٦٠–٩٠ يوم</div>
     </div>
   </div>
 
-  <p class="note" style="margin-top:18px; max-width:var(--measure)">Total for M1 through M10: roughly 340&ndash;470 focused days. At three focused days a week that is two to three calendar years, with self-hosting landing somewhere around month twelve to eighteen.</p>
+  <p class="note" style="margin-top:18px; max-width:var(--measure)">المجموع من M4 لـM10 حوالي ٢٦٠ لـ٣٦٠ يوم شغل مركّز. بمعدل تلات أيام في الأسبوع، الاستقلال بالنفس بييجي حوالي الشهر التاسع لحد الرابع عشر من دلوقتي.</p>
 </section>
 
-<!-- ══════════════════════════ 07 ══════════════════════════ -->
+<!-- ٧ -->
 <section>
   <div class="sec-head">
     <div class="sec-num">٧</div>
     <div class="sec-title">
-      <h2>Where the work stands</h2>
-      <div class="ar-h">دلوقتي</div>
+      <h2>إحنا فين دلوقتي</h2>
+      <div class="lat-h">Where the work stands</div>
     </div>
   </div>
 
   <div class="snip">
     <div class="snip-copy">
-      <h3>Written and committed</h3>
-      <p>The specification is seven chapters: overview, lexical structure, grammar, semantics, samples, the bootstrap subset, and the core library. The bootstrap compiler is about 15,300 lines of Python, and the core library about 1,800 lines of عين.</p>
-      <p class="note">Next is the milestone that matters: rewriting the compiler in عين, then compiling it with itself until the output stops changing.</p>
+      <h3>اتكتب واتسجّل</h3>
+      <p>المواصفة سبع فصول: نظرة عامة، والبنية اللفظية، والقواعد، والدلالة، والأمثلة، ومجموعة البناء المبدئي، والمكتبة الأساسية. والمترجم المبدئي حوالي ١٥٬٣٠٠ سطر بايثون، والمكتبة الأساسية حوالي ١٬٨٠٠ سطر بـعين.</p>
+      <p class="note">واللي بعده هو المرحلة المهمة: إعادة كتابة المترجم بـعين، وبعدين ترجمته بنفسه لحد ما الناتج يبطّل يتغير.</p>
     </div>
     <div>
       <div class="code">
-        <div class="code-head"><span>Ain/</span><span>repository</span></div>
-<pre class="ltr"><span class="d">docs/spec/</span>        seven chapters, the authority
-<span class="d">docs/roadmap.md</span>   milestones, decisions, risks
-<span class="d">bootstrap/ain/</span>   stage-0 compiler <span class="c">(python)</span>
-  <span class="d">lexer.py</span>       <span class="n">1000</span>  normalization, digits, newlines
-  <span class="d">parser.py</span>      <span class="n">2024</span>  recursive descent + Pratt
-  <span class="d">check.py</span>       <span class="n">6044</span>  types, generics, exhaustiveness
-  <span class="d">codegen.py</span>     <span class="n">4468</span>  arm64 stack machine
-  <span class="d">backend/arm64/</span>       encoder, assembler, runtime
-  <span class="d">backend/pe.py</span>        windows executable writer
-<span class="d">bootstrap/مكتبة٠/</span> <span class="n">1817</span>  core library, written in عين
-<span class="d">bootstrap/tests/</span> <span class="n">1211</span>  tests
-  <span class="d">programs/</span>       <span class="n">144</span>  programs in عين, run natively
-<span class="d">tools/vscode-ain/</span> right-to-left editor support
-<span class="d">examples/</span>        أهلا.عين, جولة.عين</pre>
+        <div class="code-head"><span class="f">Ain/</span><span>المستودع</span></div>
+<pre class="ltr"><span class="d">docs/spec/</span>        سبع فصول، وهي المرجع
+<span class="d">docs/roadmap.md</span>   المراحل والقرارات والمخاطر
+<span class="d">bootstrap/ain/</span>   مترجم المرحلة صفر <span class="c">(بايثون)</span>
+  <span class="d">lexer.py</span>       <span class="n">1000</span>
+  <span class="d">parser.py</span>      <span class="n">2024</span>
+  <span class="d">check.py</span>       <span class="n">6044</span>
+  <span class="d">codegen.py</span>     <span class="n">4468</span>
+  <span class="d">backend/</span>             المرمّز والمجمّع وكاتب الملف
+<span class="d">bootstrap/مكتبة٠/</span> <span class="n">1817</span>  المكتبة، مكتوبة بـعين
+<span class="d">bootstrap/tests/</span> <span class="n">1211</span>  اختبار
+  <span class="d">programs/</span>       <span class="n">144</span>  برنامج بـعين، بيشتغلوا أصلي
+<span class="d">مترجم/</span>           مترجم المرحلة الأولى، بـعين
+<span class="d">tools/vscode-ain/</span> دعم المحرر للاتجاه
+<span class="d">examples/</span>        أهلا.عين، جولة.عين</pre>
       </div>
     </div>
   </div>
 
   <div class="snip" style="margin-top:30px">
     <div class="snip-copy">
-      <h3>Building a program today</h3>
-      <p>One command, no toolchain to install, a native executable out the other side. The verbs are Egyptian imperatives: <span class="ar">ابني</span> build it, <span class="ar">شغّل</span> run it, <span class="ar">اختبر</span> test it.</p>
-      <p class="note">These work now. The last two lines are what the command becomes once the compiler is written in عين and no longer needs Python.</p>
+      <h3>بناء برنامج النهارده</h3>
+      <p>أمر واحد، ومفيش أدوات تتركّب، ويطلع لك ملف تنفيذي أصلي. والأوامر أفعال مصرية: <b>ابني</b> و<b>شغّل</b> و<b>اختبر</b>.</p>
+      <p class="note">دول شغالين دلوقتي. آخر سطرين هما شكل الأمر لما المترجم يبقى مكتوب بـعين ومحتاجش بايثون.</p>
     </div>
     <div>
       <div class="code">
-        <div class="code-head"><span>the command line</span><span>working today</span></div>
+        <div class="code-head"><span>سطر الأوامر</span><span>شغال النهارده</span></div>
 <pre class="ltr">$ py -3.14 ain0.py <span class="k">ابني</span> أهلا.عين -o أهلا.exe
 $ ./أهلا.exe
 <span class="s">أهلا يا دنيا</span>
@@ -873,7 +838,7 @@ $ ./أهلا.exe
 $ py -3.14 ain0.py <span class="k">شغّل</span> أهلا.عين
 $ py -3.14 ain0.py <span class="k">اختبر</span> tests/programs
 
-<span class="c"># once the compiler is written in itself</span>
+<span class="c"># لما المترجم يترجم نفسه</span>
 $ <span class="k">عين ابني</span> أهلا.عين
 $ <span class="k">عين نسّق</span> .</pre>
       </div>
@@ -884,12 +849,12 @@ $ <span class="k">عين نسّق</span> .</pre>
 <footer>
   <div class="foot-grid">
     <div>
-      <div class="display" style="font-size:2rem; line-height:1; margin-bottom:8px">عين</div>
-      <div>A systems language in Egyptian Arabic. Specification and bootstrap compiler in progress.</div>
+      <div style="font-family:'Aref Ruqaa',serif; font-size:2rem; line-height:1; margin-bottom:8px">عين</div>
+      <div>لغة أنظمة بالمصري. المواصفة والمترجم المبدئي شغل جاري.</div>
     </div>
-    <div class="note" style="text-align:right">
-      Design decisions in <span class="mono">docs/spec/</span><br>
-      Milestones in <span class="mono">docs/roadmap.md</span>
+    <div class="note" style="text-align:start">
+      قرارات التصميم في <span class="lat">docs/spec/</span><br>
+      المراحل في <span class="lat">docs/roadmap.md</span>
     </div>
   </div>
 </footer>
@@ -906,10 +871,21 @@ $ <span class="k">عين نسّق</span> .</pre>
   var groups = Array.prototype.slice.call(document.querySelectorAll('.kw-group'));
   var total = cards.length;
 
-  cards.forEach(function(c){ c.dataset.hay = c.textContent.toLowerCase().replace(/\s+/g,' '); });
+  // بنشيل التشكيل والتطويل عشان البحث يلاقي الكلمة مهما اتكتبت إزاي
+  function fold(s){
+    return s.toLowerCase()
+      .replace(/[ً-ْٰـ]/g, '')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي')
+      .replace(/\s+/g, ' ');
+  }
+
+  cards.forEach(function(c){ c.dataset.hay = fold(c.textContent); });
 
   function render(){
-    var term = (q.value || '').trim().toLowerCase();
+    var term = fold((q.value || '').trim());
     var shown = 0;
     cards.forEach(function(c){
       var hit = !term || c.dataset.hay.indexOf(term) !== -1;
@@ -917,11 +893,10 @@ $ <span class="k">عين نسّق</span> .</pre>
       if (hit) shown++;
     });
     groups.forEach(function(g){
-      var any = g.querySelectorAll('.kw:not(.hide)').length > 0;
-      g.style.display = any ? '' : 'none';
+      g.style.display = g.querySelectorAll('.kw:not(.hide)').length ? '' : 'none';
     });
     empty.classList.toggle('show', shown === 0);
-    count.textContent = term ? shown + ' of ' + total : total + ' keywords';
+    count.textContent = term ? shown + ' من ' + total : total + ' كلمة';
   }
 
   q.addEventListener('input', render);
