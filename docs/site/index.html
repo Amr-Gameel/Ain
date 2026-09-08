@@ -191,9 +191,9 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
       <p class="lede">لغة برمجة للأنظمة، كلماتها مصري، بتتكتب من اليمين للشمال، وبتترجم لكود آلة أصلي على طول: من غير آلة افتراضية ومن غير تنضيف ذاكرة تلقائي.</p>
       <p class="measure">اللغة معمولة عشان تعمل الشغل اللي بتعمله ‏<span class="lat">C++</span>‏: أنوية نظم التشغيل، والمشغّلات، وبيئات التشغيل، والمترجمات. والمترجم الأساسي بتاعها هيتكتب بـعين نفسها. أول جهاز مستهدف لابتوب ويندوز على معالج <span class="lat">arm64</span>، والمترجم المبدئي بالفعل بيحوّل البرنامج اللي على الشمال لملف تنفيذي بيشتغل عليه.</p>
       <div class="badges">
-        <span class="badge on">بتترجم وبتشتغل على ويندوز arm64</span>
-        <span class="badge on">١٤٤ برنامج شغال</span>
-        <span class="badge on">١٢١١ اختبار ناجح</span>
+        <span class="badge on">بتترجم نفسها</span>
+        <span class="badge on">١٦٨ برنامج شغال</span>
+        <span class="badge on">١٣٠٥ اختبار ناجح</span>
         <span class="badge">x64 و لينكس و ماك: لسه</span>
       </div>
     </div>
@@ -704,10 +704,24 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
   </div>
 
   <div class="proof">
-    <div class="pcard"><div class="big">1,211</div><div class="lab">اختبار ناجح على بايثون ٣٫١١ و٣٫١٤</div></div>
-    <div class="pcard"><div class="big">492,997</div><div class="lab">حالة ترميز اتراجعت قدام مرجعين مستقلين</div></div>
-    <div class="pcard"><div class="big">144</div><div class="lab">برنامج مكتوب بـعين، اتبنى واتشغّل أصلي</div></div>
+    <div class="pcard"><div class="big">1,305</div><div class="lab">اختبار ناجح على بايثون ٣٫١١ و٣٫١٤</div></div>
+    <div class="pcard"><div class="big">2.5s</div><div class="lab">الوقت اللي المترجم بياخده عشان يترجم نفسه (بايثون بتاخد ٩٫٦)</div></div>
+    <div class="pcard"><div class="big">168</div><div class="lab">برنامج بـعين بيتبني ويشتغل، ومنهم ١٣٥ صورة مطابقة بايت ببايت</div></div>
     <div class="pcard"><div class="big">0</div><div class="lab">أدوات برّانية مطلوبة: لا مترجم سي ولا مجمّع ولا رابط</div></div>
+  </div>
+
+  <h3 style="margin:34px 0 12px">اللغة بقت قايمة بنفسها</h3>
+  <p class="measure" style="margin-bottom:16px">دي أهم نتيجة في المشروع كله. بايثون بنى المترجم مرة واحدة، وبعد كده المترجم بقى بيترجم نفسه، والناتج بيثبت: نفس البايتات بالظبط في كل مرة. الاختبار ده بيتعاد آلياً، ولو أي حاجة في توليد الكود اتلغبطت، عدم تطابق البصمة هو اللي بيمسكها.</p>
+  <div class="code">
+    <div class="code-head"><span>نقطة الثبات</span><span class="f">sha256</span></div>
+<pre class="ltr">$ py -3.14 bootstrap/ain0.py <span class="k">ابني</span> مترجم/عين.عين -o عين١.exe   <span class="c"># بايثون</span>
+$ ./عين١.exe <span class="k">ابني</span> مترجم/عين.عين -o عين٢.exe            <span class="c"># عين بتترجم نفسها</span>
+$ ./عين٢.exe <span class="k">ابني</span> مترجم/عين.عين -o عين٣.exe            <span class="c"># وتاني</span>
+
+عين١  <span class="s">e34201df6e87ef19414b03a33796b9877301d664853e740509227aa6e47fd083</span>
+عين٢  <span class="s">e34201df6e87ef19414b03a33796b9877301d664853e740509227aa6e47fd083</span>
+عين٣  <span class="s">e34201df6e87ef19414b03a33796b9877301d664853e740509227aa6e47fd083</span></pre>
+  </div>
   </div>
 </section>
 
@@ -745,15 +759,15 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
       <div class="mile-b"><div class="mile-t">أدوات البناء على الجهاز ده</div><div class="mile-d">سطر الأوامر ومشغّل الاختبارات موجودين. اللي فاضل: المنسّق، وتحسين دعم المحرر للاتجاه.</div></div>
       <div class="mile-e">نصه خلص</div>
     </div>
-    <div class="mile">
+    <div class="mile is-done">
       <div class="mile-id">M4</div>
-      <div class="mile-b"><div class="mile-t">المترجم مكتوب بـعين</div><div class="mile-d">حوالي ١٤٬٥٠٠ سطر، بنفس تقسيم المرحلة صفر وحدة بوحدة، وبيتراجع بالمقارنة بيها. أكبر مرحلة لوحدها، وبدأت دلوقتي.</div></div>
-      <div class="mile-e">٦٠–٨٠ يوم</div>
+      <div class="mile-b"><div class="mile-t">المترجم مكتوب بـعين</div><div class="mile-d">ستاشر وحدة، حوالي ٢٠ ألف سطر. كل وحدة اتقارنت بالمرحلة صفر: المحلل النحوي ٢٠١ من ٢٠١ ملف عقدة بعقدة، والمرمّز ٢٣٥٩٥ حالة بصفر اختلاف، والمدقق ٢٠٨ من ٢٠٨.</div></div>
+      <div class="mile-e">خلصت</div>
     </div>
-    <div class="mile">
+    <div class="mile is-done">
       <div class="mile-id">M5</div>
-      <div class="mile-b"><div class="mile-t">نقطة الثبات</div><div class="mile-d">المترجم بيترجم نفسه، مرتين، والنتيجة متطابقة بايت ببايت. وبيتراجع كل يوم بعد كده.</div></div>
-      <div class="mile-e">١٠–١٥ يوم</div>
+      <div class="mile-b"><div class="mile-t">نقطة الثبات</div><div class="mile-d">بايثون بنى <b>عين١</b>، وهو ترجم نفسه وطلّع <b>عين٢</b>، و<b>عين٢</b> ترجم نفس الكود وطلّع <b>عين٣</b>. التلاتة بنفس البصمة بالظبط. وأقوى من المطلوب: <b>عين١</b> كمان مطابق، يعني بايثون والعين بيطلّعوا نفس البايتات.</div></div>
+      <div class="mile-e">خلصت</div>
     </div>
     <div class="mile">
       <div class="mile-id">M6</div>
@@ -798,8 +812,8 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
   <div class="snip">
     <div class="snip-copy">
       <h3>اتكتب واتسجّل</h3>
-      <p>المواصفة سبع فصول: نظرة عامة، والبنية اللفظية، والقواعد، والدلالة، والأمثلة، ومجموعة البناء المبدئي، والمكتبة الأساسية. والمترجم المبدئي حوالي ١٥٬٣٠٠ سطر بايثون، والمكتبة الأساسية حوالي ١٬٨٠٠ سطر بـعين.</p>
-      <p class="note">واللي بعده هو المرحلة المهمة: إعادة كتابة المترجم بـعين، وبعدين ترجمته بنفسه لحد ما الناتج يبطّل يتغير.</p>
+      <p>المواصفة سبع فصول: نظرة عامة، والبنية اللفظية، والقواعد، والدلالة، والأمثلة، ومجموعة البناء المبدئي، والمكتبة الأساسية. والمترجم نفسه حوالي ٢٠ ألف سطر عين في ستاشر وحدة، والمكتبة الأساسية ١٬٨٠٠ سطر.</p>
+      <p class="note">مترجم بايثون اتجمّد وما اتشالش: هو التطبيق المستقل الوحيد اللي بنقارن بيه، والمقارنة دي مسكت ثغرة سلامة حقيقية في المدقق.</p>
     </div>
     <div>
       <div class="code">
