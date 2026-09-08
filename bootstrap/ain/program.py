@@ -257,6 +257,22 @@ class StringTable:
         """Intern a ``نص`` literal (UTF-8, no NUL) and return its ``string_id``."""
         return self._intern(text.encode("utf-8"), False, text)
 
+    def snapshot(self) -> int:
+        """How many strings are interned right now.
+
+        The checker types functions nothing calls, purely for diagnostics, and
+        must not let the literals in their bodies reach the image; it takes a
+        mark before that pass and rewinds to it after.
+        """
+        return len(self.entries)
+
+    def restore(self, mark: int) -> None:
+        """Drop every string interned since :meth:`snapshot`."""
+        if mark >= len(self.entries):
+            return
+        del self.entries[mark:]
+        self._index = {key: at for key, at in self._index.items() if at < mark}
+
     def intern_c(self, text: str) -> int:
         """Intern a ``سي"…"`` literal: UTF-8 plus a trailing NUL."""
         return self._intern(text.encode("utf-8") + b"\0", True, text)
@@ -541,6 +557,15 @@ class TrapTable:
         site = TrapSite(len(self.sites), kind, span)
         self.sites.append(site)
         return site
+
+    def snapshot(self) -> int:
+        """How many trap sites exist right now (see :meth:`StringTable.snapshot`)."""
+        return len(self.sites)
+
+    def restore(self, mark: int) -> None:
+        """Drop every trap site recorded since :meth:`snapshot`."""
+        if mark < len(self.sites):
+            del self.sites[mark:]
 
     def __len__(self) -> int:
         return len(self.sites)

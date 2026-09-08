@@ -2244,8 +2244,67 @@ class Checker:
                 self.program.entry = instance
                 self._entry_kind(entry_item, instance)
         self._drain()
+        # Everything reachable from the entry point.  The next pass exists only
+        # to produce diagnostics, so *nothing* it adds may survive: not the dead
+        # functions themselves, and not the globals, strings, types or traps
+        # their bodies drag in.  Restoring only ``functions`` left globals
+        # holding ``ConstFnPtr``s to functions that had just been dropped, and
+        # the link then failed on undefined symbols.
+        keep_functions = list(self.program.functions)
+        keep_globals = list(self.program.globals)
+        keep_types = list(self.program.types)
+        strings = self.program.strings.snapshot()
+        traps = self.program.traps.snapshot()
+        self._check_unreached()
+        self.program.functions[:] = keep_functions
+        self.program.globals[:] = keep_globals
+        self.program.types[:] = keep_types
+        self.program.strings.restore(strings)
+        self.program.traps.restore(traps)
+        # ``externs`` is deliberately NOT rewound.  A ``بره`` declaration is
+        # cached in ``self.instances`` the first time it is used, so dropping it
+        # from the list leaves the cache claiming it is present and the import
+        # never comes back — which cost the entry stub its ``WriteFile``.  An
+        # unused import is a spare entry in the import table, nothing worse.
         self._runtime_imports()
         return self.program
+
+    def _check_unreached(self) -> None:
+        """Type-check every ordinary function nothing happened to call.
+
+        ``run`` walks outward from the entry point, which is what
+        monomorphization needs: a generic body only means something once its
+        type arguments are known.  But it also meant a *non-generic* function
+        that no reachable code called was never checked at all, so a module
+        full of type errors compiled clean as long as nobody used it.  That is
+        how 14k lines of stage-1 عين were written against a checker that had
+        never looked at most of them.
+
+        So: after the reachable set is drained, instantiate every remaining
+        non-generic free function once, with no type arguments, and drain
+        again.  Generic functions are still skipped — there is nothing to
+        check them *at* — and so are ``بره`` declarations, which have no body.
+
+        Checking is not emitting: ``run`` restores the reachable function
+        list afterwards, so a function nobody calls is still diagnosed and
+        still left out of the image.
+        """
+        pending: list[Item] = []
+        for info in self.modules:
+            for item in info.items.values():
+                if item.kind != "fn":
+                    continue
+                decl = item.decl
+                if getattr(decl, "generics", None):
+                    continue
+                if decl.body is None:
+                    continue
+                # ``instantiate`` already deduplicates on the mangled symbol,
+                # so calling it for an already-checked function is a no-op.
+                pending.append(item)
+        for item in pending:
+            self.instantiate_fn_item(item, (), item.span)
+            self._drain()
 
     def _drain(self) -> None:
         guard = 0
