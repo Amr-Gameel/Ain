@@ -373,7 +373,7 @@ class Generator:
     def unsupported(self, what: str, span: Span | None) -> None:
         # Every function body is emitted two or three times to measure its
         # frame, so the same hole would otherwise be reported once per pass.
-        key = (what, None if span is None else (span.file, span.start, span.end))
+        key = (what, None if span is None else (span.file_id, span.start, span.end))
         if key in self._reported:
             return
         self._reported.add(key)

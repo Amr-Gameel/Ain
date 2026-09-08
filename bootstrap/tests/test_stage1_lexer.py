@@ -40,6 +40,11 @@ from ain.lexer import lex  # noqa: E402
 from ain.source import SourceMap  # noqa: E402
 from ain.tokens import InterpHole, TokenKind  # noqa: E402
 
+# تشغيل الملف ده لوحده (python -m unittest tests.test_stage1_lexer) مبيحطش
+# مجلد الاختبارات في المسار، فبنحطه إحنا عشان يشتغل بالطريقتين
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 from test_programs import can_run  # noqa: E402
 
 STAGE1 = os.path.join(PROJECT, "مترجم")

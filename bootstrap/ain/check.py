@@ -4798,6 +4798,7 @@ class Body:
         span: Span,
         expected: Type | None,
         nodes: list[ast.Expr] | None = None,
+        context: str = "",
     ) -> Type:
         """The type of an ``لو``/``شوف``/``لف`` used as an expression (Part 4 §5).
 
@@ -4821,16 +4822,23 @@ class Body:
                     self.error(diag.type_mismatch(result.key(), other.key(), span))
                     return result
         for node in nodes or []:
-            if node is None or node.ty is None or not types.is_untyped(node.ty):
+            if node is None or node.ty is None:
                 continue
-            if self.untyped_fits(node.ty, result):
-                self.adopt(node, result)
-            else:
-                self.error(
-                    diag.type_mismatch(
-                        result.key(), types.default_type(node.ty).key(), node.span
+            if types.is_untyped(node.ty):
+                if self.untyped_fits(node.ty, result):
+                    self.adopt(node, result)
+                else:
+                    self.error(
+                        diag.type_mismatch(
+                            result.key(), types.default_type(node.ty).key(), node.span
+                        )
                     )
-                )
+            elif expected is not None and node.ty != types.NEVER:
+                # Part 4 §5: when the context hands down the type, every branch
+                # must still *produce* it. Returning ``expected`` unchecked let
+                # ``شوف``/``لو`` arms of the wrong type through, and the code
+                # generator then read a value that was never there.
+                self.coerce(node, result, context)
         return result
 
     def loop_expr(self, node: ast.Loop, expected: Type | None) -> Type:
