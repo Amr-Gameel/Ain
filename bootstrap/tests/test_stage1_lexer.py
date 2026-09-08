@@ -159,7 +159,10 @@ def count_errors(stderr: str) -> int:
 #: destructuring), none of which stage 0 parses.  Stage 1 owns them;
 #: ``test_stage1_objects_tuples.py`` is their runner, and it also asserts that
 #: stage 0 still refuses both -- so this skip stays justified.
-SKIP_DIRS = {"صفات", "إغلاقات", "كائنات", "أزواج"}
+SKIP_DIRS = {
+    "صفات", "إغلاقات", "كائنات", "أزواج",
+    "مخصص", "تنسيق", "نصوص",
+}
 
 
 def corpus() -> list[str]:

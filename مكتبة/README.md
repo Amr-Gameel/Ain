@@ -38,6 +38,8 @@ the prelude, not the compiler.**
 | ن٤ | `نص.عين` | `طبّق لفّاف على لفّاف_حروف` / `لفّاف_سطور`, and `مطبوع`/`متساوي`/`هاش` for `مسودة` | moved here from `مترجم/صفات/مكرر.عين`, which existed only because `مكتبة٠` could not hold a `صفة` |
 | ن٥ | `قايمة.عين` | `لفّاف_قايمة[ت]` and `قايمة.لفّاف()`; and `مطبوع`/`متساوي`/`مقارن`/`هاش` for `قايمة[ت]` | Part 7 §4 lists `قايمة.لفّاف` |
 | ن٦ | `قاموس.عين` | `مطبوع` for `قاموس[م، ق]` | Part 7 §2 |
+| ن٧ | `ذاكرة.عين`, `نظام.عين` | **`مخصص` is a `صفة`**, not a struct of function pointers; `مخصص_صفحات`, `ساحة` and `نظام.مخصص_عام` implement it, and every `&مخصص` became `&أي مخصص` | Part 7 §6 — the struct was an عين-٠ workaround and `bootstrap/مكتبة٠` keeps it |
+| ن٨ | `نص.عين` | `نص.اقسم(فاصل)` (a `لفّاف_قسمة`), `.عدد_الحروف()`, `نص_مملوك`, `لزّق(أجزاء، فاصل، مخ)` and `مسودة.اقفل()` | Part 7 §3, and Part 5 §17 needs all five |
 
 Everything else is byte-identical to `مكتبة٠`, on purpose: the split was meant
 to unblock growth, not to be a rewrite.
@@ -70,7 +72,8 @@ is compiler-known.
 | `مقارن: متساوي` | `قارن(ده، تاني: &ثابت ده): ترتيب`; defaults `أكبر_من أصغر_من أكبر_أو_يساوي أصغر_أو_يساوي` | every number + `حرف نص`، `قايمة[ت: مقارن]` (lexicographic) |
 | `هاش` | `هاش(ده، ه: &هاشر)`; default `هاشه(ده): ط٦٤` | integers + `منطقي حرف نص`، `قايمة[ت: هاش]`، `مسودة` |
 | `جاي_من[غ]` | `جاي_من(الأصل: غ): ده` | declared only — `؟` does not widen error types yet |
-| `لفّاف` | `نوع عنصر`; `بعده(&ده): عنصر؟`; defaults `عد نطّ آخر` | `نص.لفّاف_حروف`، `نص.لفّاف_سطور`، `لفّاف_قايمة[ت]` |
+| `لفّاف` | `نوع عنصر`; `بعده(&ده): عنصر؟`; defaults `عد نطّ آخر` | `نص.لفّاف_حروف`، `نص.لفّاف_سطور`، `نص.لفّاف_قسمة`، `لفّاف_قايمة[ت]` |
+| `مخصص` | `احجز_خام كبّر_خام سيب_خام` (`&ده`, in the vtable); generic defaults `احجز[ت] احجز_واحد[ت] كبّر[ت] سيب[ت] سيب_واحد[ت]` | `ذاكرة.مخصص_صفحات`، `ذاكرة.ساحة`، `نظام.مخصص_عام` |
 
 Floating point is **not** printable yet: `مسودة` has no decimal formatter, and
 that is the same gap the `{س}` interpolation of a `ع٦٤` reports. Raw pointers
@@ -134,40 +137,51 @@ pre-declared stage-1 names.
 ### `ذاكرة.عين`
 
 ```
-عام نوع مخصص { عام سياق، احجز_خام، كبّر_خام، سيب_خام }
-طبّق على مخصص { احجز[ت] احجز_واحد[ت] كبّر[ت] سيب[ت] سيب_واحد[ت] }
+عام صفة مخصص {
+    دالة احجز_خام(&ده، بايتات، محاذاة)   // مطلوبة، في الجدول
+    دالة كبّر_خام(&ده، قديم، ق، ج، محاذاة) // مطلوبة، في الجدول
+    دالة سيب_خام(&ده، م، بايتات، محاذاة)  // مطلوبة، في الجدول
+    احجز[ت] احجز_واحد[ت] كبّر[ت] سيب[ت] سيب_واحد[ت]   // افتراضية عامة
+}
 عام على مسؤوليتي دالة شريحة_من[ت](م: *ت، ن: مقاس): []ت
 @مدمج عام دالة انسخ(هدف: *بايت، مصدر: *ثابت بايت، ن: مقاس)
 @مدمج عام دالة املا(م: *بايت، قيمة: بايت، ن: مقاس)
 @مدمج عام دالة صفّر(م: *بايت، ن: مقاس)
 @مدمج عام دالة قارن(أ: *ثابت بايت، ب: *ثابت بايت، ن: مقاس): ص٣٢
-عام حط صفحات: مخصص
-عام نوع ساحة { }   طبّق على ساحة { جديد(أساس: &مخصص) ، مخصص(&ده): مخصص ، سيب_الكل(&ده) }
+عام نوع مخصص_صفحات { }   طبّق مخصص على مخصص_صفحات
+عام حط صفحات: مخصص_صفحات
+عام نوع ساحة { }   طبّق على ساحة { جديد(أساس: &أي مخصص) ، مخصص(&ده): &أي مخصص ،
+                                    سيب_الكل(&ده) }   طبّق مخصص على ساحة
 ```
 
 Private: `خام[ت]` (the `{مؤشر، طول}` shape `@فسّر` casts to a slice), `كتلة`,
-`محاذي`, `صفحات_احجز/كبّر/سيب`, `ساحة_احجز/كبّر/سيب`, `ساحة_كتلة_جديدة`.
+`محاذي`, `ساحة.كتلة_جديدة`.
 
 ### `نص.عين`
 
 ```
 طبّق على نص {
     بايتات() دوّر(س) يبدأ_ب(س) ينتهي_ب(س) موجود(س) قلّم()
-    اقسم_مرة(فاصل) حروف() سطور() حرف_عند(ي) يونيكود١٦(مخ)
+    اقسم_مرة(فاصل) اقسم(فاصل) عدد_الحروف() حروف() سطور() حرف_عند(ي) يونيكود١٦(مخ)
     من_بايتات(ش)            // دالة مساعدة، من غير مستقبل
     من_يونيكود١٦(ش، مخ)     // دالة مساعدة، من غير مستقبل
+    لزّق(أجزاء: []ثابت نص، فاصل، مخ): نص_مملوك والا مشكلة_ذاكرة   // مساعدة كمان
 }
 // «يساوي» و«قارن» في «صفات.عين» — تطبيق «متساوي» و«مقارن» على نص (§0.1)
 طبّق لفّاف على لفّاف_حروف { نوع عنصر = حرف }
 طبّق لفّاف على لفّاف_سطور { نوع عنصر = نص }
+طبّق لفّاف على لفّاف_قسمة { نوع عنصر = نص }
+طبّق مطبوع/متساوي/هاش على نص_مملوك
 طبّق مطبوع على مسودة { }   طبّق متساوي على مسودة { }   طبّق هاش على مسودة { }
 طبّق على حرف { طول_بالبايت(ده) ، من_رقم(ن) }
 طبّق على ص٦٤ { من_نص(س) }
 عام نوع زوج_نص { عام الأول: نص ، عام التاني: نص }
 عام نوع لفّاف_حروف { }  طبّق { بعده(&ده): حرف؟ }
 عام نوع لفّاف_سطور { }  طبّق { بعده(&ده): نص؟ }
+عام نوع لفّاف_قسمة { }  طبّق { بعده(&ده): نص؟ }
+عام نوع نص_مملوك { عام(قراءة) طول: مقاس }  طبّق { نص() سيب() }
 عام نوع مسودة { عام(قراءة) طول: مقاس }
-طبّق على مسودة { جديد(مخ) ضيف(س) ضيف_بايتات(ش) ضيف_حرف(ح) ضيف_رقم(ن) نص() طول فضّي() سيب() }
+طبّق على مسودة { جديد(مخ) ضيف(س) ضيف_بايتات(ش) ضيف_حرف(ح) ضيف_رقم(ن) نص() اقفل() طول فضّي() سيب() }
 ```
 
 Private: `خام_نص`, `من_مؤشر`, `مفكوك`, `فك`, `مسافة`.
@@ -246,8 +260,9 @@ The codec is measure-then-fill (never allocating) so the console path can use a
 ### `نظام.عين`
 
 ```
-عام حط مخصص_عمومي: مخصص
-عام دالة وسيطات(مخ: &مخصص): []نص والا مشكلة_ذاكرة
+عام نوع مخصص_عام { }   طبّق مخصص على مخصص_عام
+عام حط مخصص_عمومي: مخصص_عام
+عام دالة وسيطات(مخ: &أي مخصص): []نص والا مشكلة_ذاكرة
 @مش_بترجع عام دالة اطلع(كود: ص٣٢)
 عام حط إدخال: ملف
 عام حط إخراج: ملف
@@ -258,10 +273,19 @@ The codec is measure-then-fill (never allocating) so the console path can use a
 
 ## 3. Design notes
 
-**`مخصص` is a concrete struct** (Part 6 §4, ruling 15), so `ده.احجز_خام(…)` is a
-function-pointer *field* being called, which by Part 3 §7.10 wins over a method
-of the same name. The five generic helpers (`احجز احجز_واحد كبّر سيب سيب_واحد`)
-are inherent methods over those fields.
+**`مخصص` is a trait** (Part 7 §6), as the specification always said. The three
+`_خام` methods are required, object-safe (they take `&ده`, so they enter the
+vtable with no wrapper) and dispatched dynamically; the five typed helpers
+(`احجز احجز_واحد كبّر سيب سيب_واحد`) are **generic default methods** copied in at
+each call site, which is what lets them be called on `&أي مخصص` at all
+(Part 4 §7). Every container here holds `&أي مخصص` — a two-word trait object.
+
+The struct-of-function-pointers shape this file used to have was an عين-٠
+workaround from before traits existed, and it still lives, frozen, in
+`bootstrap/مكتبة٠/ذاكرة.عين`: **stage 0 builds `مترجم/` with that library**, so
+the compiler's own sources cannot be converted while stage 0 is the bootstrap.
+Measured cost of the switch, on a compiler built both ways over its own 38k
+lines: **+3.6 % wall clock, +0.17 % image** (`مترجم/سجل-المخصص-والتنسيق.md` §3).
 
 **`ذاكرة.صفحات`** is one `VirtualAlloc(MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE)`
 per allocation and one `VirtualFree(MEM_RELEASE)` per free; `كبّر_خام` allocates,
@@ -278,7 +302,9 @@ and both stated here rather than discovered later.
 **`ذاكرة.ساحة`** bumps inside chunks taken from its base allocator (64 KiB, or
 more when one request needs it); `سيب_خام` is a no-op and `سيب_الكل` returns every
 chunk at once. `ساحة.مخصص(&ده)` returns a `مخصص` **by value** whose `سياق` points
-at the arena, so the arena must outlive it (Part 7 §6).
+at the arena, so the arena must outlive it (Part 7 §6). Now that `ساحة` **is**
+an allocator, `&الساحة` is a trait object on its own and `.مخصص()` is only kept
+so older call sites still read; it returns `&أي مخصص` pointing at the arena.
 
 **`قاموس[م، ق]`** is open addressing with linear probing over three parallel
 arrays of the same power-of-two capacity, growing at a 0.75 load factor.
@@ -326,15 +352,15 @@ lists it), `قاموس.فضّي`, and all of `نظام.ويندوز`'s codec and
 ## 5. What is *not* here
 
 Part 7 items still absent:
-`نص_مملوك`, `نص.اقسم/قص/بدّل/كبّر/صغّر/نسخة_سي/عدد_الحروف`, `نص.لزّق`,
-`ط٦٤.من_نص`, `ع٦٤.من_نص`, `مسودة.اقفل`, `قايمة.رتّب/اقلب`,
+`نص.قص/بدّل/كبّر/صغّر/نسخة_سي`,
+`ط٦٤.من_نص`, `ع٦٤.من_نص`, `قايمة.رتّب/اقلب`,
 `قاموس.جيب_مرجع/لفّاف`, `مجموعة[ت]`, `طابور[ت]`, `صندوق[ت]`, `عداد_مرجعي[ت]`,
 `ذاكرة.مخزن`, `ذاكرة.مراقب`, `ملفات.افتح_للكتابة`, `ملف.روح_ل`,
 `نظام.اقرا_سطر`, `نظام.بيئة`, `نظام.عند_الوقف`, `وقت.*`, `عشوائي.*`,
 `رياضيات.قوة/قرّب/أرضية/سقف`, `خيوط.*`.
 
 Of the traits in Part 7 §2, `نسخ`, the arithmetic ones (`جمع طرح ضرب قسمة
-باقي`), `فهرسة[م]`, `تنضيف` and `مخصص`-as-a-trait are still missing, and
+باقي`), `فهرسة[م]` and `تنضيف` are still missing (`مخصص` **is** a trait now), and
 `لفّاف` has none of its adapters (`حوّل صفّي راكم لمّ أول مرقّم بخطوة`) — those
 need a closure's parameter type to be inferred with no expected function-pointer
 type, which the compiler cannot do yet (`مترجم/سجل-الإغلاقات.md` §5.1).

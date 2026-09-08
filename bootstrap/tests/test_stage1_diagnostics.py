@@ -79,6 +79,7 @@ TIMEOUT = 300.0
 SKIP_DIRS = {
     "لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج",
     "اتحادات", "تصدير", "وسائط",
+    "مخصص", "تنسيق", "نصوص",
 }
 
 #: A floor under the exact assertion, so a shrunken corpus cannot pass silently.

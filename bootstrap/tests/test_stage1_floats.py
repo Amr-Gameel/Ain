@@ -74,15 +74,23 @@ BAD_FORMATS: list[tuple[str, str, str]] = [
     ("خلي س: نص = \"أ\"", "{س:ع}", "type mismatch"),
     ("خلي س: ع٦٤ = ١٫٠", "{س:x}", "type mismatch"),
     ("خلي س: ص٦٤ = ١", "{س:x ع}", "not-in-subset"),
-    ("خلي س: ص٦٤ = ١", "{س:>٦}", "not-in-subset"),
+    # ``{س:>٦}`` used to be here: alignment and width are implemented now
+    # (``مترجم/سجل-المخصص-والتنسيق.md``).  ``>`` with **no** width after it is
+    # still not a spec, and that is what this line pins.
+    ("خلي س: ص٦٤ = ١", "{س:>}", "not-in-subset"),
     ("خلي س: ع٦٤ = ١٫٠", "{س:.}", "not-in-subset"),
     ("خلي س: ع٦٤ = ١٫٠", "{س:.١٠٠٠}", "precision-too-large"),
+    ("خلي س: ص٦٤ = ١", "{س:١٠٠٠}", "width-too-large"),
+    ("خلي س: نص = \"أ\"", "{س:٠٦}", "type mismatch"),
+    ("خلي س: نص = \"أ\"", "{س:b}", "type mismatch"),
     ("خلي س: ص٦٤ = ١", "{س:xع}", "arabic-with-hex"),
+    ("خلي س: ص٦٤ = ١", "{س:Xع}", "arabic-with-hex"),
 ]
 
 #: The rendered message each of those codes starts with, after ``خطأ: ``.
 CODE_NEEDLES: list[tuple[str, str]] = [
     ("precision-too-large", "الدقة كبيرة أوي"),
+    ("width-too-large", "العرض كبير أوي"),
     ("arabic-with-hex", "«ع» مع الستّاشري"),
     ("not-in-subset", "مش موجود في عين-٠"),
     ("type mismatch", "النوع مش مظبوط"),
