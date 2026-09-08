@@ -54,6 +54,10 @@ extern_item = { attr } "دالة" IDENT "(" [ param { "،" param } [ "،" [ "...
 
 Notes: a `field` in a struct may not be a payload-less `variant` and vice versa — the first token of `type_body` (`يا` or not) decides which alternative is being parsed. Top-level `خلي`/`حط` initializers must be constant expressions (Part 4 §14); their `: type` may be omitted, in which case the type is the initializer's own type exactly as for a local `خلي` (Part 4 §1.4 *Decision*). `params` inside `extern_item` may not use `receiver` or default values; `(fmt: *ثابت بايت، ...)` is the varargs form. `عام(قراءة)` is accepted on fields and on `حط` globals; elsewhere it is an error. `vfield` and `param` names are checked against the keyword table like every identifier (`من`, `لحد`, `في` cannot be parameter names).
 
+*Decision (stage 0):* **variants are separated by a line, fields by a line or a comma.** The grammar above already says so (`field { ( SEP | "،" ) field }` versus `variant { [ SEP ] "يا" variant }`), but the difference deserves an explicit sentence because it is the first thing anyone writing a one-line union hits: `نوع ش { أ: ص٦٤، ب: ص٦٤ }` is correct, and `نوع ش { يا أ، يا ب }` is **not** — a one-line union is written `نوع ش { يا أ يا ب }`, with no commas at all.
+
+*Decision (stage 1):* **`trait_member` has no `vis`**, exactly as the production says: `عام دالة قارن(…)` inside a `صفة` is a syntax error. A trait function takes **the visibility of the trait itself** — a public trait's functions are public (Part 4 §7.1).
+
 ## 2. Types
 
 ```ebnf
@@ -77,6 +81,8 @@ targs       = "[" type_nr { "،" type_nr } "]" ;
 `*ت؟` is a nullable pointer (`(*ت)؟`), `[]ت؟` an optional slice; a slice of nullable pointers is written `[](*ت؟)`. `(ت،)` is not a type: there are no one-element tuples.
 
 **`type_nr` — where `والا` is not a type operator.** After `زي` and inside generic arguments the type parser runs with `والا` disabled at every level, including a function pointer's return type. So `ف() زي ص٦٤ والا ٠` is a cast followed by the or-else operator, `س زي ت والا غ` is a cast to `ت` with the default `غ`, and `ق[س والا ٠]` is an index with a default. A result type in those positions is written in parentheses or by name: `س زي (ت والا غ)`, `قايمة[(ت والا غ)]`, `قايمة[نتيجة[ت، غ]]`. After `زي` the type parser also owns a following `؟`, so `(س زي ت)؟` needs the parentheses to propagate.
+
+**And the other direction, which the paragraph above does not state:** in ordinary context (where `والا` *is* live), **a function pointer's return type takes `والا` greedily**. So `دالة(س: ص٦٤): فاضي والا نص` is a **function pointer returning a result**, not a result whose ok type is a function pointer. For the latter write `(دالة(س: ص٦٤): فاضي) والا نص`. One example here saves a full debugging cycle for anyone writing a signature with a result-returning function pointer in it.
 
 ## 3. Statements and blocks
 
@@ -108,6 +114,13 @@ cond        = expr_nostruct
 ```
 
 `expr_nostruct` is `expr` with the struct-literal alternative of `primary` disabled at the top level (Go/Rust rule), so `لو س == نقطة { … }` and `لكل ع في قايمة { … }` are unambiguous; wrap a struct literal in parentheses inside a condition. `لو فيه س` (no `=`) is sugar for `لو فيه س = س` and takes exactly one identifier; `لو فيه(س)` is the constructor `فيه(س)` used as a (non-boolean, hence rejected) condition, never a binding, and a tuple is destructured after binding (`لو فيه ز = ف() { خلي (أ، ب) = ز }`). After `بعدين`, `لو` always starts the errdefer form and must be followed by `مشكلة`; the token sequence is recognized regardless of what `مشكلة` names in scope, so a local `خلي مشكلة = …` does not change its meaning, and a deferred conditional is written `بعدين { لو … }`. Only `لف` may `اخرج` with a value; `اخرج LABEL expr` combines both. A statement-level attribute (`@محاذاة(ن)` on a local; `@بدون_فحص` on a block) is written on the same line as the `خلي`/`حط` it decorates, or as the attributed block `@بدون_فحص { … }` (§4); the parser reads `@اسم(…)` as an intrinsic call and re-labels it an attribute when `خلي`/`حط` follows on the same line.
+
+*Decision (stage 0):* **a block's value is the value of its last statement, even when you are throwing that value away.** The comment in the production (`value = value of the last stmt if it is an expression`) covers **a call that returns a value you are not using**, and that is what surprises people. There is a real difference between two positions:
+
+- **In a function body** a final statement whose call returns a value is **accepted**, and the value is discarded: `دالة انقل(ك: &مجمّع) { ك.اطلّع_كلمات(…) }` compiles even though `اطلّع_كلمات` returns `مقاس`.
+- **In the body of a `لو` with no `والا`** — whose value must be `فاضي` — the same line is **rejected**: `لو ش { ك.اطلّع(…) }` gives «مستني `فاضي` ولقيت `مقاس`», and the message points at the whole `لو`, not at the call, so the cause is not obvious at a glance.
+
+The fix is the existing discard form: `_ = ك.اطلّع(…)` (Part 4 §4). Anyone writing code that emits code meets this difference on day one, so it is written down here.
 
 ## 4. Expressions
 
@@ -226,6 +239,10 @@ The grammar is LL(2) with three documented context flags; a hand-written recursi
    | `a والا b` (only inside parentheses) | `نتيجة[أ، ب]` |
 
    Consequently an *index expression* that begins with `[`, `&` or `دالة`, or that uses `والا` at the top level, must be parenthesized: `ق[([١، ٢][٠])]`, `ق[(س والا ٠)]`. Slicing is not a separate production: an index whose single item is a range (`س[١..٤]`, `س[..]`, `س[٢..]`, `س[..=٣]`) is the slice operation on arrays, slices and `نص`, and a `فهرسة` call with a range key on user types. This is Go's approach and it removes the `<`/`>` ambiguity entirely.
+
+   *Decision (stage 0):* **an item that looks like a type but starts with an identifier comes out as an expression node.** `قايمة[نص]` yields `Index(قايمة, Ident(نص))` — **not** `Index(قايمة, NamedType(نص))` — because `نص` starts with an identifier, which is not in the set above, and it is the checker that re-interprets it as a type through the table. This is deliberate, but anyone writing a checker needs to know that the node handed to them is an **expression** node even when every character of it spells a type name.
+
+   *Decision (stage 0), and it changes the **meaning** of the type, not just how it is parsed:* **`*` without `ثابت` is not in the type-first set.** So in a type-or-expression position `*ت؟` goes down the **expression** path: `Unary(*)` over `Propagate`, which re-interprets as `*(ت؟)` — a **pointer to an optional**. In a pure type position, `*ت؟` is `(*ت)؟` (§2) — a **nullable pointer**. The two types are different and their canonical keys are identical (Part 4 §8), so `قايمة[*ص٦٤؟]` rejects `مفيش` while `حط س: *ص٦٤؟ = مفيش` accepts it. **Write the parentheses in those positions**: `قايمة[(*ص٦٤)؟]`. This rule is inconsistent with §2 and ought to be fixed; until then it is written here so nobody is caught silently. (`&`, `[]` and `[ن]` are in the set and do not have this problem.)
 4. **`والا`.** While an `if_expr` is being built, `والا` is `else`. Elsewhere it is the binary or-else operator at level 15; if the next token is `|` the parser reads `|IDENT|` and a block. After `زي` and inside brackets the type parser never consumes `والا` (§2).
 5. **Struct literals in conditions.** `cond` and the scrutinee of `شوف` are parsed with the `nostruct` flag, which disables `path struct_lit` at the top level of `primary` (it is re-enabled inside parentheses and brackets).
 6. **`اخرج`.** The parser keeps a stack of loop labels; after `اخرج`, an `IDENT` that is a label in scope is the label, and anything else starts the value expression.

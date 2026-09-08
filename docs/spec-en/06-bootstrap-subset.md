@@ -26,6 +26,17 @@ All 41 keywords of Part 2 §9 are reserved (with `على` contextual, so `علي
 ### 2.3 Declarations
 `دالة` (with `= تعبير` bodies), `نوع` structs with default field values, `نوع … { يا … }` tagged unions with positional and named payloads and explicit tag values, `نوع أ = ب` aliases, `ثابت` (integers, floats, bools, strings, chars, `@حجم`/`@محاذاة`/`@إزاحة`, arithmetic on those), top-level `خلي`/`حط` globals with constant initializers, `طبّق على نوع { }` inherent methods with `ده` / `&ده` / `حط ده` and auto-`&` on call, `بره "dll" { }` with `@اسم`, `@نداء(سي)`, `@مش_بترجع`, `@آمن`, `...`, `عام` and `عام(قراءة)`, `@تخطيط(سي)`, `@تمثيل(…)`, `@محاذاة(ن)` on types and locals, `@بدون_فحص` on functions, blocks and statements.
 
+*Decision (stage 0):* **default field values are the substitute for named arguments.** عين-٠ has neither named nor default parameters (§3), and the line above mentions "default field values" in passing — in reality it is the **one** feature that makes a twenty-argument function possible at all. The practical rule: **if you need named arguments, make an options struct** with default field values and pass it by value:
+
+```
+نوع خيارات_البناء {
+    مكدس: ط٦٤ = ٨_٣٨٨_٦٠٨
+    بدون_نظام: منطقي = غلط
+    اطبع_المجمع: منطقي = غلط
+}
+دالة ابني(مصدر: نص، خ: خيارات_البناء): فاضي والا مشكلة_ملف { … }
+```
+
 ### 2.4 Generics
 Monomorphized generic **structs and functions** with unconstrained parameters (no bounds; the body is re-checked per instantiation and errors point at the instantiation site), inference from argument types by outermost-structure unification, explicit `ف[ت](…)` and `نوع[ت].دالة(…)`, and generic instantiation followed by a struct literal (`عقدة[ت] { … }`). Generic `طبّق[ت] على نوع[ت]`. **Operations on a type parameter.** Inside a generic body `== ≠ < > ≤ ≥` on values of type `ت`, and `@هاش(س)` with `س: ت`, are legal; each instantiation resolves them to the primitive, `حرف`, `منطقي`, `نص`, pointer or payload-less-union operation, and an instantiation with any other type argument is an error at the instantiation site («`نقطة` مفيهاش `==` في عين-٠»). This is the whole of what `قاموس[م، ق]`, `قايمة.موجود` and `قايمة.رتّب_ب` need; stage 1 replaces it with the `متساوي`/`مقارن`/`هاش` bounds. A compiler without `قايمة[ت]` and `قاموس[نص، ت]` is unwritable; plain monomorphization is ~400 lines of Python.
 
@@ -52,6 +63,10 @@ File = module, `هات`, `هات … باسم`, `هات من … { }`, `عام`,
 
 `@مدمج` ("built in") is the one attribute that is **not** part of the language: it is accepted only on a body-less declaration inside the shipped library directory (`مكتبة٠/`), it is an error anywhere else, and it never appears in user code. The alternative — a hard-coded list of names in the checker — would let the library and the compiler disagree about a signature silently, which the golden test on the library's own signatures (§6) is there to prevent.
 
+**An intrinsic's argument is an ordinary expression, except a range.** `@حجم`, `@محاذاة`, `@إزاحة`, `@فسّر`, `@ضيّق` and their siblings take an argument that goes through the type-or-expression routine (Part 3 §7.3) and accept every expression form — **except a range**, including a range inside a slice: `@فسّر(نص، ب[٠..٢])` gives «`Range`: لسه مش متعمل» with the caret on `٠..٢`, even though the identical slice works perfectly once bound first (`خلي ش = ب[٠..٢]` then `@فسّر(نص، ش)`), and works as an argument to an ordinary function call. So the problem is specific to the intrinsic-argument path.
+
+That rejection is observed and recorded behaviour, but it has **not been decided** whether it is a final rule or a gap to be filled: the current diagnostic says "not implemented yet", which leads the reader to expect the feature in a later stage. The specification must settle it; what is written here is the reality until it does, with the workaround.
+
 ### 2.10 Compiler-known prelude forms
 Indexing `ق[ي]` on `قايمة[ت]` (bounds-checked against `.طول`, an `عام(قراءة)` field), `لكل (م، ق) في قاموس`, `لكل ع في تعبير` where the expression is a struct value with a method `بعده(&ده): ت؟` (desugared to `طول ما فيه`; the `ع، ي` form adds a `مقاس` counter — this covers `نص.حروف()`, `نص.سطور()` and every hand-written iterator without the `لفّاف` trait), `==` on `نص` (byte equality), `<` on `نص` (byte order), `@هاش` on `نص` and integers for `قاموس`, `أكيد`, and `اطبع`/`اكتب`/`اطبع_خطأ` taking exactly one `نص` (literal or interpolated; there is no `مطبوع`, so `{س}` supports integers, `نص`, `حرف`, `منطقي` and pointers only).
 
@@ -60,6 +75,8 @@ Indexing `ق[ي]` on `قايمة[ت]` (bounds-checked against `.طول`, an `ع�
 *Decision (stage 0):* **`لكل ع في ق` over a `قايمة[ت]`** (value, `ع، ي` and `&ع` forms) is compiler-known sugar for `لكل ع في ق.شريحة()` (Part 4 §10), tried before the `بعده` rule.
 
 *Decision (stage 0):* **what `{س}` prints.** The value types accepted in an interpolation hole are every integer type — `ص٨…ص٦٤`, `ط٨…ط٦٤`, `بايت`, **`مقاس` and `فرق`** — in decimal, `نص`, `حرف` (as itself, UTF-8), `منطقي` (`صح`/`غلط`) and pointers (`0x` and lowercase hex). `{س:x}` is lowercase hexadecimal for integer types only, and prints the two's-complement bits of the value's **own width** for a negative signed value (`-١ زي ص٨` → `ff`). Floats, optionals, results, structs and unions are «مش قابل للطباعة في عين-٠» — cast a float with `زي ص٦٤` (Part 5 §3).
+
+*Decision (stage 0):* **masking for hex is the caller's job, not the runtime's.** The integer-formatting routine (`__ain_fmt_int`) receives the value **already masked to the type's width by the code generator** and is called with `signed = 0` in the hex case — which is why `-١ زي ص٨` prints `ff` and not `ffffffffffffffff`. This is an interface contract between the code generator and the runtime, not an implementation detail: another code generator that does not mask gets different output from the same routine.
 
 *Decision (stage 0):* **the argument of `اطبع`/`اكتب`/`اطبع_خطأ`** is any expression of type `نص` (a literal, a variable, a call, a `شوف`…) **or** an interpolated string literal, and an interpolated literal is accepted *only* there (Part 2 §4.1). `اطبع("{س}")` lowers to writes into a stack buffer; `خلي ر = "{س}"` is a compile error in عين-٠ and is written with `مسودة`.
 
@@ -146,8 +163,27 @@ What that costs the code generator is one rule:
 
 A program with no absolute pointers in data gets no `.reloc` section, which is the normal case for a stage-0 executable and stays perfectly loadable: an image with `DYNAMIC_BASE` and an empty relocation directory is relocatable precisely because none of its bytes depend on the base.
 
+*Decision (stage 1):* **the shape of the `.reloc` section itself, which is what makes the loader accept it:**
+
+- **Fixup sites are sorted before the blocks are built.** The table is a series of blocks, each covering one 4 KiB page with that page's base address, and the entries within a block must be in order. A linker that builds blocks from an unsorted list emits a table Windows rejects.
+- **Every block must be 4-byte aligned.** Each entry is two bytes, so when a block's entry count is odd a padding entry of kind `IMAGE_REL_BASED_ABSOLUTE` (type 0, which the loader ignores by definition) is appended.
+
+Neither is an implementation detail: without them another PE writer emits an image Windows refuses, and it is the byte-for-byte comparison against the stage-0 writer that catches it.
+
+*A note on `ImageBase`:* the paragraph above says the address is a preference and that code must be position-independent — which is true, but it leaves the reader with the opposite impression. **The image itself depends on relocation**: even the first "hello" program reads its string's address out of a `DIR64` slot in `.rdata`, so without a working `.reloc` it does not run at all. The useful example here is not "the image is relocatable" — it is "the image depends on relocation, and that is what exercises the table".
+
 ### 5.2 Windows arm64 ABI rules stage 0 honours
 `x0–x7`/`v0–v7` arguments, `x8` indirect result, aggregates ≤ 16 bytes in two `x` registers, larger by caller copy and pointer, HFAs in `v` registers, `x18` never touched, `x29` always set up, `x30` saved, 16-byte-aligned `sp`, no red zone, varargs always in `x` registers (Microsoft-specific — matters for `printf`-style imports), self-emitted stack probes.
+
+*Decision (stage 0):* **one function is limited to ±1 MiB between a branch and its target.** Every branch inside a function is emitted in the **short form** (one word) — backwards and forwards alike — and the target is patched once the label is fixed; a target out of that range is a build error (`BranchRangeError`), not a two-word veneer. This is a real limit in stage 0 and in stage 1, and it is also a **condition of byte-for-byte identity**: a generator that emits a two-word veneer for every forward branch emits one extra word at every branch, and the comparison fails on the first image. (The assembler has a safe two-word form if anyone needs it, but the code generator does not use it.)
+
+### 5.3 The checker-to-backend contract
+
+The lowering table above describes **what** is emitted, not **what the backend reads**. That contract is a third of the work, and unwritten it is guesswork for any other backend:
+
+- **The backend needs `برنامج` (functions, types, values) and also the type and resolution of every expression node.** For each expression node the checker leaves: its type, what the name resolved to, and the lowering plan — the struct-literal plan, the field chain of a dotted path, the `قايمة`/`قاموس` fields used by `لكل` with their absolute offsets, the call's signature and receiver node, and "indirect" as an independent flag. All those layouts carry **absolute** field offsets, while the variant numbers in them are **relative within the union** — mixing the two is a bug in two modules at once.
+- **A slice `ق[أ..ب]` reaches the backend as its own node class.** The checker rewrites the index node's class in place to "slice" and puts the two bounds in two slots, lowering `أ..=ب` to `أ..ب+١` as it does so. The backend reads that class directly — **not** "an index whose index is a range". The latter shape has no room for inclusivity at all.
+- **`نتيجة` and `ت؟` have no variant records** in the type table (Part 4 §6): their tags are fixed and the payload is one field. A backend that asks for the variant index of `تمام` reads a record out of bounds.
 
 ## 6. Stage-0 architecture (Python)
 

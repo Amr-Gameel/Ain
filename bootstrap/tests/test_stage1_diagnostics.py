@@ -76,7 +76,10 @@ TIMEOUT = 300.0
 #: destructuring), none of which stage 0 parses.  Stage 1 owns them;
 #: ``test_stage1_objects_tuples.py`` is their runner, and it also asserts that
 #: stage 0 still refuses both -- so this skip stays justified.
-SKIP_DIRS = {"لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج"}
+SKIP_DIRS = {
+    "لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج",
+    "اتحادات", "تصدير", "وسائط",
+}
 
 #: A floor under the exact assertion, so a shrunken corpus cannot pass silently.
 MIN_FILES = 150

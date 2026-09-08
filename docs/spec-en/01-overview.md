@@ -90,7 +90,21 @@ Every proposal named editor support as adoption risk number one, and it is not a
 
 - `عين نسّق` — the formatter ("format", as every Egyptian office says `نسّق الملف`): canonical punctuation, `≤ ≥ ≠`, canonical keyword spelling (with shadda on `رجّع كمّل طبّق`, and `والا مفيش بره` for their aliases), a space after every `،`, one extern parameter per line, RLM on Latin-leading lines, removal of stray bidi marks, and `و X` for an attached `وX` that names nothing.
 - A VS Code extension that renders `.عين` files as RTL paragraphs with per-token isolates and mirrored brackets; the language server renders diagnostics in logical order wrapped in U+2066–U+2069 isolates.
-- Compiler diagnostics are Egyptian: `ناقصك: مثلث، نقطة` ("you are missing: triangle, point"). The pronoun `ده/دي` in messages is chosen from a small gender table of type-name endings; `دي` is never a keyword.
+- Compiler diagnostics are Egyptian: `ناقصك: مثلث، نقطة` ("you are missing: triangle, point"). That comma is a **rule**, not an illustration — it and the rest of the message-shape rules are in Part 4 §22.1. The pronoun `ده/دي` in messages is chosen from a small gender table of type-name endings; `دي` is never a keyword.
+
+*Decision (stage 1):* the formatter has been written, and these are the rules that were decided while writing it. All of them are measured off the repository, not invented:
+
+- **Four spaces per level, and one level per line no matter how many brackets open.** `ده.القايمة.ضيف(حاجة {` gives one level, not two.
+- **A line that continues the previous statement (Part 2 §8) keeps its original indent** — continuation alignment is the author's call, and no single rule reproduces every shape already in the tree. **And a bracket that opens on a continuation line takes the level of the statement's first line**, otherwise a two-line function header adds a level to the whole body.
+- **A trailing comment stays in its original column** — aligned comment columns are a deliberate style.
+- **Line endings are preserved**: a CRLF file stays CRLF.
+- **An `RLM` is inserted at the start of any line whose first strong character is Latin** — "strong" means bidi class L versus R and AL; brackets, digits, spaces, `@` and the backtick are all neutral, so `@اسم("WriteFile")` gets **no** mark (its first strong character is the `ا` of `اسم`) while a doc comment opening with a Latin name does. The mark itself counts as **zero width** in all column and indent arithmetic.
+- **The spacing rules are extracted, not invented** (613 adjacent token pairs across the repository, 599 of them unanimous). The four genuinely contested pairs became four rules: a `|` right after `والا` opens an error binding and stays attached, otherwise it takes spaces; `؛` takes spaces as a statement separator but none before it in an array repeat count (`[٠؛ ٨]`); a `]` that closes a **type prefix** (`[]بايت`) attaches to the type, an indexing `]` does not; and the space goes **after** `،`, never before.
+- **Token-gluing guard:** when the spacing rule says "no space" but the two tokens would glue into one longer token (`.` and `..` → `...`), the formatter inserts a space anyway. The formatter never changes the token stream.
+- **`و X` is split very conservatively:** only when the token is an identifier whose original spelling starts with `و`, **and** the previous token on the line ends a value, **and** `وX` is bound nowhere in the file, **and** `X` is bound somewhere in it. The real rule needs name resolution and the formatter is not a checker, so the approximation is deliberately biased towards splitting less.
+- **`بره` declarations get one parameter per line** when there are two or more; a trailing comma is left exactly as found (adding or removing one changes the token stream), and `)` moves to its own line only when the source already had a trailing comma.
+
+*And what the formatter deliberately does not do:* flag non-canonical (Classical) spelling (§5.5, §6) — "flag" means warn, and that belongs in `عين افحص`, not in a rewriter, because `راس`/`رأس` are **identifiers** and rewriting an identifier needs name resolution; align `:` or `=` into columns (the repository does not, and the spec does not ask); wrap long lines (that needs a syntax tree, not a token stream); and format **inside** interpolation holes (`"{س+١}"` is left alone — an interpolated string is one token).
 
 ## 6. Naming conventions
 

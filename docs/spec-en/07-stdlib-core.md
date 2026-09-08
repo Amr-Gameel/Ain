@@ -40,6 +40,10 @@ Naming rules: functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`
 
 Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` and pointers implement `مطبوع`, `متساوي`, `هاش`; numbers and `نص` implement `مقارن`; numbers implement the arithmetic traits.
 
+*Decision (stage 1):* **every built-in impl must live in the trait's own module.** `ص٦٤`, `نص` and their siblings have no defining module, so the orphan rule (Part 4 §7) makes the module of **`مطبوع`** itself the only place that can write `طبّق مطبوع على ص٦٤`. This is not an aesthetic choice: it determines the whole shape of the library — one file holding the core traits **and every one of their built-in impls**, with the `قايمة`, `قاموس`, `مسودة` and iterator impls next to their types because the type is local there. The same rule forbids registering the same (type, name) twice, so `نص.يساوي` is written **inside the `متساوي` impl**, not as an inherent method beside it (Part 4 §7.1).
+
+*Decision (stage 1), not yet implemented:* **the impl key must carry the trait's arguments.** `جاي_من[غ]` is a **generic** trait, so it needs one impl per `غ` on the same type (`طبّق جاي_من[مشكلة_ملف] على مشكلة_إعدادات` **and** `طبّق جاي_من[مشكلة_ذاكرة] على مشكلة_إعدادات`). With a (trait, type) key the second is a "duplicate impl" and the trait is unusable in practice. That is why `جاي_من` is declared in the library **with no implementations at all** until the key is widened; and that job is the same job as widening error conversion in `؟` (Part 4 §4).
+
 ## 3. Strings
 
 `نص` is an immutable UTF-8 view (`مؤشر: *ثابت بايت`, `طول: مقاس`). `نص_مملوك` owns its bytes and an allocator. Methods on `نص` (also callable on `نص_مملوك` through `.نص()`):
@@ -80,9 +84,17 @@ Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` an
 
 `مسودة` (builder) [٠]: `مسودة.جديد(مخ: &أي مخصص): مسودة`; `.ضيف(س: نص)`, `.ضيف_حرف(ح)`, `.ضيف_رقم(ن: ص٦٤)`, `.ضيف_بايتات(ش)` — appends never fail; an allocation failure is remembered and reported by `.نص(): نص والا مشكلة_ذاكرة` (a view) or `.اقفل(): نص_مملوك والا مشكلة_ذاكرة` (transfers ownership); `.طول`, `.فضّي()`, `.سيب()`.
 
+*Decision (stage 0):* **`مسودة.نص()` is a view, not a copy — and it lives only as long as the draft does.** The returned `نص` points into the draft's own bytes, so the moment you write to the draft again (`ضيف`, `فضّي`, anything that grows the buffer) the string you are holding is **stale**, and dangling if the buffer moved. Code that needs a string of its own uses `.اقفل()`, which transfers ownership. This sentence lived only in a comment in the library, and the stage-1 compiler fell into it **three times** (the canonical key, diagnostic messages, method-table keys) — the fix each time was two drafts, one for the line and one for the output.
+
+*Decision (stage 0):* **appending to a `مسودة` is amortized O(1).** The buffer doubles, so building a string with `n` appends costs O(n), not O(n²). This is not an optional optimization: a `ضيف_بايتات` that copies the whole buffer every time turns the parser into O(n²) on a large file, which happened and was fixed.
+
 `نص_مملوك`: `.نص()`, `.طول`, `.سيب()`; implements `مطبوع`, `متساوي`, `هاش`, `تنضيف` (year two). `نص.طول` and `نص.مؤشر` are compiler-known read-only fields; an empty `نص` (including `""`) has a non-null pointer (Part 4 §12).
 
-Default formatting (`مطبوع` of primitives): integers in Western digits; floats as the shortest round-trip representation always with a fraction (`1.0`, `2.5`); with `.ن` precision, the exact binary value rounded to nearest, ties to even (the digits C's `printf("%.nf")` prints, so golden files agree with C, Rust and Python); `منطقي` as `صح`/`غلط`; `حرف` as itself; pointers as `0x…`; `مفيش` as `مفيش`; optionals and results as their payload. `:ع` switches any number to Arabic-Indic digits.
+*Decision (stage 1):* **`نص.يساوي` and `نص.قارن` *are* the `متساوي` and `مقارن` impls.** Their signatures are `يساوي(ده، تاني: &ثابت نص): منطقي` and `قارن(ده، تاني: &ثابت نص): ترتيب` — with the argument type written out, because generic code `[ت: متساوي]` calls them the same way for every type. And a consequence of `&ثابت ده` at the call site: `س.يساوي(&"أ")` is **rejected** (a string literal is not an lvalue); write `س == "أ"` (the shorthand for the same function), or bind the string to a variable first.
+
+*Decision (stage 0):* **`ص٦٤.من_نص` cannot read `ص٦٤`'s minimum.** It accumulates digits in an `ص٦٤` and negates at the end, and `٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٨` overflows before the negation — so `"-9223372036854775808"` returns `مفيش`. This is a real limit that every assembler and every file reader meets; the workaround is to accumulate in `ط٦٤` (which holds the value) and then `@فسّر` the bits. And **`ع٦٤.من_نص` on `لانهاية`, `-لانهاية` and `مش رقم` is still undefined** — those names are printed (Part 2 §4.1) and nobody has said how they are read.
+
+Default formatting (`مطبوع` of primitives): integers in Western digits; floats as the shortest round-trip representation always with a fraction (`1.0`, `2.5`), switching to scientific outside the range `[-٤، ١٦)` and printing the special values as `لانهاية`, `-لانهاية` and `مش رقم` (Part 2 §4.1 has the rules in full); with `.ن` precision, the exact binary value rounded to nearest, ties to even (the digits C's `printf("%.nf")` prints, so golden files agree with C, Rust and Python); `منطقي` as `صح`/`غلط`; `حرف` as itself; pointers as `0x…`; `مفيش` as `مفيش`; optionals and results as their payload. `:ع` switches any number to Arabic-Indic digits **and the decimal separator too** (`٫`, U+066B); the minus sign stays ASCII `-`.
 
 ## 4. Lists: `قايمة[ت]` [٠]
 
@@ -106,6 +118,8 @@ Default formatting (`مطبوع` of primitives): integers in Western digits; flo
 | `.لفّاف()` | iterator of `ت`; `لكل ع، ي في ق` gives indices. In عين-٠ `لكل ع في ق` (all three bind forms) is compiler-known sugar for `لكل ع في ق.شريحة()` (Part 4 §10 *Decision*) | |
 
 `قايمة[ت]` is exactly Part 5 §20. `مجموعة[ت]` (hash set) and `طابور[ت]` (ring-buffer queue) follow the same vocabulary, `جديد` included.
+
+*Decision (stage 0):* **`.شريحة()` on an empty list returns a zero-length slice, not a trap.** A list that has never allocated (its storage pointer is `مفيش`) yields the slice `{dangling pointer, 0}` under the rules of Part 4 §12 — the pointer is non-null, and the slice can be passed, iterated and copied normally. That is what lets `ضيف_شريحة(د.الأقسام[ي].البيانات.شريحة())` work with no guard on the empty section.
 
 ## 5. Maps: `قاموس[م، ق]` [٠]
 
@@ -139,6 +153,8 @@ Open addressing with linear probing; keys need `هاش + متساوي` (in عي�
 }
 ```
 The three `_خام` methods are the required, object-safe ones and form the vtable; the generic helpers are default methods instantiated at each call site over them, which is why `&أي مخصص` can call `احجز[ت]` (Part 4 §7). In عين-٠ `مخصص` is a concrete struct `{ سياق: *فاضي، احجز_خام: دالة(…)، كبّر_خام: دالة(…)، سيب_خام: دالة(…) }` with the same helper methods, calling its fields as `ده.احجز_خام(…)`; containers hold `&مخصص`.
+
+*A note on the current state:* **the library that ships today still defines `مخصص` as a struct, not as a trait.** So the `&أي مخصص` written in Part 5 (§9, §12, §20) will not work until that conversion happens, and the conversion is **an independent library milestone** — not a gap in the compiler or in traits. Anyone reading Part 5 and trying it needs to know that, or they will go looking for the defect in the wrong place.
 
 | Item | Meaning |
 |---|---|
@@ -182,6 +198,10 @@ The three `_خام` methods are the required, object-safe ones and form the vtab
 Paths are `نص` (UTF-8); the Windows layer converts to UTF-16 internally. `مشكلة_ملف` and `مشكلة_ذاكرة` implement `مطبوع` and `متساوي`, so user error types that wrap them can be `@اشتق(مطبوع)`.
 
 The three standard handles are the one place the Windows layer looks at *what* it is writing to: `ملف.اكتب` on a handle for which `GetConsoleMode` succeeds converts the bytes to UTF-16 and calls `WriteConsoleW`, so Arabic prints correctly in a console whatever the code page; on any other handle (a file, a pipe, a redirect) the UTF-8 bytes go out unchanged through `WriteFile`, so redirected output is byte-comparable in the golden tests (Part 6 §4).
+
+*Decision (stage 1):* **reading is the mirror of writing, and it is still missing.** The "UTF-8 bytes" guarantee on input covers **redirected** input only. Reading from a **console** goes through `ReadFile`, which returns bytes in the console's code page rather than UTF-8 — so Arabic typed at the keyboard comes back corrupted. The correct path is `ReadConsoleW` plus a UTF-16 → UTF-8 converter on the handle for which `GetConsoleMode` succeeds, exactly mirroring the write path, and it is **deferred**. Written here so the guarantee is understood at its limits.
+
+*A note on testing both paths:* any ordinary test (output on a pipe) exercises the `WriteFile` path only, and the `WriteConsoleW` path stays uncovered. The one method that worked for exercising it is a pseudo-console, and with it comes the trap that `STARTF_USESTDHANDLES` cancels the console attachment. That is worth writing down so nobody rediscovers it.
 
 ## 8. Operating system, time, math
 

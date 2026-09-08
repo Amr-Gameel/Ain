@@ -35,12 +35,22 @@
 
 Mutability of pointer-like types follows C: the unqualified form is writable-through and `ثابت` makes it read-only. `&س` on a `خلي` binding yields `&ثابت ت`; on a `حط` binding it yields `&ت`, which coerces to `&ثابت ت`.
 
+*Decision (stage 1):* four details of this table were unstated, and building stage 1 decided them. They are rules now, not implementation details:
+
+- **`(ت)` is grouping parentheses, not a one-element tuple.** Parentheses around a single type just group, as in C and in Rust without the comma; a tuple starts at two elements.
+- **Tuple position names accept both digit scripts.** `س.٠` and `س.0` are the same field, because the lexer folds digits (Part 2 §2.1 step 7). A **named** struct has no position names at all: `ن.٠` on a `نقطة` is an error even though its fields are ordered — positions belong to the tuple alone.
+- **Zero-sized payloads.** `نتيجة[فاضي، فاضي]` is one byte (tag only) and `نتيجة[فاضي، نص]` is 24 (tag + padding + largest payload). That is just §6's rule applied, but it is the first place anyone computing sizes by hand falls over.
+- **`&ثابت أي صفة` and `&أي صفة` are one type**, in representation and in what is permitted: the call goes through the vtable and passes `*فاضي`, and `ثابت` here is a promise about the data behind the pointer that the compiler does not enforce on the object. If that distinction is ever enforced, it is the vtable that changes (§7).
+
+*A known divergence between this table and the implementation:* `ت؟` on `&أي صفة` **does not use the niche today**; the compiler gives it the tagged layout `{tag, value}`, i.e. 24 bytes rather than 16. The rule the table promises is achievable — the first word of the fat pointer is the data pointer and is never null, so it is the word that would carry the niche — but it has to be written explicitly like that (**the first word** carries the flag) and the representation has to be fixed. Until then the table is the intent and this paragraph is the reality.
+
 ### 1.3 Bindings and mutability
 
 - `خلي` bindings are immutable; their fields cannot be assigned and no `&ت` (mutable reference) can be taken to them.
 - `حط` bindings are mutable. `حط س: ت` without an initializer is legal; a definite-assignment flow check rejects any read before a write on every path.
 - `ثابت` declares a compile-time constant (integers, floats, bools, chars, strings, `@حجم`, `@محاذاة`, `@إزاحة`, arithmetic on those, struct/array literals of constants). Constants have no address unless the compiler needs one.
 - Parameters are immutable copies; `حط ن: ت` makes a mutable copy. Receivers: `ده` (immutable), `&ده` (mutable reference), `حط ده` (mutable copy; in year two, a consuming move).
+  **A known limitation: there is no `&ثابت ده`.** A read-only method on a large struct must therefore either copy it (`ده`) or ask for a reference that permits writing (`&ده`) which it does not need. Three separate modules of the stage-1 compiler recorded this, and it is first on the list of things to add to the language.
 - Shadowing is allowed only in an inner scope; redeclaring a name in the same scope is an error.
 - Destructuring: `خلي (س، ص) = زوج` for tuples (full language).
 
@@ -63,10 +73,17 @@ Local, bidirectional, one forward pass per function body. Signatures, fields and
 - Untyped integer literals adopt the context type, default to `ص٦٤`, and must fit; a compile-time-known overflow (`(٢٥٥ زي ط٨) + ١`) is a compile error. Constant folding inside a `@بدون_فحص` function or block wraps like the run-time code would; a `ثابت` initializer must always fit its type.
 - **Indices and lengths.** `.طول`, `.سعة`, `@حجم`, the count in `[ق؛ ن]` and the element count of `[ن]ت` are `مقاس`; the difference of two pointers is `فرق`. The operand of `س[ي]` and the bounds of a slice `س[أ..ب]` may be of *any* integer type: a negative value fails the bounds check (one extra compare for signed operands) and traps like any other out-of-range index, so no cast is needed to index with a `ص٣٢` loop counter. The element type of a range is the unified type of its bounds: `لكل ي في ٠..ق.طول` gives `مقاس`, `لكل ي في ٠..٣` gives `ص٦٤`, `لكل ي في -٥..٥` gives `ص٦٤`.
 - Bit manipulation is by intrinsic, one instruction each, on every integer width: `@عدّ_أصفار_البداية` (clz), `@عدّ_أصفار_النهاية` (ctz), `@عدّ_الواحدات` (popcount), `@لف_شمال`/`@لف_يمين` (rotate), `@اقلب_بايتات` (byte swap), `@ضرب_عالي` (`smulh`/`umulh`). `ص١٢٨`/`ط١٢٨` are reserved for stage 1.
+- **`مقاس` is unsigned, and subtracting on it traps.** `أ - ب` on `مقاس` with `ب > أ` does **not** yield a negative number — it takes the overflow trap like any other subtraction, and the process exits with code 3. Code ported from a signed-integer language (which is all code computing columns, lengths and differences) needs a guard before the subtraction — `لو أ > ب { أ - ب } والا { ٠ }` — or must reassociate into an addition (`أ + ٤ ≤ الطول` instead of `أ < الطول - ٣`), or use `فرق`. *Note (stage 1):* this trap took down the formatter and the disassembler on real files in the tree; the rule is written here so nobody rediscovers it.
+- **`٠ - MIN` overflows.** Negating a signed type's minimum traps, exactly like the `-MIN` above. So any code computing a type's bounds must write MIN as `١ << (width − ١)` with no negation, and MAX as a literal or via unsigned arithmetic. This trap caught a real bug in the stage-1 code generator — which is itself written in عين.
+- *Decision (stage 1):* **the expected type descends into the bitwise operators.** In `أ | ب`, `أ & ب` and `أ ^ ب` the type demanded by context descends into both operands, exactly as it descends into `رجّع`; in `أ << ن` it descends into the **shifted** operand `أ` only, because the shift count `ن` has an independent type (bullet above). Without this rule `(١ << ٥) | ٢` inside an expression expecting `ط٣٢` takes the default `ص٦٤` for the literal and is then rejected — which rejected every instruction encoding in the stage-1 assembler.
 
 ### 2.1 Traps
 
 Every trap in the language — overflow, division, shifts, bounds, null, `أكيد`, `اتأكد`, a non-exhaustive `شوف` reached through a guard, and `@فخ()` — is lowered to a call into one compiler-emitted routine (`@اسم("__ain_trap")`, ~40 instructions, emitted once per program) with the index of a message-table entry. The routine writes `ملف.عين:سطر:عمود: السبب` and a newline to the standard error handle with `WriteFile` (e.g. `أهلا.عين:12:9: الفهرس 7 بره المدى 0..5`), then, only if `IsDebuggerPresent()` says a debugger is attached, executes `brk #0xA1A` so the debugger stops at the faulting site (the immediate is outside the `0xF000`–`0xF0FF` range Windows reserves for `__debugbreak` and `__fastfail`), and finally calls `ExitProcess(3)`. The exit code of every trap is **3**. On x64 the debugger stop is `int3`. In a freestanding build the routine calls the panic hook installed with `نظام.عند_الوقف` and, if none is installed, spins on `brk`/`wfi`. `وقّف(رسالة)` is the same routine with a caller-supplied message. Nothing is unwound and no `بعدين` runs (§20).
+
+*Decision (stage 0):* **the file path in the trap line is the path as it reached the compiler** — an absolute path when the build was invoked with one. This is observable behaviour, not a presentation detail: golden programs compare the trap line byte for byte.
+
+*Decision (stage 0):* **the complete list of what `@بدون_فحص` changes.** It changes exactly two things: the overflow of `+ - *` and prefix `-` becomes two's-complement wrapping, and the shift count is masked to `width − 1`. Every other trap in the table above survives inside it: `قسمة على صفر`, `قسمة بتفيض` (`MIN / -1`), `فهرس بره المدى`, `شريحة بره المدى`, `مؤشر فاضي`, `أكيد على مفيش`/`أكيد على مشكلة`, `اتأكد`, `@ضيّق`, `تحويل عشري لصحيح`, `رقم مش حرف`, `@فخ()` and `وقّف`. That list is a contract between implementations: the same program under `@بدون_فحص` must take the same traps in any compiler.
 
 ## 3. Conversions
 
@@ -95,6 +112,8 @@ Everything else needs `زي`:
 
 `زي` binds tighter than arithmetic (`س زي ص٦٤ * ٢`), and the type after it never contains a bare `والا` (Part 3 §2).
 
+*Decision (stage 0):* **the remedy is part of the "cast rejected" message, not an optional nicety.** The table above says what is forbidden; the diagnostic says what to write instead, as one note on the same span: `≠ ٠` when the target is `منطقي`, `حرف.من_رقم(ن)` when the target is `حرف`, "pointers convert from `مقاس` only" when the other side is another integer, and `@ضيّق(ت، س)` for a checked integer narrowing. The same note appears at all four sites where a conversion is checked: `زي`, a signed integer-to-char conversion, `@فسّر` and `@ضيّق`. And the "cannot convert" message carries the note `جرّب «زي X» لو التحويل مقصود`. All of that is part of the message as written, so that two implementations do not say different things about the same line (§22.1).
+
 ## 4. Optionals and results
 
 - `ت؟` holds `مفيش` or a value. `لو فيه س = تعبير { } والا { }` and `طول ما فيه س = تعبير { }` bind the value; `لو فيه س` alone rebinds an existing optional under its own name. `شوف` matches `فيه(س)` / `مفيش`.
@@ -121,6 +140,7 @@ Everything else needs `زي`:
 - Value semantics: assignment and by-value passing copy the bytes. Structs larger than 16 bytes are passed by hidden pointer under the ABI; the callee cannot observe the difference because parameters are immutable.
 - Literal `مستطيل { أصل: ن }` supplies the fields without defaults; `نقطة { س، ص }` is shorthand for `نقطة { س: س، ص: ص }`; `ده { … }` inside a `طبّق` builds `Self`.
 - Fields are private to the module unless `عام`; `عام(قراءة)` makes a field readable from other modules but assignable only inside its own (`قايمة.طول` is such a field, so user code can read it and cannot break the bounds check). Methods live in `طبّق على النوع { }` blocks (any number, any module that owns the type or the trait — the orphan rule).
+  *Decision (stage 0):* "assignable only inside its own module" covers **taking a mutable `&`**: `&س.حقل` on a `عام(قراءة)` field from another module yields `&ثابت ت`, not `&ت`, because a mutable reference is a write channel. The practical consequence is that a free function outside the module that wants `&قايمة[ت]` on an internal field needs a same-named method **inside** the module to hand it over.
 - `==` on structs requires `متساوي` (`@اشتق(متساوي)`); in عين-٠ `==` is defined only for primitives (`حرف` included), pointers, `نص` (byte equality), payload-less unions, and `مفيش` against any optional (§4). Padding bytes are never compared: `@اشتق(متساوي)` compares field by field.
 - Layout is C layout by default (§13); `@تخطيط(عين)` opts into field reordering.
 
@@ -142,7 +162,15 @@ Everything else needs `زي`:
 - A payload-less union with explicit values converts to its integer with `زي`; `النوع.من_رقم(ن)` converts back checked.
 - Recursive variants go through pointers: `يا عقدة(بعده: *عقدة؟)`.
 
-`شوف` must be exhaustive; the compiler lists the missing variants (`ناقصك: مثلث، نقطة`). Arms are tried in order; guards (`لو`) do not count toward exhaustiveness. Lowering: a compare chain on the tag (a jump table when ≥ 4 arms from stage 1), then field loads.
+`شوف` must be exhaustive; the compiler lists the missing variants (`ناقصك: مثلث، نقطة` — and that comma is a rule, §22.1). Arms are tried in order; guards (`لو`) do not count toward exhaustiveness. Lowering: a compare chain on the tag (a jump table when ≥ 4 arms from stage 1), then field loads.
+
+*Decision (stage 0):* **payload field offsets are absolute.** The sentence above says "tag first, then the largest payload at its alignment" and does not say where offsets are measured from. They are measured **from the first byte of the whole union, tag included** — not from the start of the payload. The code generator therefore takes the offset as given and adds nothing to it. This has to be written down, because an implementation that chooses "relative to the payload" emits silently wrong code and no diagnostic catches it.
+
+*Decision (stage 0):* **the empty payload.** A union all of whose variants are payload-less has size = the tag's size after alignment, and its payload offset is the tag's size (not aligned up to anything larger). This is consistent with "an error type with no payload costs one byte" in §4, but it was only stated indirectly.
+
+*Decision (stage 0):* **`@محاذاة(ن)` on a tagged union raises the whole union.** §16 says `@محاذاة` applies to types, and the union paragraph talks only about tag and payload. What is meant: the attribute raises the alignment of **the whole union** — and its size with it — not the payload's alignment alone.
+
+*Decision (stage 1):* **`نتيجة[ت، غ]` is not a union in the type table.** Its layout is the tagged-union layout (§16), but it has **no variant records**: tag 0 = `تمام` and 1 = `مشكلة` are fixed by the language, and the payload is one field at one offset. Any backend that treats `تمام`/`مشكلة` as variants and asks the type table for their indices will read a record out of bounds. The same holds for `ت؟` (0 = `مفيش`, 1 = `فيه`).
 
 ## 7. Traits (`صفة`) and implementations (`طبّق`)
 
@@ -172,7 +200,28 @@ Everything else needs `زي`:
 - Static dispatch is the default: a generic bound `[ت: مطبوع]` is monomorphized. `&أي مطبوع` is an explicit fat pointer `{بيانات، جدول}` whose vtable is emitted once per (type, trait); no vptr inside objects, no RTTI.
 - **Object safety.** A trait is object-safe when every *required* method is non-generic and takes a receiver. Generic *default* methods are allowed in an object-safe trait: they are not in the vtable, and a call through `&أي صفة` instantiates them once per call site over the object-safe methods (this is how `مخصص.احجز[ت]` is callable on `&أي مخصص`, Part 7 §6). A required generic method makes the trait not object-safe.
 - **Vtable layout** (fixed, so kernels and FFI code can build one by hand): `{ حجم: مقاس، محاذاة: مقاس، نضّف: دالة(*فاضي)؟، … required methods in declaration order as دالة(*فاضي، …) }`; the `نضّف` slot is null unless the type implements `تنضيف` (year two).
-- `أي صفة` **in a parameter** is sugar for an anonymous generic parameter bounded by that trait: `اطبع(س: أي مطبوع)` means `اطبع[ت: مطبوع](س: ت)` and is monomorphized (no fat pointer). In return position, `أي لفّاف` is an opaque static type (the caller cannot name it, the compiler knows its size; no heap). In عين-٠ `اطبع`/`اكتب`/`اطبع_خطأ` are compiler-known and take one `نص` (literal or interpolated).
+- `أي صفة` **in a parameter** is sugar for an anonymous generic parameter bounded by that trait: `اطبع(س: أي مطبوع)` means `اطبع[ت: مطبوع](س: ت)` and is monomorphized (no fat pointer). In return position, `أي لفّاف` is an opaque static type (the caller cannot name it, the compiler knows its size; no heap). `أي صفة` in return position and `أي دالة(أ): ب` in return position (§9) are **one feature** — an opaque static type — not two. In عين-٠ `اطبع`/`اكتب`/`اطبع_خطأ` are compiler-known and take one `نص` (literal or interpolated).
+
+### 7.1 Rules decided in stage 1
+
+The specification was silent on the following, and building traits and trait objects in stage 1 had to decide them. They are rules now, not implementation details — for each of them the alternative is a different semantics that another compiler would plausibly have picked.
+
+- **An inherent method satisfies a requirement.** A type that has an inherent method (from `طبّق على نوع`) with the name and shape of a required trait function **satisfies that requirement**, so `طبّق لفّاف على نص.لفّاف_حروف { نوع عنصر = حرف }` is accepted without re-writing `بعده`. This is consistent with the compiler's model — there is one method table keyed by (type, name), so a type's method is a type's method whatever wrote it. **And the check must happen after every method in the whole program has been registered**, not module by module as they load: an implementation that checks an impl the moment it sees it has an answer that depends on directory scan order, and the same project compiles or does not compile if that order changes. *(Note on the current state: the stage-1 compiler still checks at load time, so this behaviour is still order-sensitive. The rule is as written here; it is the implementation that has to catch up.)*
+- **"not generic" in the object-safety rule means not type-generic.** The condition is that every required function **has no `[…]`** and takes a receiver. "Generic" there is *generic*, not `عام` (visibility), and the two words look identical in the sentence above.
+- **A generic required function makes the object type not exist.** Not a warning: `&أي صفة` on a trait with a generic required function is an error at the point the type is written.
+- **The order in which an impl is checked.** When a `طبّق` is missing a required function **and** also has a function that is not from the trait, **all** the messages are emitted together, **and the impl is registered anyway** — so the programmer sees the whole picture in one go instead of a cascade across several runs.
+- **A duplicate impl is an error.** `طبّق مقارن على رقم` twice is a diagnostic (`duplicate-impl`), even with identical contents. **And the impl key is (trait, the trait's arguments, type)** — not (trait, type). Without the trait's arguments in the key, `جاي_من[غ]` has at most one impl per type and is effectively impossible. *(Current state: the key is still (trait, type), which is why `جاي_من` is declared with no implementations.)*
+- **Associated types resolve at specialization.** `نوع عنصر = ت` enters the **same substitution map** as the instance's type parameters, so it resolves at specialization time under exactly the same rules. Order matters: the map is filled with the impl's and the function's type parameters **first**, and only then is each associated type's target resolved in a scope containing that map — which is what makes `طبّق[ت] لفّاف على قايمة[ت] { نوع عنصر = ت }` work. The alternative (lazy resolution at the call) gives different semantics in the corner cases.
+- **An associated type cannot be named through a trait object.** `ده.عنصر` inside a default method called on `&أي لفّاف` is an error ("unknown name"), just as Rust's `dyn Trait<Item = …>` forces you to name it. So: a trait with an associated type is either not object-safe, or object-safe with the associated type unnameable through the object — and the second is what was chosen here.
+- **Trait functions take the visibility of the trait.** `trait_member` in the grammar (Part 3 §1) has no `vis`, so `عام دالة قارن(…)` inside a `صفة` is a syntax error; a public trait's functions are public.
+- **A supertrait is parsed and not enforced (year one).** `صفة مقارن: متساوي` is stored, but `[ت: مقارن]` does **not** give you `متساوي` in the body, and an impl is not required to implement the supertrait. That is a known limitation, not a final rule.
+- **Signature matching is by shape only (year one).** What is checked at `طبّق` is the receiver, the parameter count and the type-parameter count (`trait-signature-mismatch`). Comparing the parameter **types** and the return type happens at the call, not at `طبّق`.
+- **The receiver convention in the vtable.** The slots have the shape `دالة(*فاضي، …)` as stated above, and that is **not** the convention of a function whose receiver is `ده` by value on arm64. So the compiler emits a **wrapper** for such a function to put it in the table. The semantically cleaner alternative — requiring object-safe functions to take `&ده` — is not the one chosen here.
+- **An overridden default method is invisible through the object.** The vtable holds the **required functions only** (as the ordering above prescribes), and a default method is copied in at the call site. So if an impl overrides a default method, the override is visible in static dispatch and **not** through `&أي صفة`: `ع.قوله()` calls the `علبة` version, `اعرض(&ع)` calls the trait's. That is an inevitable consequence of the vtable's ordering, and it is a real trap (Rust puts defaults in the vtable for exactly this reason). **Either write it explicitly like this, or change the ordering so defaults enter the vtable** — today it is the former.
+- **A default method with an `&ده` receiver needs the object to be a mutable binding.** `دالة اشتغل(حط ع: &أي عدّاد)` works; `دالة اشتغل(ع: &أي عدّاد)` gives «مينفعش تاخد مرجع بيتغيّر». This is not a gap in trait objects — it is the ordinary `&ده` rule.
+- **A trait object is rejected at `بره` and `@تصدير` boundaries; a tuple is accepted.** Both are C-ordered structs on the surface, but the object's second word is an **عين vtable**, so it cannot cross the boundary; a tuple is an unnamed C struct with a fully defined layout, so it can (§17).
+- **A trait impl on a built-in type belongs in the trait's module.** `ص٦٤`, `نص` and their siblings have **no defining module**, so the orphan rule makes the trait's own module the only place that can write `طبّق مطبوع على ص٦٤`. This determines the shape of the whole library: the traits and every built-in impl in one file, and the `قايمة`/`قاموس`/`مسودة` impls next to their types.
+- **There is one method table, so the same (type, name) cannot be registered twice.** An inherent `يساوي` on `نص` plus a `متساوي` impl for `نص` containing `يساوي` is a duplicate registration. They must be **the same function**: written once, inside the impl, and found by `س.يساوي(ت)` because lookup goes by the receiver's **type**, not by the file that wrote it.
 
 ## 8. Generics
 
@@ -184,6 +233,22 @@ Everything else needs `زي`:
 - Instantiation is limited to a depth of 64 nested instantiations (`ف[قايمة[ت]]` inside `ف[ت]`); the diagnostic prints the chain.
 - Whole-program compilation (§18): generic bodies are re-checked from the AST per instantiation in year one; there is no module interface format. No specialization, no higher-kinded types, no variadics.
 
+**Correction: the name mangling written above is not what either stage emits.** This bullet is a promise of byte-for-byte identity, so a gap between the text and the implementation is not a detail. What **stage 0 and stage 1 actually emit** (they agree on the symbol itself; the only difference between them is in the third bullet):
+
+- The symbol is `مسار.اسم` followed by **a `$` before every type argument**, and each argument is written as its **Arabic canonical key** verbatim — not in the `p(ت)`/`pc(ت)`/`r(ت)`/`s(ت)`/`a(ن,ت)`/`o(ت)`/`t(أ,ب)`/`f(أ;ب)` encoding written above. So the real symbol of a function `ف` in module `وحدة` with arguments `*ص٣٢`, `نص؟` and `ص٦٤` is `وحدة.ف$*ص٣٢$نص؟$ص٦٤`.
+- **The hash to ASCII is applied only to a symbol that must appear in the image** — an `@تصدير` name — not to every symbol. An all-ASCII symbol passes through unhashed.
+- **The prefix is `ain_`, not `_ain_`**, and the hash itself is **BLAKE2b-64 in stage 0** and **FNV-1a 64 in stage 1**. That divergence is latent today: the compiler exports nothing, so neither stage ever calls the function — it will surface the first time a non-ASCII `@تصدير` name appears.
+
+This paragraph records the reality; it **does not change the normative text above**. Somebody has to decide which of the two is the contract — if the written encoding is intended, both stages change together in one commit along with a regeneration of every golden image; if the Arabic key is intended, the bullet above is rewritten. What is recorded here is what was observed, not a choice.
+
+*Decision (stage 1):* **type identity is (shape, canonical key), not the key alone.** The canonical spelling is deliberately ambiguous: `*ت؟` spells both `pointer(optional(ت))` **and** `optional(pointer(ت))`, and the same ambiguity exists for `&ت؟`, `[]ت؟`, `[ن]ت؟`, and for `دالة(أ): ب` between a function signature and a function pointer. One key for two shapes is harmless in an implementation where a type is an object, but it is a real soundness bug in one that interns types in a table keyed by that string: the first shape registered takes the key and the second silently gets somebody else's type, producing false diagnostics on `مفيش` and on conversions. **So interning must be by (key, shape).** The stored key does not change, so the name mangling above stays byte-identical — the mangling is itself parenthesized (`p(o(ت))` versus `o(p(ت))`) and has never had this ambiguity.
+
+*Decision (stage 0):* **`بايت` is a synonym, not a type.** The canonical key of `[]ثابت بايت` is `[]ثابت ط٨`, consistent with "`بايت` = `ط٨`" in §1.1. The practical consequence: an error message may say `ط٨` where the programmer wrote `بايت`. That is intended; a diagnostic may recall the original spelling where it has the span for it (§22.1).
+
+*Decision (stage 1):* **a bound is checked at every instantiation, the span is the call site, and if it fails the body is not instantiated.** "Errors are reported at the definition, not 400 lines into an expansion" above is the **intent**; this is the rule that delivers it. The third clause is what turns it from an intent into a guarantee: without it you get the bound's message **and** a cascade from inside a body instantiated for a type that cannot do what the body asks.
+
+*Decision (stage 1):* **a default method is mangled with the impl's module path.** A default method's body lives in the trait's module, and its symbol for a type living in another module takes the path of the **impl's** module, because that is what stops two types with the same simple name in two modules from colliding. (Names inside the body resolve in the **trait's** module, because that is where the body is written — the two are different things and both need saying.) Without this rule, two compilers emit different symbols for the same program.
+
 ## 9. Closures
 
 - A closure literal is `دالة(س) = س * ٢` or `دالة(س: ص٣٢): ص٣٢ { … }`; parameter types are inferred from the call site or the assignment target when omitted.
@@ -192,6 +257,20 @@ Everything else needs `زي`:
 - `دالة(…) ياخد(س، ص) { … }` captures the listed variables **by value** (a copy, or a move for owning types in year two); a closure that takes everything it uses by value may escape. The environment lives inline in the closure value; a closure larger than two machine words that must escape to the heap is boxed only through an explicit allocator (`صندوق[ت].جديد(مخ، …)`).
 - A closure passed to a generic parameter bounded by `دالة(أ): ب` is monomorphized and inlined — no indirect call. `&أي دالة(أ): ب` is the dynamic form (fat pointer).
 - Closures never allocate.
+
+*Decision (stage 1):* **"what it captures" is defined syntactically.** Every mention of a name inside a closure body that is not bound inside that body counts as a capture, with no flow analysis at all. So in `دالة() { لو غلط { س } }` the name `س` **is captured** and the environment has a field for it, even though that branch can never run. This rule fixes **the size and shape of the environment**, which is something a systems programmer cares about, so the alternative (only what is actually read after flow analysis) has to be rejected explicitly. **And capture collection is blind to inner scopes**: a name bound anywhere inside the closure counts as inner for the whole body, so `دالة() { اطبع("{س}")؛ خلي س = ٢ }` does not capture `س`. A corner case, whose real fix is name shadowing — which is an error in the language anyway.
+
+*Decision (stage 1):* **the environment's field order is fixed.** The names written in `ياخد(…)` come first in written order, then the remaining captures in order of **first appearance** in the body. That order is part of the byte-identical bootstrap contract on the same reasoning as §8: a different order is a different struct is a different image. The environment struct's name contains `$` (not an identifier character, Part 2 §3), so it can never collide with a programmer's name; and its counter is global to the program, not per body, so a generic function instantiated for two types yields two distinct environments.
+
+*Decision (stage 1):* **a local constant is always captured by value.** `ثابت ك = ١٠٠` inside a function has no storage that ever gets filled — its value is folded at compile time — so capturing it by reference would read garbage. Any captured name that turns out to be a local constant is converted to capture-by-value, and the field's value comes from the folded constant itself.
+
+*Decision (stage 1):* **`ده` is captured like any local.** A closure inside a method captures `ده` by reference like any other local, and it becomes a field named `ده` in the environment (`ده` is a keyword, so it cannot collide with another field). The other plausible reading — that `ده` inside the closure should be **the closure's own environment** — is a completely different semantics that another compiler might have chosen. (`ياخد(ده)` is still rejected by the parser.)
+
+*Decision (stage 1):* **the escape rule is about "any container", not structs alone.** "return it, or store it in a struct or a global, or hand it to a thread" also covers arrays, slices, `قايمة` and any other container: all of them let the environment outlive its frame. A global is not checked explicitly because it is **impossible** anyway — the environment type has no writable name, and a global must be initialized by a folded constant.
+
+*Decision (stage 1):* **the escape check is a mark on the type, not flow tracking.** A closure with at least one by-reference capture marks **its environment type**; any expression of that type standing in a position that leaves the frame is an error. That keeps the check syntactic and single-scope as §13.1 rule 3 requires, and yet `خلي ز = <closure>؛ رجّع ز` is still caught. And the message is **one**: when an escape is caught, coercion is abandoned so that a second message does not follow exposing an internal environment name to no purpose.
+
+*Decision (stage 1):* **a capturing closure is a struct plus a method, not a new value form.** Inside the checker it becomes a struct whose fields are the captures (`ت` for by-value, `&ت` or `&ثابت ت` for by-reference) and a function whose receiver is `&ده` on that struct and whose body is a **copy** of the closure's body with every captured name rewritten to `ده.س` (by value) or `*ده.س` (by reference). The body is copied **always**, even for a closure called once. A consequence is that a generic parameter bounded by `دالة(أ): ب` receives a concrete environment type, so the call inside the instance is a direct call — which is what delivers the "no indirect call" promise above.
 
 ## 10. Iteration
 
@@ -205,6 +284,8 @@ Everything else needs `زي`:
 ## 11. Pattern matching
 
 `شوف` is an expression. Patterns: `_`, literals (integers, chars, strings, bools), ranges `أ..=ب` of integers or chars, bindings, variants with one or more levels of sub-patterns, `فيه(س)`/`مفيش`, `تمام(س)`/`مشكلة(غ)`, tuples, `|` alternatives, `لو` guards. Struct patterns `نقطة(س: ٠، ص)` and slice patterns are stage 1. Exhaustiveness is checked for unions, optionals, results, bools and ranges of integers; a wildcard arm satisfies it.
+
+*Decision (stage 1):* **a tuple has no variants**, so a tuple pattern all of whose elements are irrefutable (bindings or `_`) covers every case on its own and needs no `_` arm after it. This was implied and never stated.
 
 ## 12. Strings
 
@@ -283,7 +364,7 @@ Explicitly **defined**: there is no type-based aliasing — any pointer may read
 - `@مضغوط`: alignment 1, no padding; `@مضغوط(ن)` caps every field's alignment at `ن` (C's `pack(n)`), for headers that are 2- or 4-byte packed. Taking `&` of a packed field wider than its packed alignment is a compile error (no misaligned references escape), and so is `&` of a packed field of struct type; a raw `*ت` to such a field is obtained with `@عنوان_مش_محاذي(س.حقل)` and must be accessed through `@اقرا_مش_محاذي`/`@اكتب_مش_محاذي`. Direct loads and stores of packed fields are emitted byte-wise or unaligned as the target allows.
 - `@محاذاة(ن)` on types, fields, globals and `خلي`/`حط` locals (`@محاذاة(٤٠٩٦)` page tables, `@محاذاة(٦٤)` cache-line locks, `@محاذاة(١٦) حط مؤقت: [٦٤]بايت` for a DMA or SIMD buffer on the stack; stage 0 over-allocates and aligns the frame slot, `sp` itself stays 16-aligned).
 - `@تخطيط(شفاف)` on a single-field struct gives it the ABI of the field (newtypes).
-- Tagged unions: tag first (smallest fitting integer or `@تمثيل(ط٨)`), payload union at the largest payload's alignment; `@تخطيط(سي)` = `struct { tag: ط٣٢; union }`.
+- Tagged unions: tag first (smallest fitting integer or `@تمثيل(ط٨)`), payload union at the largest payload's alignment; `@تخطيط(سي)` = `struct { tag: ط٣٢; union }`. And **payload field offsets are absolute** (from the union's first byte, tag included), **an empty payload** makes the size equal the tag's size after alignment, and **`@محاذاة(ن)` raises the whole union** — all three in §6.
   *Decision (stage 0):* "C layout is the default" is a statement about **structs** and does not widen a union's tag. An unannotated `نوع … { يا … }` therefore gets the *smallest* unsigned integer that fits its largest tag — `ط٨` for every union of at most 256 variants, which is what Part 6 §5 emits. `ط٣٢` appears only when `@تخطيط(سي)` is written out (a C-visible tag) or `@تمثيل(…)` forces a width. The tag of `ت؟` and of `ت والا غ` is always `ط٨`, inside a `@تخطيط(سي)` struct too.
 - `ت؟` of a pointer, reference, slice, `نص`, function pointer or `&أي` uses the all-zero niche, so `*ت؟` is exactly a C nullable pointer and `بره` functions may return it. Every other `ت؟` is the fixed C struct `struct { uint8_t tag; /* padding to alignof(T) */ T value; }` and `نتيجة[ت، غ]` is `struct { uint8_t tag; union { T ok; E err; } }` with the tag values of §6 — a public ABI, unchanged inside a `@تخطيط(سي)` struct (the tag stays `ط٨`; use `@تمثيل(ط٣٢)` on your own union if C needs a 4-byte tag).
 - `@حجم`, `@محاذاة`, `@إزاحة` are compile-time constants and may appear in array types: `[@حجم(راس)]بايت`.
@@ -321,6 +402,14 @@ Explicitly **defined**: there is no type-based aliasing — any pointer may read
 - Symbols are mangled as `مسار.اسم$args` and hashed to ASCII for object files (§8); `@اسم` overrides.
 - The prelude (`اطبع اكتب اطبع_خطأ وقّف اتأكد أكيد نتيجة تمام مشكلة قايمة قاموس مسودة مخصص نظام ذاكرة`) is imported into every module and may be shadowed.
 
+*Decision (stage 0):* **module path segments are names and are folded like any name** (Part 2 §2.1). A file called `أدوات.عين` is found by `هات ادوات`, and a file called `ادوات.عين` is found by `هات أدوات` — and two module paths are compared on the folded key and on the normalized path (single `/`, no `.` or `..`), not on the text as written. Without that normalization the same file is loaded twice under two different paths.
+
+*Decision (stage 0):* **the file that is loaded twice.** If a standard-library file is also named on the command line, it is loaded once as a library module (`نظام.ملفات`) and once as a root module (`ملفات`). The source map interns **by file path**, so the second one is given the **first one's module path**, and the result is a "name defined twice" diagnostic. That is the intended behaviour and it is what decides the diagnostics in this case; it is also why the project's tools never pass library files on the command line.
+
+*Decision (stage 0):* **an imported type name shadows its own module's name.** `هات من وحدة { وحدة }` makes `وحدة` the type name, and the module itself no longer has a name in that file. This follows from the scoping rules, but it is surprising enough to write down; the way out is `هات وحدة باسم اسم_تاني`. The same applies to any type whose name equals its module's.
+
+*Decision (stage 0):* **a type argument may be a qualified name.** `قايمة[وحدة.نوع]` and `قاموس[نص، وحدة.نوع]` are legal, because a type argument is a full `type` from Part 3 §2, not a bare identifier. This sentence exists because there is no example of it in the tree and somebody avoided it out of doubt.
+
 ## 19. Entry point and process model
 
 - The program starts at `دالة ابدأ()`, which must live in the root module (the file named on the command line), is implicitly exported, and is an error to define anywhere else or twice. It may return `فاضي` (exit 0), `ص٣٢` (the exit code) or `فاضي والا غ` (the error is printed to standard error through `مطبوع` and the process exits 1). In عين-٠, where there is no `مطبوع`, the `غ` of `فاضي والا غ` must be `نص` or one of the prelude error types (`مشكلة_ذاكرة`, `مشكلة_ملف`), which the stub knows how to print.
@@ -330,6 +419,12 @@ Explicitly **defined**: there is no type-based aliasing — any pointer may read
 - Freestanding builds (`عين ابني --بدون_نظام`) emit no entry stub; the kernel names its own entry symbol with `@تصدير @اسم("_start")` and supplies its own allocator and panic hook. Until `نظام.عند_الوقف` has installed a hook, `وقّف` and every trap spin on `brk`/`wfi`, and `اطبع` is a compile error (there is no output device).
 - Command-line arguments and environment are library calls (`نظام.وسيطات(مخ)`, `نظام.بيئة("اسم")`); `نظام.اطلع(كود)` exits after running no deferred statements.
 - Tests: functions marked `@اختبار` are collected by `عين اختبر` and fail on `وقّف` or a false `اتأكد`.
+
+*Decision (stage 0):* **`ابدأ` lives in the root module only, and the search skips library modules.** "must live in the root module" above has two consequences that need saying out loud, because they dictate the shape of **every tool in the project**:
+  1. An imported module never holds an entry point, even if it writes `دالة ابدأ()` — so any tool that wants a golden program to import it must split in two: an **engine** (a module holding all the work, exposed as public functions) and a **front end** (a tiny root file containing nothing but `ابدأ`).
+  2. The search skips standard-library modules to begin with, so a library file named on the command line can never be an entry point.
+
+  This is not a defect — it is an architectural decision the language imposes, and it is better taken before the tool is written than after.
 
 ## 20. Evaluation order
 
@@ -349,3 +444,13 @@ Nothing in the language. What a kernel needs to take a lock arrives in **stage 1
 ## 22. Gender policy
 
 Keywords and library names are gender-invariant masculine imperatives or adjectives (`رجّع`, `كمّل`, `فاضي`, `موجود`). `دي` is never a keyword. Diagnostics choose `ده`/`دي` from the type name's ending so that messages read as Egyptian: "النوع ده مش بيطبّق مقارن", "القيمة دي مش مستخدمة".
+
+### 22.1 Message-shape rules
+
+Part 1 §5.7 and the paragraphs above give examples of messages. Those examples are **rules**, not decoration — two implementations read the same line and diverged on it — so they are written out here:
+
+- **Lists in messages are joined with the Arabic comma only.** `ناقصك: مثلث، نقطة`, never `مثلث ونقطة`. No "and" before the last item, and no trailing comma. This applies to every message with a list in it: the missing variants of a `شوف`, the missing fields of a struct literal, and the cycle chain between constants.
+- **A related location is part of the message, not a note.** "first defined here", "declared here" and "inside `ف[ت]`" are locations with their own rendered snippets under the primary one — and a single message may carry **two** related locations. A message stated in one place that points at another place is half as useful without them.
+- **A name is printed as it was written, not as its folded key** (Part 2 §2.1). The consequence is that the internal representation must remember **the name's own span**, not the span of the declaration containing it: an implementation that keeps only the declaration's span cannot implement this line at all.
+- **Blame at the specialization boundary.** "an error inside a generic body is blamed on the instantiation site" (§8) has a limit: an error raised while **resolving the signature** or while **specializing a type** is *not* blamed on the instantiation site — it is the same at every instantiation, so it is blamed where it is defined. What is blamed on the instantiation site is an error inside the copied **body**. This distinction is what makes two implementations say the same thing about the same program.
+- **The remedy is part of the message** wherever there is one known remedy: the `زي` table in §3, `استعمل «س_»` for a name that folds to a keyword (Part 2 §2.1), and «قصدك `أ و ب`؟» for an attached `وX` (Part 2 §6).

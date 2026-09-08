@@ -48,6 +48,10 @@ Applied to every identifier **and** to every keyword before lookup. The compiler
 | 6 | `ة` and `ه` stay **distinct** in identifiers. For keyword lookup only, a final `ه` is also tried as `ة` (so `داله` finds `دالة` and `صفه` finds `صفة`) and a final `ة` as `ه` (so `برة` finds `بره` and `فية` finds `فيه`). The compiler warns when two identifiers in one scope differ only by `ة/ه`. | Folding merges different words (`فتحة/فتحه`, `ملفة/ملفه`). Keyword lookup can afford to be forgiving because only `دالة` and `صفة` end in `ة` and only `بره` and `فيه` end in `ه`. Prelude names are ordinary identifiers and get no such forgiveness: `قايمه` is not `قايمة` (the same-scope `ة/ه` warning catches the typo). |
 | 7 | Arabic-Indic digits `٠–٩` (U+0660–U+0669) → `0–9` **inside identifiers**. | `ص٣٢` and `ص32` are the same type name. |
 
+*Decision (stage 1):* **the limits of step 1.** "decompose to their base letters" is a general sentence; what is guaranteed is exactly this: the whole of presentation-forms block B (U+FE70–U+FEFC), and the **isolated-letter** forms of block A (U+FB50–U+FBFF). The composed ligatures in U+FD00–U+FDFF — `ﷲ` and friends — decompose to more than one letter and can yield text that is not a valid name, so they are left as they are. Any implementation must decompose the first range exactly; anything beyond that is optional and enters the name unchanged.
+
+*Decision (stage 0):* **step 7 governs the built-in type table.** "`ص٣٢` and `ص32` are the same type name" is not just a note about identifiers: it means the **built-in type table must be keyed by the folded key, not by the spelling**. The difference shows up on the first line of code that looks a type up, and an implementation keyed by spelling will not find `ص٣٢` written with Arabic-Indic digits.
+
 Keywords whose folded form differs from the canonical spelling: `رجّع → رجع`, `كمّل → كمل`, `طبّق → طبق`, `يبقى → يبقي`, `والا` (from `وإلا`), `أو → او`, `أي → اي`, `على → علي`. `مسؤوليتي` has three folded keys, all of which the lexer accepts as the keyword: `مسووليتي` (from `مسؤوليتي`), `مسيوليتي` (from `مسئوليتي`) and `مسوليتي`. The formatter always writes the canonical spelling.
 
 When an identifier folds to the key of a keyword, the diagnostic names the keyword and suggests a trailing underscore: «`او` كلمة محجوزة (`أو`)؛ استخدم `او_`». `عين افحص` warns on the single-letter identifiers `ا`/`أ` (they are one name, and at code size indistinguishable from `١` and `|`).
@@ -88,6 +92,8 @@ EXP    = ("e"|"E") ["+"|"-"] DIGITS
 
 Examples: `٤٢` `42` `١_٠٠٠_٠٠٠` `0xFF_FF` `0b1010` `٣٫١٤` `3.14` `1.5e10` `١٫٥e١٠`.
 
+*Decision (stage 1):* **digits beyond the mantissa become exponent, they are not dropped.** A float literal is rounded to the nearest `ع٦٤`; the lexer accumulates digits into an integer, and once that integer reaches the mantissa limit the next digit **increments the decimal exponent** instead of entering the integer. So `1.7976931348623157e308`, `0.1` and `123456789012345678901234567890.0` all produce exactly the bits `strtod` produces. Without this rule every implementation invents its own overflow behaviour and the same source yields different values.
+
 ## 4. Character, byte and string literals
 
 | Form | Token | Type | Notes |
@@ -100,7 +106,7 @@ Examples: `٤٢` `42` `١_٠٠٠_٠٠٠` `0xFF_FF` `0b1010` `٣٫١٤` `3.14` `1
 | `سي"…"` | `CSTRING` | `*ثابت بايت` | NUL-terminated for FFI; escapes active (including `\xNN`); no interpolation |
 | `ب"…"` | `BSTRING` | `[]ثابت بايت` | byte string with static lifetime; escapes active (including `\xNN`); no interpolation; the bytes need not be valid UTF-8 |
 
-Escapes: `\n \t \r \0 \\ \" \' \u{06D2}` (`\u{…}` takes 1–6 ASCII hex digits and encodes as UTF-8) and, only inside `ب'…'`, `سي"…"` and `ب"…"`, the raw byte `\xNN` (two ASCII hex digits). `\xNN` is rejected inside `"…"`, which must stay valid UTF-8. Braces are escaped by doubling (`{{` `}}`); there is no `\{`.
+Escapes: `\n \t \r \0 \\ \" \' \u{06D2}` (`\u{…}` takes 1–6 ASCII hex digits and encodes as UTF-8) and, only inside `ب'…'`, `سي"…"` and `ب"…"`, the raw byte `\xNN` (two ASCII hex digits). `\xNN` is rejected inside `"…"`, which must stay valid UTF-8. Braces are escaped by doubling (`{{` `}}`); there is no `\{`. And an example, because this is the first thing anyone printing code runs into: `اطبع("الهيكل {{ س: {س} }}")` with `س = ٣` prints `الهيكل { س: 3 }`.
 
 **`STRING` versus `ISTRING`.** A `"…"` or `"""…"""` literal containing no unescaped `{` is a `STRING`; one containing at least one interpolation is an `ISTRING`. Only `STRING` may appear in a pattern, an attribute argument, or after `بره`; an `ISTRING` there is rejected with «النص ده فيه {…}، ومش مسموح هنا».
 
@@ -133,7 +139,19 @@ The format specification `مواصفة` is `[fill][align][width][.precision][rad
 | `x` `X` `b` `o` | hexadecimal (lower/upper), binary, octal for integers |
 | `ع` | render digits as Arabic-Indic `٠–٩` |
 
+*Decision (stage 1):* **how a float is rendered.** The table above defines `.ن` and `ع` and nothing else; this is what fixes the rest:
+
+- **The default form `{س}`** is plain decimal when the decimal exponent falls in `[-٤، ١٦)`, and scientific otherwise. So `5.0`, `0.0001` and `1000000000000000.0` are decimal, and `1e-05`, `1e+16`, `1.7976931348623157e+308` and `5e-324` are scientific. The bounds are deliberate: they are exactly the bounds of Python's `repr`, which makes a comparison against any other implementation a string-for-string comparison with no "acceptable rounding".
+- **The decimal form always has at least one digit after the point** (`5.0`, not `5`), so a float stays distinguishable from an integer in the output.
+- **The scientific form always writes the exponent with a sign and at least two digits**: `e+16`, `e-05`, `e+308`.
+- **The digits are the shortest representation that round-trips** (the Dragon4 rule): the fewest decimal digits such that reading them back gives exactly the same `ع٦٤`.
+- **The special values are written in Arabic**: `لانهاية`, `-لانهاية` and `مش رقم`, on the same rule that gives `صح`/`غلط`. `مش رقم` is two words on purpose: no parse produces it, so it need not be one word. (**`ع٦٤.من_نص` on them is still undefined** — Part 7 §3.)
+- **The `ع` flag converts the decimal separator too, not only the digits**: `{إجمالي:.٢ع}` yields `٤٢٧٧٫٥٧` with `٫` (U+066B), not `.`. The minus sign stays ASCII `-` and the exponent letter stays `e`. `ع` together with `x` is a diagnostic (`arabic-with-hex`), because the digits `a`–`f` have no Arabic-Indic forms.
+- **`.ن` is accepted from `٠` to `٩٩٩`**; beyond that it is a diagnostic (`precision-too-large`). The limit exists because the formatting buffer lives on the stack and its size must be known at compile time; in practice `١٠٧٤` is the last possibly-non-zero digit of any `ع٦٤`, so 999 is generous.
+
 Interpolation is lowered at compile time into builder calls through each argument's `مطبوع` implementation (Part 4 §12); it never allocates on its own. In عين-٠ only `{تعبير}` and `{تعبير:x}` are supported, for integers (every integer type, `مقاس` and `فرق` included), `نص`, `حرف`, `منطقي` and pointers. *Decision (stage 0):* in عين-٠ an `ISTRING` is accepted **only as the direct argument of `اطبع`, `اكتب` or `اطبع_خطأ`** (Part 6 §2.10), because its lowering writes straight into that call's output buffer and there is no `مسودة`-backed lowering to bind the result to a `نص`; an `ISTRING` anywhere else — a `خلي` initializer, a `رجّع`, an argument of any other call, or nested inside another interpolation hole — is «الاستيفاء في عين-٠ بس جوه `اطبع`/`اكتب`/`اطبع_خطأ`». Build such a string with `مسودة` instead. Plain `STRING` literals nested inside a hole (`{ف("أ")}`) are of course fine.
+
+*Decision (stage 0):* **`اطبع` gathers every piece before it writes a byte.** Each literal chunk and each interpolated value is turned into a `{pointer, length}` pair **before** any write happens, and the write then happens once. So a trap in the middle of evaluating an interpolated value **does not** print a half line. This is observable behaviour — exit-code tests depend on it — not an implementation detail.
 
 ## 5. Comments
 
@@ -174,11 +192,25 @@ Statements are newline-terminated. A `NL` token ends the current statement **unl
 2. the last token on the line is a binary operator (symbolic, or one of the words `و أو زي والا`), a prefix `مش`, `،`, `=` (or a compound assignment), `:`, `يبقى`, `|`, or an opening bracket; or
 3. the next non-blank, non-comment line starts with `.` (method chain), `والا`, `يبقى`, or a closing bracket `)` `]` `}`.
 
+*Decision (stage 0):* **rule 2 is a closed list, not a description.** "a binary operator" makes the reader guess, and two implementations guessed differently. These are the 46 tokens, complete:
+
+- **arithmetic:** `+` `-` `*` `/` `%`, `+%` `-%` `*%`, `+|` `-|` `*|`;
+- **binary bitwise:** `&` `|` `^` `<<` `>>` — and **`~` is not one of them**, because it is a unary prefix, not a binary operator;
+- **comparison:** `==` `≠` `<` `>` `≤` `≥`;
+- **assignment:** `=` `+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=` `<<=` `>>=`;
+- **word operators:** `و` `أو` `مش` `زي` `والا` `يبقى`;
+- **separators:** `،` `:` `..` `..=`;
+- **opening brackets:** `(` `[` `{`.
+
+Rule 3's list is six: `.`, `والا`, `يبقى`, `)`, `]`, `}`. A token in neither list never extends a line nor continues the previous one.
+
 A run of blank and comment-only lines produces at most one `NL`. Rule 3 suppresses the `NL` before a closing bracket precisely because the grammar (Part 3) lets the last item of every bracketed list go unterminated; a `؛` before `}` is therefore never needed. `؛` separates two statements on one line; a trailing `؛` is a lint warning. Because a line starting with `-`, `*` or `&` never continues the previous line, prefix operators at line start are never ambiguous with binary ones.
 
 ## 9. The keyword table
 
 Transliteration uses Egyptian pronunciation (ج = g, ق = ʾ, ث = s/t as Egyptians say it). "Rejected" names the alternatives the panel considered, with the reason.
+
+**A practical note on names.** The words `و`, `في`, `من`, `نوع`, `ده`, `بره`, `ثابت`, `فيه`, `لحد`, `اتحاد` and `شوف` are all **very** natural variable and field names in Arabic code, and everyone writing a compiler, a disassembler or a formatter will collide with them. The diagnostic is good and suggests a trailing underscore (`من_`), but that underscore is ugly in code that will be read a lot — a real Egyptian synonym is better. What the stage-1 compiler chose, as examples: `مصدرها` for `من`, `نوعه` for `نوع`, `أوله`/`آخره` for range bounds, `الاتحاد` for `اتحاد`, `تعريف_بره` for `بره`, and `علامة_الشوف` for `شوف`.
 
 ### 9.1 Declarations and bindings
 

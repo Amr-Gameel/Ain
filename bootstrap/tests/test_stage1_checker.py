@@ -79,7 +79,10 @@ SKIP_NAMES: set[str] = set()
 #: destructuring), none of which stage 0 parses.  Stage 1 owns them;
 #: ``test_stage1_objects_tuples.py`` is their runner, and it also asserts that
 #: stage 0 still refuses both -- so this skip stays justified.
-SKIP_DIRS = {"لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج"}
+SKIP_DIRS = {
+    "لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج",
+    "اتحادات", "تصدير", "وسائط",
+}
 #: ``مترجم/اختبارات/صفات/`` are stage-1 trait programs: they use `صفة`,
 #: `طبّق … على`, bounds and `أي صفة`, which stage 0 does not parse at all.
 #: Stage 1 owns them; ``test_stage1_traits.py`` is their runner.
