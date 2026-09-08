@@ -1,21 +1,74 @@
-# عين (Ain)
+# عين
 
-**عين** is a new systems programming language whose keywords and idioms are **Egyptian Arabic**, written right‑to‑left.
-It compiles to native machine code (no VM, no garbage collector), aims to replace C++ for new systems work, and is
-designed to be self‑hosting: the reference compiler will eventually be written in عين itself.
+**عين** لغة برمجة للأنظمة، كلماتها مصري، بتتكتب من اليمين للشمال، وبتترجم لكود آلة أصلي على طول:
+من غير آلة افتراضية، ومن غير تنضيف ذاكرة تلقائي.
 
-Targets: arm64 and x64 · Windows first (this project is developed on an arm64 Windows 11 laptop), then Linux and macOS.
+اللغة معمولة عشان تعمل الشغل اللي بتعمله ‎C++‎: أنوية نظم التشغيل، والمشغّلات، وبيئات التشغيل،
+والمترجمات. والمترجم الأساسي بتاعها هيتكتب بـعين نفسها.
 
-## Repository layout
+**الأجهزة المستهدفة:** ‎arm64‎ و‎x64‎ · ويندوز الأول (المشروع بيتبني على لابتوب ويندوز ‎arm64‎)،
+وبعدين لينكس وماك.
 
-| Path | What |
+```
+دالة ابدأ() {
+    اطبع("أهلا يا دنيا")
+}
+```
+
+## جرّبها دلوقتي
+
+المترجم المبدئي شغال، ومحتاج بايثون بس: مفيش مترجم سي ولا مجمّع ولا رابط.
+
+```bash
+py -3.14 bootstrap/ain0.py شغّل examples/أهلا.عين
+```
+
+وعشان تطلّع ملف تنفيذي جنبك:
+
+```bash
+py -3.14 bootstrap/ain0.py ابني examples/أهلا.عين --ناتج أهلا.exe
+```
+
+اكتب `py -3.14 bootstrap/ain0.py مساعدة` تشوف كل الأوامر والخيارات.
+
+## المستودع فيه إيه
+
+| المسار | إيه اللي جواه |
 |---|---|
-| `docs/spec/` | Language specification draft (lexical rules, keyword table, EBNF grammar, semantics, samples, bootstrap subset, core library) |
-| `docs/roadmap.md` | The multi‑stage plan to a self‑hosted compiler and the tooling around it |
-| `bootstrap/` | Stage‑0 compiler, written in Python. Emits native arm64 Windows executables directly (own instruction encoder + PE writer), with a C backend for portability |
-| `examples/` | Sample programs in عين |
-| `tests/` | Language test programs |
+| `docs/مواصفة/` | مواصفة اللغة، سبع فصول: نظرة عامة، البنية اللفظية، القواعد، الدلالة، أمثلة، مجموعة البناء المبدئي، المكتبة الأساسية |
+| `docs/خريطة-الطريق.md` | المراحل من M0 لـM10، والقرارات، والمخاطر |
+| `docs/سياسة-اللغة.md` | سياسة اللغة في المشروع: الكود بـعين، والتعليقات والنصوص بالمصري |
+| `docs/معجم-المصطلحات.md` | معجم المصطلحات التقنية، وهو المرجع في أي ترجمة |
+| `docs/spec-en/` | نسخة إنجليزية مساعدة من المواصفة. **مش هي المرجع** |
+| `bootstrap/ain/` | مترجم المرحلة صفر، مكتوب ببايثون. بيطلّع ملفات ‎arm64‎ لويندوز بنفسه: بيرمّز التعليمات وبيكتب الملف التنفيذي |
+| `bootstrap/مكتبة٠/` | المكتبة الأساسية لمجموعة عين-٠، مكتوبة بـعين |
+| `bootstrap/tests/` | الاختبارات، ومنها `programs/` اللي فيها برامج بـعين بتتبني وبتتشغّل أصلي |
+| `مترجم/` | مترجم المرحلة الأولى، مكتوب بـعين. الشغل جاري فيه |
+| `tools/vscode-ain/` | دعم محرر ‎VS Code‎: تلوين وإعدادات للاتجاه |
+| `examples/` | أمثلة |
 
-## Status
+## إحنا فين
 
-Early bootstrap. See `docs/roadmap.md` for the current milestone.
+| المرحلة | الحالة |
+|---|---|
+| M0 — أساس على مستوى الآلة | خلص |
+| M1 — واجهة المترجم المبدئي | خلص |
+| M2 — توليد الكود والمكتبة الأساسية | خلص |
+| M3 — أدوات البناء | نصه خلص: سطر الأوامر ومشغّل الاختبارات موجودين، والمنسّق لأ |
+| M4 — المترجم مكتوب بـعين | بدأ |
+| M5 — نقطة الثبات | لسه |
+
+المترجم المبدئي دلوقتي بيترجم مجموعة عين-٠ لبرامج ‎arm64‎ بتشتغل على ويندوز أصلي. فيه ١٤٤ برنامج
+مكتوب بـعين بيتبنوا وبيتشغّلوا في الاختبارات، ومجموعة الاختبارات فيها ١٢١٥ اختبار بتعدي على
+بايثون ٣٫١١ و٣٫١٤.
+
+عشان تشغّل كل حاجة:
+
+```bash
+cd bootstrap && py -3.14 -m unittest discover -s tests
+```
+
+## المرحلة اللي جاية
+
+M4: إعادة كتابة المترجم بـعين نفسها، وبعدين M5: ترجمته بنفسه مرتين لحد ما الناتج يطلع متطابق
+بايت ببايت. ساعتها اللغة تبقى قايمة بنفسها، وكود بايثون بتاع المرحلة صفر يتشال.
