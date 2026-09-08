@@ -154,7 +154,12 @@ def count_errors(stderr: str) -> int:
 #: ``مترجم/اختبارات/إغلاقات/`` are stage-1 closure programs: they use
 #: ``ياخد`` and closures that capture, which stage 0 refuses outright.
 #: Stage 1 owns them; ``test_stage1_closures.py`` is their runner.
-SKIP_DIRS = {"صفات", "إغلاقات"}
+#: ``مترجم/اختبارات/كائنات/`` and ``مترجم/اختبارات/أزواج/`` are stage-1 M6
+#: programs: trait objects (``&أي صفة``) and tuples (``(أ، ب)``, ``.٠``,
+#: destructuring), none of which stage 0 parses.  Stage 1 owns them;
+#: ``test_stage1_objects_tuples.py`` is their runner, and it also asserts that
+#: stage 0 still refuses both -- so this skip stays justified.
+SKIP_DIRS = {"صفات", "إغلاقات", "كائنات", "أزواج"}
 
 
 def corpus() -> list[str]:

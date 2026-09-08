@@ -146,7 +146,12 @@ def stage0_dump(path: str) -> tuple[list[str], list[str]] | None:
 #: ``مترجم/اختبارات/كسور/`` are stage-1 float-formatting programs: printing
 #: a ``ع٦٤`` is a type error in stage 0 (``مترجم/سجل-الكسور.md``), so the
 #: two checkers disagree there by construction.
-SKIP_DIRS = {"صفات", "إغلاقات", "كسور"}
+#: ``مترجم/اختبارات/كائنات/`` and ``مترجم/اختبارات/أزواج/`` are stage-1 M6
+#: programs: trait objects (``&أي صفة``) and tuples (``(أ، ب)``, ``.٠``,
+#: destructuring), none of which stage 0 parses.  Stage 1 owns them;
+#: ``test_stage1_objects_tuples.py`` is their runner, and it also asserts that
+#: stage 0 still refuses both -- so this skip stays justified.
+SKIP_DIRS = {"صفات", "إغلاقات", "كسور", "كائنات", "أزواج"}
 
 
 def corpus() -> list[str]:
