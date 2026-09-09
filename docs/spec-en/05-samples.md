@@ -492,19 +492,32 @@ Output:
     يا مش_موجود(مسار: نص)
     يا ملف_فاضي
     يا سطر_بايظ(رقم: مقاس، سطر: نص)
-    يا ملف(مشكلة_ملف)                            // تغليف مشكلة المكتبة
+    يا ملف(ملفات.مشكلة_ملف)                      // تغليف مشكلة المكتبة
     يا ذاكرة(مشكلة_ذاكرة)
 }
 
 // تحويل تلقائي لـ «؟»: أي مشكلة_ملف تتلف في ملف(…)، وأي مشكلة_ذاكرة في ذاكرة(…)
-طبّق جاي_من[مشكلة_ملف] على مشكلة_إعدادات { دالة جاي_من(غ: مشكلة_ملف): ده = ده.ملف(غ) }
+طبّق جاي_من[ملفات.مشكلة_ملف] على مشكلة_إعدادات { دالة جاي_من(غ: ملفات.مشكلة_ملف): ده = ده.ملف(غ) }
 طبّق جاي_من[مشكلة_ذاكرة] على مشكلة_إعدادات { دالة جاي_من(غ: مشكلة_ذاكرة): ده = ده.ذاكرة(غ) }
 
-دالة اقرا_الإعدادات(مسار: نص، مخ: &أي مخصص): قاموس[نص، نص] والا مشكلة_إعدادات {
+// «نص» نظرة مش نسخة (الجزء ٤ §12)، فمفاتيح الجدول وقيمه نظرات جوه محتوى
+// الملف. يعني الاتنين قيمة واحدة ليها عمر واحد: النتيجة بتملكهم مع بعض،
+// وبتسيبهم مع بعض.
+نوع ملف_إعدادات {
+    عام(قراءة) جدول: قاموس[نص، نص]
+    محتوى: []بايت
+    مخصص: &أي مخصص
+}
+
+طبّق على ملف_إعدادات {
+    عام دالة سيب(&ده) { ده.جدول.سيب() ؛ ده.مخصص.سيب(ده.محتوى) }
+}
+
+دالة اقرا_الإعدادات(مسار: نص، مخ: &أي مخصص): ملف_إعدادات والا مشكلة_إعدادات {
     لو مش ملفات.موجود(مسار) { رجّع مشكلة_إعدادات.مش_موجود(مسار) }   // رفع تلقائي لـ مشكلة(…)
 
     خلي محتوى = ملفات.اقرا_كله(مسار، مخ)؟          // مشكلة_ملف → مشكلة_إعدادات عن طريق «جاي_من»
-    بعدين مخ.سيب(محتوى)
+    بعدين لو مشكلة مخ.سيب(محتوى)                   // النتيجة بتاخد المخزن، فمابيتسابش غير على طريق المشكلة
     خلي نص_الملف = نص.من_بايتات(محتوى) والا رجّع مشكلة_إعدادات.ملف_فاضي
     لو نص_الملف.قلّم().طول == ٠ { رجّع مشكلة_إعدادات.ملف_فاضي }
 
@@ -518,15 +531,15 @@ Output:
             مفيش يبقى رجّع مشكلة_إعدادات.سطر_بايظ(رقم + ١، سطر)
         }
     }
-    رجّع جدول
+    رجّع ملف_إعدادات { جدول: جدول، محتوى: محتوى، مخصص: مخ }
 }
 
 دالة ابدأ(): ص٣٢ {
     شوف اقرا_الإعدادات("إعدادات.txt"، &نظام.مخصص_عمومي) {
         تمام(حط إعدادات) يبقى {                    // حط: ربط قابل للتعديل
             بعدين إعدادات.سيب()
-            اطبع("قريت {إعدادات.طول} إعداد")
-            اطبع("المستخدم: {إعدادات.جيب("مستخدم") والا "مجهول"}")
+            اطبع("قريت {إعدادات.جدول.طول} إعداد")
+            اطبع("المستخدم: {إعدادات.جدول.جيب("مستخدم") والا "مجهول"}")
             رجّع ٠
         }
         مشكلة(مش_موجود(مسار)) يبقى اطبع("مفيش ملف اسمه {مسار}")
@@ -541,7 +554,9 @@ With `إعدادات.txt` containing `مستخدم = منى` and `لغة = عي�
 قريت 2 إعداد
 المستخدم: منى
 ```
-With a missing file: `مفيش ملف اسمه إعدادات.txt` and exit code 1. `ت والا غ` is `نتيجة[ت، غ]` = `نوع { يا تمام(ت) يا مشكلة(غ) }`; there are no exceptions and no unwinding; an unused result is a compile error. `مفيش يبقى رجّع …` is a diverging arm (Part 3 §4).
+With a missing file: `مفيش ملف اسمه إعدادات.txt` and exit code 1. `ت والا غ` is `نتيجة[ت، غ]` = `نوع { يا تمام(ت) يا مشكلة(غ) }`; there are no exceptions and no unwinding; an unused result is a compile error. `مفيش يبقى رجّع …` is a diverging arm (Part 3 §4). `مشكلة_ملف` is **not** a prelude name (Part 7 §1), so it is written with its path, `ملفات.مشكلة_ملف`, the way §14 writes it.
+
+`بعدين لو مشكلة مخ.سيب(محتوى)` is the line worth stopping at. `قاموس[نص، نص]` stores **views**, and every key and value in the table points inside `محتوى`; freeing the buffer on return would leave the returned table pointing at freed memory -- a use after free (Part 4 §13), and the output would read `المستخدم: مجهول` instead of `منى`. The fix is the one any systems language makes: **the buffer is part of the returned value**. `ملف_إعدادات` owns the buffer and the table together and releases both in one `سيب()`, and `بعدين لو مشكلة` frees the buffer only along the error path, because ownership of it moves into the result along the success path.
 
 The **عين-٠ variant** of this program (the golden test carries both) differs in exactly four places: there is no `@اشتق(مطبوع)`, so the last arm prints a fixed `مشكلة تانية`; `؟` needs identical error types, so the two propagations read `ملفات.اقرا_كله(مسار، مخ) والا |غ| { رجّع مشكلة_إعدادات.ملف(غ) }` and `جدول.ضيف(…) والا |غ| { رجّع مشكلة_إعدادات.ذاكرة(غ) }`; `اقسم_مرة` returns `زوج_نص؟` (no tuples), so the arm is `فيه(ز) يبقى … ز.الأول.قلّم()، ز.التاني.قلّم() …`; and `&أي مخصص` is `&مخصص`. `لكل سطر، رقم في نص_الملف.سطور()` is unchanged — عين-٠'s `لكل` accepts any struct with a `بعده` method (Part 6 §2.10).
 
@@ -736,7 +751,12 @@ A slice is `{ *ت, مقاس }`, passed in two registers on arm64 (Part 4 §17 ha
 ```
 دالة ابدأ() {
     خلي اسم = "منى"
-    خلي رسالة = "أهلا يا {اسم}، اسمك فيه {اسم.عدد_الحروف()} حروف و{اسم.طول} بايت"
+    // الحشو عمره ما بيحجز (الجزء ٤ §12)، فالنص اللي بيتخزّن في متغير بيتبني
+    // على «مسودة» بمخصص مسمّى — والحشو بينزل على المسودة دي هي
+    حط بنّاء = مسودة.جديد(&نظام.مخصص_عمومي)
+    بعدين بنّاء.سيب()
+    بنّاء.ضيف("أهلا يا {اسم}، اسمك فيه {اسم.عدد_الحروف()} حروف و{اسم.طول} بايت")
+    خلي رسالة = أكيد(بنّاء.نص())
     اطبع(رسالة)
 
     خلي س = ٢٥٥
@@ -788,7 +808,7 @@ Output:
 أ،ب،ج
 26 صح
 ```
-Interpolation is compiled into builder writes; there is no `+` on `نص` — concatenation goes through `مسودة` and names its allocator. In عين-٠ the `خلي رسالة = "أهلا يا {اسم}…"` binding is not available either: an interpolated literal may only be the direct argument of `اطبع`/`اكتب`/`اطبع_خطأ` (Part 6 §2.10), so the عين-٠ variant builds `رسالة` with `مسودة` or prints it in place.
+Interpolation is compiled into builder writes; there is no `+` on `نص` — concatenation goes through `مسودة` and names its allocator. That is why `خلي رسالة = "أهلا يا {اسم}…"` is **not a legal form at all**, in عين-٠ or in the full language: such a `رسالة` is a `نص` whose length is known only at run time, with no allocator named, while Part 4 §12 says interpolation lowers onto `اطبع`'s **fixed stack buffer** or onto the **caller's `مسودة`** and "never allocates". The only place an interpolated string of run-time length can live is a builder with a named allocator — which is what the sample does. عين-٠ adds one further restriction: an interpolated literal may only be the direct argument of `اطبع`/`اكتب`/`اطبع_خطأ` (Part 6 §2.10), so the عين-٠ variant prints it in place instead of building it.
 
 ## 18. Modules across two files  [عين-٠ except the float formatting]
 
@@ -872,8 +892,6 @@ Output:
 ## 20. Dynamic array with manual allocation, and a linked list  [عين-٠ with `&مخصص` instead of `&أي مخصص`]
 
 ```
-نوع مشكلة_ذاكرة { يا خلصت }
-
 عام نوع قايمة[ت] {
     مؤشر: *ت؟
     عام(قراءة) طول: مقاس                           // بيتقري من بره الوحدة، ومش بيتكتب غير هنا
@@ -900,7 +918,10 @@ Output:
 
     عام دالة شريحة(ده): []ت {
         لو فيه م = ده.مؤشر { على مسؤوليتي { رجّع ذاكرة.شريحة_من(م، ده.طول) } }
-        رجّع []
+        على مسؤوليتي {
+            خلي معلّق = @محاذاة(ت) زي *ت            // المؤشر المعلّق بتاع الجزء ٤ §12
+            رجّع ذاكرة.شريحة_من(معلّق، ٠)
+        }
     }
 
     عام دالة سيب(&ده) {
@@ -956,7 +977,7 @@ Output:
     أكيد(ق.ضيف("مصرية"))
     لكل ك في ق.شريحة() { اطبع(ك) }
 
-    حط م = قايمة_مترابطة[ص٣٢].جديد(مخ)
+    حط م = قايمة_مترابطة[ص٦٤].جديد(مخ)
     بعدين م.سيب()
     لكل ي في ١..=٣ { أكيد(م.ضيف_في_الأول(ي)) }
     حط ع = م.راس
@@ -970,7 +991,9 @@ Output:
 مصرية
 3 2 1 
 ```
-This is the real `قايمة` of the standard library. `احجز[ت]`/`سيب[ت]` are generic default methods of the `مخصص` trait built over the three object-safe raw methods, so they are callable through `&أي مخصص` (Part 4 §7, object safety). `*ع = عقدة[ت] { … }` is a generic instantiation followed by a struct literal (Part 3 §4). The empty slice returned by `شريحة()` carries the dangling pointer of Part 4 §12, never null.
+This is the real `قايمة` of the standard library — and the empty slice is written here exactly the way the library writes it. `احجز[ت]`/`سيب[ت]` are generic default methods of the `مخصص` trait built over the three object-safe raw methods, so they are callable through `&أي مخصص` (Part 4 §7, object safety). `*ع = عقدة[ت] { … }` is a generic instantiation followed by a struct literal (Part 3 §4). The empty slice returned by `شريحة()` carries the dangling pointer of Part 4 §12, never null.
+
+`مشكلة_ذاكرة` is a **prelude name** (Part 7 §1), so the sample uses it rather than declaring it again: a local `نوع مشكلة_ذاكرة { يا خلصت }` would define a second, shadowing type, and then the `مشكلة_ذاكرة` returned by `مخصص.احجز` would not pass through `؟`. And the linked list's element type here is `ص٦٤` because `١..=٣` has type `ص٦٤` (Part 4 §3) — the same mistake as §5, fixed the same way, by writing the type of the binding.
 
 ## 21. Iterators
 

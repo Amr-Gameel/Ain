@@ -26,7 +26,7 @@ Naming rules: functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`
 
 | Trait | Members | Used by |
 |---|---|---|
-| `مطبوع` | `دالة اطبع_في(ده، م: &مسودة)`; default `نص_منه(ده، مخ): نص_مملوك والا مشكلة_ذاكرة` | interpolation, `اطبع`; derivable |
+| `مطبوع` | `دالة اطبع_في(ده، م: &مسودة)`; defaults `نص_منه(ده، مخ): نص_مملوك والا مشكلة_ذاكرة` and `اطبع_زي_الكود(ده، م: &مسودة)` | interpolation, `اطبع`; derivable |
 | `متساوي` | `دالة يساوي(ده، تاني: &ثابت ده): منطقي` | `==` `≠`; derivable |
 | `مقارن: متساوي` | `دالة قارن(ده، تاني: &ثابت ده): ترتيب`; defaults `أكبر_من`, `أصغر_من` | `< > ≤ ≥`, `رتّب`; derivable |
 | `هاش` | `دالة هاش(ده، ه: &هاشر)` | `قاموس` keys; derivable |
@@ -39,6 +39,8 @@ Naming rules: functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`
 | `مخصص` | §6 | every container |
 
 Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` and pointers implement `مطبوع`, `متساوي`, `هاش`; numbers and `نص` implement `مقارن`; numbers implement the arithmetic traits.
+
+*Decision (stage 1), implemented:* **`مطبوع.اطبع_زي_الكود` is what `@اشتق(مطبوع)` calls on the values inside.** Part 4 §7 says a derived print writes the value the way the source writes it, and that `نص` and `حرف` are wrapped in quotes and escaped. That part is **not** a syntactic check on the field's declared type inside the derive: the derive writes **one** impl for a generic type (`طبّق[ت: مطبوع] مطبوع على علبة[ت]`), and "is `ت` a string?" has a different answer per instantiation -- so static dispatch on the trait is the only place that can answer it. Hence `مطبوع` carries a default `اطبع_زي_الكود(ده، م: &مسودة)` whose body is `ده.اطبع_في(م)`, overridden by `نص` and `حرف` **only**. A hand-written impl is unaffected: it defines `اطبع_في` and inherits the default.
 
 *Decision (stage 1):* **every built-in impl must live in the trait's own module.** `ص٦٤`, `نص` and their siblings have no defining module, so the orphan rule (Part 4 §7) makes the module of **`مطبوع`** itself the only place that can write `طبّق مطبوع على ص٦٤`. This is not an aesthetic choice: it determines the whole shape of the library — one file holding the core traits **and every one of their built-in impls**, with the `قايمة`, `قاموس`, `مسودة` and iterator impls next to their types because the type is local there. The same rule forbids registering the same (type, name) twice, so `نص.يساوي` is written **inside the `متساوي` impl**, not as an inherent method beside it (Part 4 §7.1).
 
