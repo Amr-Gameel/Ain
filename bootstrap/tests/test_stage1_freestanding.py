@@ -58,6 +58,7 @@ NAMED_SECTION = os.path.join(SOURCES, "07_قسم_مسمّى.عين")
 LONG_SECTION = os.path.join(SOURCES, "08_اسم_قسم_طويل.عين")
 IRQ = os.path.join(SOURCES, "09_مقاطعة_تلقائية.عين")
 BAD_IRQ = os.path.join(SOURCES, "10_مقاطعة_غلط.عين")
+HOOK = os.path.join(SOURCES, "11_خطاف_التوقف.عين")
 LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
 BUILD_TIMEOUT = 300.0
 
@@ -398,6 +399,42 @@ class Freestanding(unittest.TestCase):
         stderr = done.stderr.decode("utf-8", "replace")
         self.assertIn("بتاخد معاملات", stderr)
         self.assertIn("بترجّع قيمة", stderr)
+
+    def test_a_kernel_can_install_a_panic_hook(self) -> None:
+        """§19: freestanding, a trap calls the hook the kernel installed.
+
+        The kernel defines an exported slot named ``__ain_panic_hook`` and puts
+        its function's address in it.  ``__ain_trap`` reads the slot: zero
+        means no hook and it spins on ``brk``/``wfi``; otherwise it fetches the
+        trap message (pointer and length) and branches to the hook.
+
+        Whether that path is emitted at all is decided at **compile** time, by
+        whether the kernel defined the slot -- linking is by name, so with no
+        slot there is no symbol to reference.  ``01_نواة_بتنام`` is the other
+        side: no slot, and its trap is three instructions.
+        """
+        assert self._tmp
+        if not os.path.isfile(HOOK):
+            self.skipTest("مفيش برنامج الخطّاف")
+        out_path = os.path.join(self._tmp.name, "خطاف.exe")
+        done = self.build(HOOK, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        self.assertEqual(import_count(out_path), 0)
+        words = text_words(out_path)
+        # The hook path: read the slot, spin if it is zero, else tail-call it.
+        self.assertEqual(words[0], "mov w19, w0")
+        self.assertIn("ldr x21, [x21]", words[:6])
+        self.assertTrue(
+            any(w.startswith("cbz x21") for w in words[:8]), "مفيش فحص للخانة"
+        )
+        self.assertIn("br x21", words[:14])
+        self.assertIn("brk #2586", words)
+        # And without a slot the whole path is absent.
+        plain = os.path.join(self._tmp.name, "بلا_خطاف.exe")
+        self.assertEqual(self.build(KERNEL, plain, True).returncode, 0)
+        self.assertEqual(text_words(plain), EXPECTED_TEXT)
 
     def test_printing_is_a_compile_error_not_a_link_error(self) -> None:
         """§19: ``اطبع`` freestanding is a *compile* error.
