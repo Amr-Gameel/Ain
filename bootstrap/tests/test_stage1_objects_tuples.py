@@ -79,7 +79,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("no-such-field", " ده مفيهوش حقل اسمه "),
     ("wrong-arg-count", " وانت مديها "),
     ("type-mismatch", "النوع مش مظبوط"),
-    ("unimplemented", ": لسه مش متعمل"),
+    ("unimplemented", ": لسه ما اتعملش"),
 ]
 
 

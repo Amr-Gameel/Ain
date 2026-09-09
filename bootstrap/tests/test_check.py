@@ -63,6 +63,16 @@ def codes(source: str, **kwargs) -> list[str]:
     return bag.codes()
 
 
+def _trap_message_ok(site: program.TrapSite, text: str) -> bool:
+    """Part 4 §2.1: ``path:line:col: reason`` -- and the two traps that name
+    their own reason at run time end at the prefix (Part 7 §1)."""
+    if ":" not in text:
+        return False
+    if site.kind in (program.TrapKind.PANIC, program.TrapKind.ASSERT):
+        return text.endswith(": ")
+    return site.kind.value in text
+
+
 def wrap(body: str, extra: str = "") -> str:
     """A whole program whose ``ابدأ`` body is ``body``."""
     return f"{extra}\nدالة ابدأ() {{\n{body}\n}}\n"
@@ -1866,8 +1876,22 @@ class TestTraps(CheckerCase):
         self.assertTrue(result.traps.sites)
         for site in result.traps.sites:
             text = result.strings[site.message_string_id].text
-            self.assertIn(site.kind.value, text)
-            self.assertIn(":", text)
+            self.assertTrue(_trap_message_ok(site, text), text)
+
+    def test_a_panic_message_is_the_program_s_own_text(self) -> None:
+        """``وقّف`` / ``اتأكد`` name their own reason (Part 4 §2.1, Part 7 §1).
+
+        Their table entry is ``path:line:col: `` and nothing else; the words
+        come from :attr:`ain.check.CallRef.ops`, which the code generator
+        writes right after the prefix.
+        """
+        result = self.assertClean(
+            wrap("خلي ن = ٥\nوقّف(\"خلاص\")"), prelude=True
+        )
+        site = next(s for s in result.traps.sites if s.kind is program.TrapKind.PANIC)
+        text = result.strings[site.message_string_id].text
+        self.assertTrue(text.endswith(": "), text)
+        self.assertNotIn("خلاص", text)
 
     def test_dereferencing_a_nullable_pointer_still_needs_unsafe(self) -> None:
         body = ("حط ن: ص٦٤ = ٥\nحط م: *ص٦٤؟ = مفيش\nخلي ق = *م")
@@ -2263,8 +2287,7 @@ class TestCorpus(CheckerCase):
                 for site in result.traps.sites:
                     self.assertGreaterEqual(site.message_string_id, 0)
                     text = result.strings[site.message_string_id].text
-                    self.assertIn(":", text)
-                    self.assertIn(site.kind.value, text)
+                    self.assertTrue(_trap_message_ok(site, text), f"{label}: {text}")
 
     def test_the_runtime_imports_are_always_present(self) -> None:
         """README §6.5: the trap routine and the entry stub need these three."""

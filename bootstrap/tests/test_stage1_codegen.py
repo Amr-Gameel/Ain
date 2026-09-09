@@ -489,7 +489,7 @@ class Stage1Codegen(unittest.TestCase):
                     text = arm64_decoder.disasm(words[offset])
                     if "unknown" in text:
                         unknown.append(f"0x{offset:04X}: 0x{words[offset]:08X} {text}")
-                self.assertEqual(unknown, [], f"{kind}: كلمات مش متفكّكة:\n" + "\n".join(unknown))
+                self.assertEqual(unknown, [], f"{kind}: كلمات ما اتفكّكتش:\n" + "\n".join(unknown))
 
 
 if __name__ == "__main__":  # pragma: no cover

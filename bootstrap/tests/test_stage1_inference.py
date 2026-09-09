@@ -85,7 +85,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("closure-not-a-pointer", "الدالة اللي بتاخد بيئتها مش مؤشر دالة"),
     ("type mismatch", "(type mismatch)"),
     ("unknown-identifier", "مش عارف الاسم "),
-    ("unimplemented", ": لسه مش متعمل"),
+    ("unimplemented", ": لسه ما اتعملش"),
 ]
 
 

@@ -1099,7 +1099,7 @@ def unimplemented(what: str, span: Span | None = None) -> Diagnostic:
     """
     return Diagnostic(
         "error",
-        f"{what}: لسه مش متعمل في مترجم عين-٠",
+        f"{what}: لسه ما اتعملش في مترجم عين-٠",
         span,
         code="unimplemented",
     )

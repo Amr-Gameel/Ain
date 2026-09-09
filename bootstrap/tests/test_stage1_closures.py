@@ -114,7 +114,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("closure-not-a-pointer", "الدالة اللي بتاخد بيئتها مش مؤشر دالة"),
     ("cannot-infer", "مش عارف أستنتج "),
     ("unknown-identifier", "مش عارف الاسم "),
-    ("unimplemented", ": لسه مش متعمل"),
+    ("unimplemented", ": لسه ما اتعملش"),
     ("stage1-feature", ": ده من المرحلة ١"),
 ]
 

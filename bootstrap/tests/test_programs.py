@@ -53,12 +53,28 @@ STAGE1_PREFIX = "مترجم_"
 SOURCE_EXTENSIONS = (".عين", ".ain")
 TIMEOUT = 10.0
 
+# The tests print Arabic, and on Windows a *redirected* ``sys.stdout`` is
+# cp1252: piping the suite to a file used to raise ``UnicodeEncodeError``
+# inside ``print``.  Every stage-1 test prints its counts **before** its
+# ``assertEqual``, so twenty real assertions never ran and the run still
+# reported "errors, no failures".  Every one of those modules imports this
+# one, so fixing the streams here fixes them all.  (``ain0.py`` does the same
+# for the compiler's own output.)
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+    except Exception:  # pragma: no cover - a non-reconfigurable stream
+        pass
+
+
 #: Header directives (``tests/programs/README.md``); the prefix is exact.
 D_DESC = "//!"
 D_OUT = "// يطلع: "
 D_ERR_OUT = "// يطلع_خطأ: "
 D_CODE = "// كود: "
 D_ERROR = "// خطأ: "
+#: The reason a trap prints, without the machine-specific ``path:line:col: ``.
+D_TRAP_REASON = "// سبب_الوقفة: "
 D_SKIP = "// تخطى: "
 TRAP_WORD = "يوقّف"
 
@@ -80,6 +96,7 @@ class Expectations:
         self.stderr: list[str] = []
         self.exit_code = 0
         self.must_trap = False
+        self.trap_reason = ""
         self.errors: list[str] = []
         self.skip = ""
         self.parse()
@@ -113,6 +130,8 @@ class Expectations:
                         self.exit_code = TRAP_EXIT_CODE
                     else:
                         self.exit_code = int(text)
+                elif line.startswith(D_TRAP_REASON):
+                    self.trap_reason = line[len(D_TRAP_REASON) :]
                 elif line.startswith(D_ERROR):
                     self.errors.append(line[len(D_ERROR) :].strip())
                 elif line.startswith(D_SKIP):
@@ -283,7 +302,7 @@ class GoldenPrograms(unittest.TestCase):
                 # `diagnostics.unimplemented` is a line item in its status
                 # report (ARCHITECTURE §11.2), so the test skips with the
                 # reason and turns back into a real test the day it is filled.
-                self.skipTest(f"لسه مش متعمل:\n{rendered.strip()[:400]}")
+                self.skipTest(f"لسه ما اتعملش:\n{rendered.strip()[:400]}")
             self.assertEqual(status, 0, f"{name}: compile failed\n{rendered}")
             self.assertTrue(os.path.isfile(exe), f"{name}: no executable")
             if not can_run():
@@ -303,6 +322,14 @@ class GoldenPrograms(unittest.TestCase):
                 self.assertTrue(
                     err and TRAP_LINE.match(err[0]),
                     f"{name}: expected a «ملف:سطر:عمود: سبب» line, got {err!r}",
+                )
+            if expect.trap_reason:
+                # The path is where the checkout happens to be, so only the
+                # reason after ``path:line:col: `` is pinned.
+                self.assertTrue(err, f"{name}: nothing on stderr")
+                self.assertTrue(
+                    err[0].endswith(": " + expect.trap_reason),
+                    f"{name}: trap reason, got {err[0]!r}",
                 )
             self.assertEqual(
                 completed.returncode, expect.exit_code, f"{name}: exit code"

@@ -4045,6 +4045,27 @@ class FnEmitter:
         self.trap_if_z(X0, ref.trap)
         self.load_payload(found, off)
 
+    def emit_panic_with_message(self, ref: CallRef, site: TrapSite) -> None:
+        """Trap at ``site`` and print the ``نص`` the caller gave, after it.
+
+        ``وقّف`` and ``اتأكد`` are the only two traps whose reason the compiler
+        does not know: it is a value the program builds (Part 4 §2.1, Part 7
+        §1).  So the trap table entry of the site is the ``path:line:col: ``
+        prefix on its own, and the message is written right after it by the
+        very same machinery ``اطبع`` uses -- which is what lets an interpolated
+        message work here at all.  ``__ain_panic`` with an empty string then
+        adds the newline, the debugger break and ``ExitProcess(3)``.
+        """
+        if ref.ops is None:
+            self.trap_now(site)  # no message: the call was already reported
+            return
+        mark = self.temp_top
+        self.emit_print(PrintCall(list(ref.ops), STREAM_ERR))
+        self.set_int(X0, 0)
+        self.set_int(X1, 0)
+        self.a.bl_sym(rt.PANIC_SYMBOL)
+        self.temp_top = mark
+
     def emit_result_ctor(self, node: ast.Call, ref: ResultCtor) -> None:
         """``تمام(ق)`` / ``مشكلة(غ)`` -- build ``{tag, payload}`` (Part 4 §16)."""
         result = ref.result
@@ -4058,16 +4079,19 @@ class FnEmitter:
 
         if ref.trap is not None:
             if ref.trap.kind is TrapKind.PANIC:
-                for arg in node.args:
-                    self.emit_expr_discard(arg.value)
-                self.trap_now(ref.trap)
+                self.emit_panic_with_message(ref, ref.trap)
                 return
             if ref.trap.kind is TrapKind.ASSERT:
                 if node.args:
+                    a = self.a
                     self.emit_expr(node.args[0].value)
-                    self.trap_if_z(X0, ref.trap)
-                for arg in node.args[1:]:
-                    self.emit_expr_discard(arg.value)
+                    skip = a.new_label()
+                    a.cbnz(X0, skip)
+                    # The message is rendered only when the check fails: it is
+                    # the cold path, and ``اتأكد`` is on in every build mode
+                    # (Part 4 §2.1), so it would otherwise cost every call.
+                    self.emit_panic_with_message(ref, ref.trap)
+                    a.bind(skip)
                 return
         target = ref.target
         sig = None

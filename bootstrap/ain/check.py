@@ -360,6 +360,9 @@ class CallRef:
                    call: those two are declared in ``نواة.عين`` like any other
                    function, but the message and the source location come from
                    the compiler (ARCHITECTURE §9.2).
+    ``ops``        for such a call, the message argument lowered to the same
+                   writes ``اطبع`` uses (:class:`WritePiece` / :class:`WriteValue`),
+                   so an interpolated message works there too.
     """
 
     target: Any = None
@@ -367,6 +370,7 @@ class CallRef:
     self_expr: Any = None
     indirect: bool = False
     trap: TrapSite | None = None
+    ops: list[Any] | None = None
 
 
 @dataclass
@@ -698,12 +702,21 @@ class Checker:
         return types.NEVER
 
     def trap(self, kind: TrapKind, span: Span | None, reason: str = "") -> TrapSite:
-        """Allocate a trap site and intern its ``path:line:col: reason`` message."""
+        """Allocate a trap site and intern its ``path:line:col: reason`` message.
+
+        ``وقّف`` and ``اتأكد`` are the exception: the reason is a ``نص`` the
+        caller builds at run time (Part 4 §2.1, Part 7 §1), so the table holds
+        the ``path:line:col: `` prefix on its own and
+        :data:`~ain.backend.arm64.runtime.PANIC_AT_SYMBOL` writes the caller's
+        text after it.
+        """
         site = self.program.traps.add(kind, span)
         where = self.source_map.format_location(span)
-        site.message_string_id = self.program.strings.intern(
-            f"{where}: {reason or kind.value}"
-        )
+        if kind in (TrapKind.PANIC, TrapKind.ASSERT) and not reason:
+            text = f"{where}: "
+        else:
+            text = f"{where}: {reason or kind.value}"
+        site.message_string_id = self.program.strings.intern(text)
         return site
 
     # ------------------------------------------------------------------ #
@@ -2789,6 +2802,10 @@ class Body:
         self.in_defer = 0
         #: how many closure literals are being checked, for the capture check
         self.closures = 0
+        #: the ``وقّف`` / ``اتأكد`` message argument already lowered by
+        #: :meth:`prelower_trap_message`, and the writes it lowered to
+        self.trap_message: ast.Expr | None = None
+        self.trap_ops: list[Any] = []
         self.rewrites: dict[int, ast.Expr] = {}
         #: the target of the assignment being checked -- writing it is not a read
         self.writing: ast.Expr | None = None
@@ -3742,7 +3759,12 @@ class Body:
             node.resolved = self.c.program.strings.intern_bytes(node.value)
             return types.SliceType(True, types.U8)
         if isinstance(node, ast.InterpolatedString):
-            self.error(diag.istring_not_allowed(node.span))
+            # :meth:`prelower_trap_message` has already lowered this one: a
+            # ``وقّف`` / ``اتأكد`` message is written piece by piece the way
+            # ``اطبع``'s is, so it is the one place besides a print call where
+            # ``{…}`` has somewhere to go (Part 2 §4).
+            if node is not self.trap_message:
+                self.error(diag.istring_not_allowed(node.span))
             return types.STR
         if isinstance(node, ast.NoneLit):
             return self.none_lit(node, expected)
@@ -5625,6 +5647,7 @@ class Body:
                 return types.UNIT
             if found.kind == "extern-fn":
                 return self.call_extern(node, found, core)
+            self.prelower_trap_message(node, found)
             result = self.invoke(
                 node,
                 found.decl,
@@ -5657,17 +5680,74 @@ class Body:
         )
         return types.ERROR
 
+    def trap_kind_of(self, item: Item) -> TrapKind | None:
+        """``PANIC`` for ``وقّف``, ``ASSERT`` for ``اتأكد``, ``None`` otherwise."""
+        if item is self.c.panic_item:
+            return TrapKind.PANIC
+        if item is self.c.assert_item:
+            return TrapKind.ASSERT
+        return None
+
+    def prelower_trap_message(self, node: ast.Call, item: Item) -> None:
+        """Lower a ``{…}`` message of ``وقّف`` / ``اتأكد`` before the arguments are checked.
+
+        An ``ISTRING`` is otherwise rejected everywhere except a print call
+        (Part 2 §4), because عين-٠ has nowhere to build the ``نص``.  Here it
+        does: the pieces are written one after another straight to the standard
+        error handle, exactly as ``اطبع`` writes them.
+        """
+        kind = self.trap_kind_of(item)
+        if kind is None:
+            return
+        index = 0 if kind is TrapKind.PANIC else 1
+        if index >= len(node.args):
+            return
+        message = node.args[index].value
+        if isinstance(message, ast.InterpolatedString):
+            self.trap_ops = list(self.lower_interpolation(message))
+            self.trap_message = message
+
     def mark_trap_call(self, node: ast.Call, item: Item) -> None:
         """``وقّف`` / ``اتأكد``: the library declares them, the compiler traps (§9.2)."""
-        kind: TrapKind | None = None
-        if item is self.c.panic_item:
-            kind = TrapKind.PANIC
-        elif item is self.c.assert_item:
-            kind = TrapKind.ASSERT
+        kind = self.trap_kind_of(item)
         if kind is None:
             return
         if isinstance(node.resolved, CallRef) and node.resolved.trap is None:
-            node.resolved.trap = self.c.trap(kind, node.span)
+            site = self.c.trap(kind, node.span)
+            node.resolved.trap = site
+            node.resolved.ops = self.trap_message_ops(node, kind, site)
+
+    def trap_message_ops(
+        self, node: ast.Call, kind: TrapKind, site: TrapSite
+    ) -> list[Any] | None:
+        """The writes that print ``path:line:col: `` and then the caller's message.
+
+        The prefix is the site's own table entry, so a trap that prints its
+        reason through ``__ain_trap`` and one that prints it through these
+        writes put the very same bytes on standard error.
+        """
+        index = 0 if kind is TrapKind.PANIC else 1
+        if index >= len(node.args):
+            return None
+        message = node.args[index].value
+        ops: list[Any] = [WritePiece(site.message_string_id, 0)]
+        if isinstance(message, ast.InterpolatedString):
+            # A trap call *inside* this call's own arguments has taken the slot
+            # (it lowers its message the same way): then all that is left to
+            # print is the location.  Both stages do this, so their images stay
+            # identical; see سجل-الوقفة.md.
+            if message is self.trap_message:
+                ops.extend(self.trap_ops)
+            self.trap_ops, self.trap_message = [], None
+            return ops
+        if isinstance(message, ast.StringLit):
+            data = message.value.encode("utf-8")
+            ops.append(WritePiece(self.c.program.strings.intern(message.value), len(data)))
+            return ops
+        if not isinstance(message.ty, types.StrType):
+            return None
+        ops.append(WriteValue(message, types.STR))
+        return ops
 
     def call_member(
         self, node: ast.Call, core: ast.Field, explicit: list[Type], expected: Type | None

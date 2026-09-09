@@ -92,7 +92,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("no-such-method", " مفيهوش دالة اسمها "),
     ("type mismatch", "(type mismatch)"),
     ("unknown-identifier", "مش عارف الاسم "),
-    ("unimplemented", ": لسه مش متعمل"),
+    ("unimplemented", ": لسه ما اتعملش"),
 ]
 
 

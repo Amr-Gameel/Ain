@@ -110,7 +110,7 @@ code --install-extension .\ain-lang-0.1.0.vsix
 
 اتقاس على الجهاز ده: خط **Dubai** (٤ أوزان) متركّب وبيغطي العربي، و**Cascadia Mono/Code**
 مفيهمش أي حرف عربي خالص، فهما بديل للمقاطع اللاتينية بس. `Kawkab Mono` و`Noto Sans Arabic`
-مش متركبين ومش في `winget`؛ تركيب أي واحد فيهم بالإيد بيحسّن الشكل (`Kawkab Mono` خط عربي
+ما اتركبوش ومش في `winget`؛ تركيب أي واحد فيهم بالإيد بيحسّن الشكل (`Kawkab Mono` خط عربي
 ثابت العرض فعلاً، على مقاسات DejaVu Sans Mono)، بس ده مش شرط للبناء أبداً.
 
 `ambiguousCharacters` و`nonBasicASCII` **مقفولين** بالقصد، عكس اللي كان مكتوب في مسودة خريطة

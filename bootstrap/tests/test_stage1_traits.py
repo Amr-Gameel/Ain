@@ -118,7 +118,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("duplicate-impl", " متطبّقة على "),
     ("not-object-safe", " مش صالحة ككائن: "),
     ("trait-signature-mismatch", " مش زي تعريفها في "),
-    ("unimplemented", ": لسه مش متعمل"),
+    ("unimplemented", ": لسه ما اتعملش"),
 ]
 
 

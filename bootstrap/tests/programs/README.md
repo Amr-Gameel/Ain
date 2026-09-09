@@ -53,6 +53,7 @@ line that says what the test is for:
 | `// كود: <ن>` | expected process exit code, default `0`. |
 | `// كود: يوقّف` | the program must **trap**: exit code 3 and one `path:line:col: reason` line on stderr (Part 4 §2.1). The `يطلع` lines are what the program printed *before* the trap — output is unbuffered, so nothing is lost. |
 | `// خطأ: <code>` | the program must **fail to compile** with this `Diagnostic.code` (`unknown-identifier`, `non-exhaustive-match`, …); repeat for more. Mutually exclusive with `يطلع` / `كود`. |
+| `// سبب_الوقفة: <سبب>` | the reason the trap prints, without the `path:line:col: ` prefix -- the path is wherever the checkout happens to be, so only what follows it is pinned. Use it with `// كود: يوقّف`. |
 | `// يطلع_خطأ: <سطر>` | one expected **stderr** line. Implied by `// كود: يوقّف`, which is where it is normally used; a `// كود: يوقّف` test with no `يطلع_خطأ` only checks that *some* trap line was printed. |
 | `// تخطى: <سبب>` | skip this test, with a reason. |
 
@@ -60,7 +61,7 @@ Codes come from `ain/diagnostics.py` and are ASCII and stable, so a reworded
 Arabic message never breaks a test.
 
 Directives are recognized by their exact prefix (`// يطلع: `, `// كود: `,
-`// يطلع_خطأ: `, `// خطأ: `, `// تخطى: `); any other `//` line in the header
+`// يطلع_خطأ: `, `// سبب_الوقفة: `, `// خطأ: `, `// تخطى: `); any other `//` line in the header
 is an ordinary comment and is ignored. Nothing but comments and blank lines may
 precede the first declaration, so the header is always the top of the file.
 
