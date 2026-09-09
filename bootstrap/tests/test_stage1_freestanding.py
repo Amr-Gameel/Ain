@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import io
 import os
+import platform
 import struct
 import subprocess
 import sys
@@ -59,6 +60,34 @@ LONG_SECTION = os.path.join(SOURCES, "08_اسم_قسم_طويل.عين")
 IRQ = os.path.join(SOURCES, "09_مقاطعة_تلقائية.عين")
 BAD_IRQ = os.path.join(SOURCES, "10_مقاطعة_غلط.عين")
 HOOK = os.path.join(SOURCES, "11_خطاف_التوقف.عين")
+SYSTEM_OPS = os.path.join(SOURCES, "12_عمليات_النظام.عين")
+GLOBAL_SECTION = os.path.join(SOURCES, "13_قسم_لمتغير.عين")
+MIXED_SECTION = os.path.join(SOURCES, "14_قسم_متعارض.عين")
+POINTER_SECTION = os.path.join(SOURCES, "15_قسم_بمؤشرات.عين")
+BOOT_CALLS_AIN = os.path.join(SOURCES, "16_بداية_بتنده_عين.عين")
+
+GLOBAL_LONG_SOURCE = """
+@قسم(".text.vectors")
+حط عداد: ص٦٤ = ٠
+
+@تصدير @اسم("_start")
+دالة ابدأ() { على مسؤوليتي { عداد = ١ } }
+"""
+
+#: ``TLBI``/``DC``/``IC``/``AT`` names to ``(op1, CRn, CRm, op2)``, transcribed
+#: from the Arm ARM (C5.1) *independently of* the table in ``تجميع.عين``.  The
+#: point of writing it twice is that a slip in one of them shows up here; a
+#: shared table would only prove the assembler agrees with itself.
+SYSTEM_OP_FIELDS: dict[str, tuple[int, int, int, int]] = {
+    "tlbi vmalle1": (0, 8, 7, 0),
+    "tlbi vae1is": (0, 8, 3, 1),
+    "tlbi alle2": (4, 8, 7, 0),
+    "dc civac": (3, 7, 14, 1),
+    "dc zva": (3, 7, 4, 1),
+    "ic iallu": (0, 7, 5, 0),
+    "ic ivau": (3, 7, 5, 1),
+    "at s1e1r": (0, 7, 8, 0),
+}
 LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
 BUILD_TIMEOUT = 300.0
 
@@ -328,6 +357,220 @@ class Freestanding(unittest.TestCase):
             text.virtual_address <= entry < text.virtual_address + text.virtual_size,
             "البداية مش في .text",
         )
+
+    def test_the_system_operation_aliases_encode_what_the_manual_says(self) -> None:
+        """``TLBI``/``DC``/``IC``/``AT`` are aliases of ``SYS`` (§15).
+
+        The golden writes every operation twice: once by its short name and
+        once as the raw ``sys #op1, cN, cM, #op2`` the manual gives for it.
+        Two things are checked, and they are not the same thing:
+
+        * the two spellings assemble to the *same word* -- so the name table
+          in ``تجميع.عين`` cannot drift from the raw form; and
+        * the fields that come back out of :mod:`tests.arm64_decoder` are the
+          ones :data:`SYSTEM_OP_FIELDS` says, which is a second transcription
+          of the manual.  A typo would have to be made twice, identically, to
+          get past both.
+
+        Without these there is no way to reach the MMU: ``msr`` sets
+        ``TTBR0_EL1``, and ``tlbi`` is the very next instruction you need.
+        """
+        assert self._tmp
+        if not os.path.isfile(SYSTEM_OPS):
+            self.skipTest("مفيش برنامج عمليات النظام")
+        out_path = os.path.join(self._tmp.name, "نظام.exe")
+        done = self.build(SYSTEM_OPS, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        text = next(s for s in image.sections if s.name == ".text")
+        start = text.pointer_to_raw_data
+        words = [
+            struct.unpack_from("<I", data, start + i)[0]
+            for i in range(0, text.virtual_size, 4)
+        ]
+        decoded = [arm64_decoder.decode(w) for w in words]
+
+        # The pairs, in source order: every SYS in .text, two at a time.
+        sys_at = [i for i, d in enumerate(decoded) if d and d.mnemonic == "sys"]
+        self.assertEqual(
+            len(sys_at), 2 * len(SYSTEM_OP_FIELDS),
+            "عدد تعليمات «sys» مش زي عدد العمليات في الجدول",
+        )
+        for pair, (name, fields) in zip(
+            zip(sys_at[0::2], sys_at[1::2]), SYSTEM_OP_FIELDS.items()
+        ):
+            alias_at, raw_at = pair
+            with self.subTest(op=name):
+                self.assertEqual(
+                    words[alias_at], words[raw_at],
+                    "«%s» مش بترمّز زي «sys» الخام اللي جنبها" % name,
+                )
+                got = decoded[alias_at]
+                assert got is not None
+                self.assertEqual(
+                    (got.operands["op1"], got.operands["crn"],
+                     got.operands["crm"], got.operands["op2"]),
+                    fields,
+                )
+
+    def test_an_unknown_system_operation_is_named_as_such(self) -> None:
+        """``tlbi vmalle9``: the mnemonic is right, the operation is not.
+
+        Saying "unknown instruction" here would point at ``tlbi``, which is
+        fine; the message has to point at what actually went wrong.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "عملية.عين")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("""
+@تصدير @اسم("_start")
+@بدون_مقدمة
+على مسؤوليتي دالة ابدأ() { @تجميع("tlbi vmalle9") }
+""")
+        out_path = os.path.join(self._tmp.name, "عملية.exe")
+        done = self.build(source, out_path, True)
+        self.assertNotEqual(done.returncode, 0)
+        stderr = done.stderr.decode("utf-8", "replace")
+        self.assertIn("مستني اسم عملية نظام", stderr)
+        self.assertNotIn("مش تعليمة معروفة", stderr)
+
+    def test_a_global_can_be_put_in_a_named_section(self) -> None:
+        """``@قسم("…")`` on a *global*, not only on a function (§17).
+
+        This was a silent no-op: the attribute was read for functions and
+        ignored for globals, which went to ``.data``/``.rdata`` regardless --
+        the name was not even length-checked.  Nothing failed; the variable
+        just quietly landed somewhere else.
+
+        The characteristics have to follow what is in the section, so this
+        also checks that the mutable one is writable and the immutable one is
+        not: getting that wrong is a fault at run time, not a build error.
+        """
+        assert self._tmp
+        if not os.path.isfile(GLOBAL_SECTION):
+            self.skipTest("مفيش برنامج قسم المتغير")
+        out_path = os.path.join(self._tmp.name, "عام.exe")
+        done = self.build(GLOBAL_SECTION, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        by_name = {s.name: s for s in image.sections}
+        self.assertIn(".boot", by_name)
+        self.assertIn(".tbl", by_name)
+        # The counter is eight bytes; the table is four of them.
+        self.assertGreaterEqual(by_name[".boot"].virtual_size, 8)
+        self.assertGreaterEqual(by_name[".tbl"].virtual_size, 32)
+        write = 0x80000000
+        execute = 0x20000000
+        self.assertTrue(by_name[".boot"].characteristics & write,
+                        ".boot لازم تكون بتتكتب")
+        self.assertFalse(by_name[".tbl"].characteristics & write,
+                         ".tbl ما تتكتبش")
+        self.assertFalse(by_name[".boot"].characteristics & execute,
+                         "قسم بيانات ما ينفعش يبقى قابل للتنفيذ")
+
+    def test_a_global_section_name_over_eight_bytes_is_refused(self) -> None:
+        """The length rule reaches globals too -- it used to check functions only."""
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "طويل_عام.عين")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write(GLOBAL_LONG_SOURCE)
+        out_path = os.path.join(self._tmp.name, "طويل_عام.exe")
+        done = self.build(source, out_path, True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("أطول من تمن بايتات",
+                      done.stderr.decode("utf-8", "replace"))
+
+    def test_code_and_writable_data_cannot_share_a_section(self) -> None:
+        """One section, one set of permissions (§17).
+
+        Allowing it would either produce a writable *and* executable section
+        or put writable data somewhere that faults on the first store.  Both
+        are worse than a message on the line.
+        """
+        assert self._tmp
+        if not os.path.isfile(MIXED_SECTION):
+            self.skipTest("مفيش برنامج القسم المتعارض")
+        out_path = os.path.join(self._tmp.name, "متعارض.exe")
+        done = self.build(MIXED_SECTION, out_path, True)
+        self.assertNotEqual(done.returncode, 0)
+        stderr = done.stderr.decode("utf-8", "replace")
+        self.assertIn("صلاحيات واحدة", stderr)
+
+    def test_a_named_data_section_keeps_its_relocations(self) -> None:
+        """Pointers and stores inside a named section, built hosted and run.
+
+        Named sections used to hold code only.  Now that data goes there too,
+        the section's symbols *and its relocations* have to reach the linker:
+        the array holds three pointers into ``.rdata``, and a lost relocation
+        would not fail the build -- the program would print rubbish, which is
+        worse.  The counter lives in a second named section and is written to,
+        so read-only characteristics would fault at run time.
+        """
+        assert self._tmp
+        if not os.path.isfile(POINTER_SECTION):
+            self.skipTest("مفيش برنامج قسم المؤشرات")
+        out_path = os.path.join(self._tmp.name, "مؤشرات.exe")
+        done = self.build(POINTER_SECTION, out_path, False)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            image = pe_inspect.parse_pe(handle.read())
+        names = [s.name for s in image.sections]
+        self.assertIn(".ptr", names)
+        self.assertIn(".rw", names)
+        if platform.machine().lower() not in ("arm64", "aarch64"):
+            self.skipTest("مش arm64، فمش هنشغّل")
+        ran = subprocess.run([out_path], capture_output=True, timeout=60.0)
+        self.assertEqual(ran.returncode, 0, ran.stderr.decode("utf-8", "replace"))
+        text = ran.stdout.decode("utf-8", "replace")
+        got = [line.rstrip() for line in text.splitlines()]
+        self.assertEqual(got[:2], ["واحد تلاتة 100", "101"])
+
+    def test_a_naked_entry_can_branch_to_an_ain_function(self) -> None:
+        """``b <عين function>`` inside ``@تجميع`` (§15).
+
+        This is the shape every kernel needs: ``SP`` is zero when the CPU
+        enters the image, so the entry must be ``@بدون_مقدمة`` -- and a naked
+        function had no way at all to reach a عين function.  Labels are local
+        to the block, and passing an address as an operand needs a frame to
+        spill into, which a naked function does not have.
+
+        What is checked is that the branch was *relocated*, not merely
+        assembled: a lost relocation leaves the offset at zero, which is a
+        branch to itself -- an infinite loop that no build error would catch.
+        """
+        assert self._tmp
+        if not os.path.isfile(BOOT_CALLS_AIN):
+            self.skipTest("مفيش برنامج البداية")
+        out_path = os.path.join(self._tmp.name, "بداية.exe")
+        done = self.build(BOOT_CALLS_AIN, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        text = next(s for s in image.sections if s.name == ".text")
+        entry_rva = image.optional.address_of_entry_point
+        start = text.pointer_to_raw_data + (entry_rva - text.virtual_address)
+        words = [
+            struct.unpack_from("<I", data, start + i)[0] for i in range(0, 12, 4)
+        ]
+        decoded = [arm64_decoder.decode(w) for w in words]
+        self.assertEqual([d.mnemonic for d in decoded], ["movz", "add", "b"])
+        # The branch must go somewhere other than itself.
+        offset = decoded[2].operands.get("imm26", decoded[2].operands.get("offset"))
+        self.assertIsNotNone(offset, "مفيش إزاحة في التفرّع")
+        self.assertNotEqual(offset, 0, "التفرّع ما اترقّعش: إزاحته صفر")
 
     def test_a_section_name_over_eight_bytes_is_refused(self) -> None:
         """PE section headers hold eight bytes of name and no more.

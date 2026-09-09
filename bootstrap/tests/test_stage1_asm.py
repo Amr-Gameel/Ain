@@ -60,7 +60,7 @@ ENTRY = os.path.join(STAGE1, "عين.عين")
 TESTS = os.path.join(STAGE1, "اختبارات")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITE = "تجميع"
-FLOOR = 27
+FLOOR = 34
 SOURCE_EXTENSIONS = (".عين", ".ain")
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 60.0
@@ -69,6 +69,7 @@ _ERROR_LINE = re.compile(r": خطأ: ")
 
 MESSAGE_CODES: list[tuple[str, str]] = [
     ("bad-asm", "نص «@تجميع»: "),
+    ("bad-asm-symbol", " مش لافتة في البلوك ده ولا دالة عين"),
     ("unsafe-required", "محتاج «على مسؤوليتي»"),
     ("type mismatch", "(type mismatch)"),
     ("unimplemented", ": لسه ما اتعملش"),

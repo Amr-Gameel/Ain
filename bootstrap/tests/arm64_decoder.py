@@ -429,6 +429,20 @@ def _branch_sys(w: int) -> Optional[Decoded]:
             if l_bit:
                 return Decoded("mrs", ops, "mrs %s, %s" % (xreg(rt, True), name))
             return Decoded("msr", ops, "msr %s, %s" % (name, xreg(rt, True)))
+        if sop0 == 1:
+            # SYS / SYSL -- the same encoding with op0 == 1.  TLBI, DC, IC and
+            # AT are all aliases of SYS; this decodes only the raw form and
+            # leaves the alias names to whoever reads the fields, so that the
+            # alias tables stay a separate artefact from this decoder.
+            ops = {"rt": rt, "op0": sop0, "op1": op1, "crn": crn,
+                   "crm": crm, "op2": op2}
+            fields = "#%d, c%d, c%d, #%d" % (op1, crn, crm, op2)
+            if l_bit:
+                return Decoded("sysl", ops,
+                               "sysl %s, %s" % (xreg(rt, True), fields))
+            if rt == 31:
+                return Decoded("sys", ops, "sys %s" % fields)
+            return Decoded("sys", ops, "sys %s, %s" % (fields, xreg(rt, True)))
         if l_bit == 0 and sop0 == 0 and op1 == 3 and rt == 31:
             if crn == 2:
                 hint = (crm << 3) | op2
@@ -1249,6 +1263,7 @@ SUPPORTED_MNEMONICS: Tuple[str, ...] = tuple(sorted(set(
     # branches / exceptions / system
     + ("b.cond", "b", "bl", "br", "blr", "ret", "eret", "drps", "cbz", "cbnz", "tbz", "tbnz",
        "svc", "hvc", "smc", "brk", "hlt", "dcps1", "dcps2", "dcps3", "mrs", "msr",
+       "sys", "sysl",
        "nop", "yield", "wfe", "wfi", "sev", "sevl", "esb", "csdb", "xpaclri", "hint",
        "paciaz", "autiaz", "paciasp", "autiasp", "pacibz", "autibz", "pacibsp", "autibsp",
        "psb csync", "tsb csync", "clrex", "dsb", "dmb", "isb")
