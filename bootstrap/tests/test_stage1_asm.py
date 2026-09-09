@@ -60,7 +60,7 @@ ENTRY = os.path.join(STAGE1, "عين.عين")
 TESTS = os.path.join(STAGE1, "اختبارات")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITE = "تجميع"
-FLOOR = 7
+FLOOR = 12
 SOURCE_EXTENSIONS = (".عين", ".ain")
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 60.0
@@ -265,6 +265,36 @@ class Stage1InlineAsm(unittest.TestCase):
         run = subprocess.run([out_path], capture_output=True, timeout=RUN_TIMEOUT)
         self.assertEqual(normalize(run.stdout.decode("utf-8", "replace")), ["قبل"])
         self.assertNotEqual(run.returncode, 0, "«brk» ما وقّفتش العملية")
+
+
+    def test_an_assembled_loop_computes_the_right_answer(self) -> None:
+        """The whole data-processing slice, checked by running it.
+
+        ``08_حلقة_بلافتة`` sums 1..10 in assembly, compares the result with 55
+        and traps when it differs.  ``mov``-immediate, ``add``/``sub``, a
+        backward ``cbnz``, ``cmp`` and a forward ``b.eq`` all have to be right,
+        and so does label resolution in both directions -- otherwise the
+        process dies instead of printing its second line.
+
+        Changing the expected 55 to 54 makes this fail, which is what says the
+        test has teeth.
+        """
+        assert self._tmp
+        entry = os.path.join(TESTS, SUITE, "08_حلقة_بلافتة.عين")
+        if not os.path.isfile(entry):
+            self.skipTest("مفيش برنامج الحلقة")
+        if not can_run():
+            self.skipTest("محتاج ويندوز arm64")
+        out_path = os.path.join(self._tmp.name, "asm_loop.exe")
+        done = self.stage1_build(entry, out_path)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        run = subprocess.run([out_path], capture_output=True, timeout=RUN_TIMEOUT)
+        self.assertEqual(
+            normalize(run.stdout.decode("utf-8", "replace")), ["قبل", "بعد"]
+        )
+        self.assertEqual(run.returncode, 0)
 
 
 class Stage0StillRefuses(unittest.TestCase):
