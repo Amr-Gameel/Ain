@@ -1,0 +1,143 @@
+"""The kernel in ``نواة/`` is built and **booted** under QEMU.
+
+Every other test in this suite inspects an artefact: it decodes words, reads
+section headers, compares two compilers.  This one runs a kernel on a CPU and
+reads what it says over the UART, which is the only check that covers the whole
+chain at once -- the raw-image writer, the boot stub, ``SP`` setup, a symbol
+branch out of ``@تجميع``, a 128-byte-aligned vector table, ``VBAR_EL1``, the
+``SYS`` family, and address translation.
+
+Skipped when ``qemu-system-aarch64`` is not installed; the rest of the suite
+does not depend on it.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOOTSTRAP = os.path.dirname(HERE)
+PROJECT = os.path.dirname(BOOTSTRAP)
+if BOOTSTRAP not in sys.path:
+    sys.path.insert(0, BOOTSTRAP)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from test_spec_samples import stage0_build  # noqa: E402
+
+STAGE1 = os.path.join(PROJECT, "مترجم")
+ENTRY = os.path.join(STAGE1, "عين.عين")
+LIBRARY = os.path.join(PROJECT, "مكتبة")
+KERNEL = os.path.join(PROJECT, "نواة", "نواة.عين")
+
+#: Where ``-kernel`` puts a raw image on ``-machine virt``, established with
+#: ``-d in_asm`` rather than taken from documentation.
+LOAD_ADDRESS = 0x40080000
+
+BUILD_TIMEOUT = 300.0
+BOOT_SECONDS = 25.0
+
+#: Extra places to look on Windows, where winget does not touch PATH.
+QEMU_DIRS = [
+    r"C:\Program Files\qemu",
+    r"C:\Program Files (x86)\qemu",
+]
+
+
+def find_qemu() -> str | None:
+    found = shutil.which("qemu-system-aarch64")
+    if found:
+        return found
+    for directory in QEMU_DIRS:
+        candidate = os.path.join(directory, "qemu-system-aarch64.exe")
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+class KernelBoots(unittest.TestCase):
+    maxDiff = None
+    _exe: str | None = None
+    _tmp: tempfile.TemporaryDirectory | None = None
+    _output: str = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not os.path.isfile(KERNEL):
+            raise unittest.SkipTest("مفيش نواة")
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        if not os.path.isfile(ENTRY):
+            raise unittest.SkipTest(f"مفيش {ENTRY}")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-kernel-")
+        exe = os.path.join(cls._tmp.name, "عين١.exe")
+        ok, text = stage0_build(ENTRY, exe)
+        if not ok:
+            raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        cls._exe = exe
+
+        image = os.path.join(cls._tmp.name, "نواة.bin")
+        done = subprocess.run(
+            [exe, "ابني", KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)],
+            capture_output=True,
+            timeout=BUILD_TIMEOUT,
+        )
+        if done.returncode != 0 or not os.path.isfile(image):
+            raise AssertionError(
+                "النواة مش بتترجم:\n"
+                + done.stderr.decode("utf-8", "replace")[:2000]
+            )
+
+        argv = [qemu, "-machine", "virt", "-cpu", "cortex-a72",
+                "-nographic", "-kernel", image]
+        # The kernel halts in `wfi` and never exits, so the timeout *is* the
+        # end of the run; the output produced before it is what we check.
+        try:
+            ran = subprocess.run(argv, capture_output=True, timeout=BOOT_SECONDS)
+            raw = ran.stdout
+        except subprocess.TimeoutExpired as expired:
+            raw = expired.stdout or b""
+        cls._output = raw.decode("utf-8", "replace")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_the_kernel_reaches_ain_code_and_reads_its_own_registers(self) -> None:
+        """Boot stub, stack, symbol branch, then عين with strings and calls."""
+        self.assertIn("عين — نواة بتشتغل", self._output)
+        self.assertIn("مستوى الاستثناء: EL1", self._output)
+        # MIDR of the CPU we asked QEMU for; read by the kernel, not by us.
+        self.assertIn("MIDR_EL1: 0x00000000410fd083", self._output)
+
+    def test_address_translation_is_actually_on(self) -> None:
+        """``SCTLR_EL1.M`` read back, not assumed.
+
+        Every line before this one would print identically with the MMU off --
+        that is the point of reading the bit rather than trusting that the
+        sequence ran.
+        """
+        self.assertIn("الذاكرة الافتراضية اشتغلت.", self._output)
+        self.assertIn("SCTLR_EL1.M = 1", self._output)
+
+    def test_an_unmapped_address_faults_with_the_right_cause(self) -> None:
+        """The proof that translation is live, not merely enabled.
+
+        Only the first two gigabytes are mapped, so ``0x80000000`` has no
+        translation.  With the MMU off that access would go through silently.
+        ``EC = 0x25`` is a data abort from the current exception level, the
+        low ISS bits say *translation fault, level 1*, and ``FAR_EL1`` holds
+        the exact address -- all read by the kernel's own handler.
+        """
+        self.assertIn("!! استثناء", self._output)
+        self.assertIn("ESR_EL1 = 0x0000000096000005", self._output)
+        self.assertIn("(EC = 0x0000000000000025)", self._output)
+        self.assertIn("FAR_EL1 = 0x0000000080000000", self._output)
