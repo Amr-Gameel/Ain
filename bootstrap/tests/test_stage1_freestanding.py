@@ -56,6 +56,8 @@ BAD_ALIGN = os.path.join(SOURCES, "05_محاذاة_غلط.عين")
 HANDLER = os.path.join(SOURCES, "06_معالج_مقاطعة.عين")
 NAMED_SECTION = os.path.join(SOURCES, "07_قسم_مسمّى.عين")
 LONG_SECTION = os.path.join(SOURCES, "08_اسم_قسم_طويل.عين")
+IRQ = os.path.join(SOURCES, "09_مقاطعة_تلقائية.عين")
+BAD_IRQ = os.path.join(SOURCES, "10_مقاطعة_غلط.عين")
 LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
 BUILD_TIMEOUT = 300.0
 
@@ -342,6 +344,60 @@ class Freestanding(unittest.TestCase):
         stderr = done.stderr.decode("utf-8", "replace")
         self.assertIn("أطول من تمن بايتات", stderr)
         self.assertNotIn("الربط فشل", stderr)
+
+    def test_an_interrupt_handler_saves_everything_and_erets(self) -> None:
+        """``@نداء(مقاطعة)``: the compiler writes the save/restore (§15).
+
+        Nothing calls a handler -- the hardware enters it -- so the state that
+        was running has to come back exactly.  That means ``x0``–``x30`` plus
+        ``ELR_EL1`` (where to resume) and ``SPSR_EL1`` (the flags), and ``eret``
+        instead of ``ret``.
+
+        The save happens *before* the ordinary prologue, so the normal frame
+        sits above it and neither has to know about the other.
+        """
+        assert self._tmp
+        if not os.path.isfile(IRQ):
+            self.skipTest("مفيش برنامج المقاطعة")
+        out_path = os.path.join(self._tmp.name, "مقاطعة.exe")
+        done = self.build(IRQ, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        vect = next(s for s in image.sections if s.name == ".vect")
+        start = vect.pointer_to_raw_data
+        size = min(vect.virtual_size, vect.size_of_raw_data)
+        words = [
+            arm64_decoder.disasm(struct.unpack_from("<I", data, start + i)[0])
+            for i in range(0, size - 3, 4)
+        ]
+        self.assertEqual(words[0], "sub sp, sp, #272")
+        self.assertEqual(words[1], "stp x0, x1, [sp]")
+        self.assertEqual(words[15], "stp x28, x29, [sp, #224]")
+        self.assertEqual(words[16], "str x30, [sp, #240]")
+        # ELR_EL1 is s3_0_c4_c0_1 and SPSR_EL1 is s3_0_c4_c0_0.
+        self.assertEqual(words[17], "mrs x0, s3_0_c4_c0_1")
+        self.assertEqual(words[18], "mrs x1, s3_0_c4_c0_0")
+        self.assertIn("msr s3_0_c4_c0_1, x0", words)
+        self.assertIn("msr s3_0_c4_c0_0, x1", words)
+        self.assertEqual(words[-1], "eret")
+        self.assertEqual(words[-2], "add sp, sp, #272")
+        # x0/x1 hold ELR/SPSR during the restore, so they come back last.
+        self.assertEqual(words[-3], "ldp x0, x1, [sp]")
+
+    def test_a_handler_with_parameters_or_a_result_is_refused(self) -> None:
+        assert self._tmp
+        if not os.path.isfile(BAD_IRQ):
+            self.skipTest("مفيش برنامج المقاطعة الغلط")
+        out_path = os.path.join(self._tmp.name, "مقاطعة_غلط.exe")
+        done = self.build(BAD_IRQ, out_path, False)
+        self.assertNotEqual(done.returncode, 0)
+        stderr = done.stderr.decode("utf-8", "replace")
+        self.assertIn("بتاخد معاملات", stderr)
+        self.assertIn("بترجّع قيمة", stderr)
 
     def test_printing_is_a_compile_error_not_a_link_error(self) -> None:
         """§19: ``اطبع`` freestanding is a *compile* error.
