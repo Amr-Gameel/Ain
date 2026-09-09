@@ -54,6 +54,8 @@ VECTORS = os.path.join(SOURCES, "04_جدول_متجهات.عين")
 BAD_ALIGN = os.path.join(SOURCES, "05_محاذاة_غلط.عين")
 #: A hand-written exception handler: save, read ``ESR_EL1``, restore, ``eret``.
 HANDLER = os.path.join(SOURCES, "06_معالج_مقاطعة.عين")
+NAMED_SECTION = os.path.join(SOURCES, "07_قسم_مسمّى.عين")
+LONG_SECTION = os.path.join(SOURCES, "08_اسم_قسم_طويل.عين")
 LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
 BUILD_TIMEOUT = 300.0
 
@@ -293,6 +295,53 @@ class Freestanding(unittest.TestCase):
                 "eret",
             ],
         )
+
+    def test_a_named_section_becomes_a_real_section(self) -> None:
+        """``@قسم("…")`` puts the function in its own section (§17)."""
+        assert self._tmp
+        if not os.path.isfile(NAMED_SECTION):
+            self.skipTest("مفيش برنامج القسم المسمّى")
+        out_path = os.path.join(self._tmp.name, "قسم.exe")
+        done = self.build(NAMED_SECTION, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        names = [s.name for s in image.sections]
+        self.assertIn(".vect", names)
+        vect = next(s for s in image.sections if s.name == ".vect")
+        start = vect.pointer_to_raw_data
+        words = [
+            arm64_decoder.disasm(struct.unpack_from("<I", data, start + i)[0])
+            for i in range(0, min(vect.virtual_size, 8), 4)
+        ]
+        self.assertEqual(words, ["mrs x0, s3_0_c5_c2_0", "eret"])
+        # And the entry stays in .text, not in the section we just carved out.
+        text = next(s for s in image.sections if s.name == ".text")
+        entry = image.optional.address_of_entry_point
+        self.assertTrue(
+            text.virtual_address <= entry < text.virtual_address + text.virtual_size,
+            "البداية مش في .text",
+        )
+
+    def test_a_section_name_over_eight_bytes_is_refused(self) -> None:
+        """PE section headers hold eight bytes of name and no more.
+
+        An image has no string table, so the specification's own example
+        ``.text.vectors`` does not fit; this must be said on the line, not as
+        a link failure after code generation.
+        """
+        assert self._tmp
+        if not os.path.isfile(LONG_SECTION):
+            self.skipTest("مفيش برنامج الاسم الطويل")
+        out_path = os.path.join(self._tmp.name, "طويل.exe")
+        done = self.build(LONG_SECTION, out_path, False)
+        self.assertNotEqual(done.returncode, 0)
+        stderr = done.stderr.decode("utf-8", "replace")
+        self.assertIn("أطول من تمن بايتات", stderr)
+        self.assertNotIn("الربط فشل", stderr)
 
     def test_printing_is_a_compile_error_not_a_link_error(self) -> None:
         """§19: ``اطبع`` freestanding is a *compile* error.
