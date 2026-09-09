@@ -65,6 +65,7 @@ GLOBAL_SECTION = os.path.join(SOURCES, "13_قسم_لمتغير.عين")
 MIXED_SECTION = os.path.join(SOURCES, "14_قسم_متعارض.عين")
 POINTER_SECTION = os.path.join(SOURCES, "15_قسم_بمؤشرات.عين")
 BOOT_CALLS_AIN = os.path.join(SOURCES, "16_بداية_بتنده_عين.عين")
+VECTOR_TABLE = os.path.join(SOURCES, "17_جدول_متجهات_كامل.عين")
 
 GLOBAL_LONG_SOURCE = """
 @قسم(".text.vectors")
@@ -571,6 +572,46 @@ class Freestanding(unittest.TestCase):
         offset = decoded[2].operands.get("imm26", decoded[2].operands.get("offset"))
         self.assertIsNotNone(offset, "مفيش إزاحة في التفرّع")
         self.assertNotEqual(offset, 0, "التفرّع ما اترقّعش: إزاحته صفر")
+
+    def test_a_vector_table_lands_on_every_128_byte_boundary(self) -> None:
+        """``.محاذاة`` puts each of the 16 entries where the CPU looks (§15).
+
+        The architecture computes ``VBAR_EL1 + n * 128``.  An entry that lands
+        anywhere else sends that exception into unrelated code, and nothing
+        reports it -- the image builds, the table looks plausible, and the
+        wrong handler runs.
+
+        The padding is computed by the *generator*, against the real section
+        offset, not by the assembler against the start of its block.  Here the
+        two agree (``@محاذاة(٢٠٤٨)`` aligns the block itself); the point is
+        that they must agree everywhere, and only one of them can.
+        """
+        assert self._tmp
+        if not os.path.isfile(VECTOR_TABLE):
+            self.skipTest("مفيش برنامج جدول المتجهات")
+        out_path = os.path.join(self._tmp.name, "متجهات.exe")
+        done = self.build(VECTOR_TABLE, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        vect = next(s for s in image.sections if s.name == ".vect")
+        # The table itself must sit on a 2 KiB boundary, or VBAR_EL1 rejects it.
+        self.assertEqual(vect.virtual_address % 2048, 0, "الجدول مش على ٢ كيبي")
+        for entry in range(16):
+            offset = entry * 128
+            word = struct.unpack_from(
+                "<I", data, vect.pointer_to_raw_data + offset
+            )[0]
+            with self.subTest(entry=entry):
+                self.assertEqual(
+                    arm64_decoder.decode(word).mnemonic, "b",
+                    "المدخل %d مش تفرّع — الحشو غلط" % entry,
+                )
+        # And the padding really is padding, not silently dropped instructions.
+        self.assertGreaterEqual(vect.virtual_size, 16 * 128 - 124)
 
     def test_a_section_name_over_eight_bytes_is_refused(self) -> None:
         """PE section headers hold eight bytes of name and no more.
