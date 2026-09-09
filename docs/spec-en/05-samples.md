@@ -595,7 +595,7 @@ Output:
 ```
 A closure literal reads like school mathematics: `دالة(س) = س * ٢`. Captures are by reference unless listed in `ياخد(…)`; closures never allocate.
 
-## 14. Defer  [عين-٠]
+## 14. Defer  [عين-٠ except the `مطبوع` trait]
 
 ```
 هات نظام.ملفات باسم ملفات

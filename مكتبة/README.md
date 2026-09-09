@@ -67,7 +67,7 @@ is compiler-known.
 
 | trait | members | implemented for |
 |---|---|---|
-| `مطبوع` | `اطبع_في(ده، م: &مسودة)`; default `اطبعه(ده، مخ)` | `ص٨ ص١٦ ص٣٢ ص٦٤ فرق ط٨ ط١٦ ط٣٢ ط٦٤ مقاس منطقي حرف نص`، `قايمة[ت: مطبوع]`، `قاموس[م: مطبوع، ق: مطبوع]`، `مسودة` |
+| `مطبوع` | `اطبع_في(ده، م: &مسودة)`; default `اطبعه(ده، مخ)` | `ص٨ ص١٦ ص٣٢ ص٦٤ فرق ط٨ ط١٦ ط٣٢ ط٦٤ مقاس منطقي حرف نص ع٣٢ ع٦٤`، `مشكلة_ذاكرة`، `ترتيب`، `نظام.ملفات.مشكلة_ملف`، `قايمة[ت: مطبوع]`، `قاموس[م: مطبوع، ق: مطبوع]`، `مسودة` |
 | `متساوي` | `يساوي(ده، تاني: &ثابت ده)`; default `يختلف` | the same integers + `ع٣٢ ع٦٤ منطقي حرف نص`، `قايمة[ت: متساوي]`، `مسودة` |
 | `مقارن: متساوي` | `قارن(ده، تاني: &ثابت ده): ترتيب`; defaults `أكبر_من أصغر_من أكبر_أو_يساوي أصغر_أو_يساوي` | every number + `حرف نص`، `قايمة[ت: مقارن]` (lexicographic) |
 | `هاش` | `هاش(ده، ه: &هاشر)`; default `هاشه(ده): ط٦٤` | integers + `منطقي حرف نص`، `قايمة[ت: هاش]`، `مسودة` |
@@ -75,16 +75,34 @@ is compiler-known.
 | `لفّاف` | `نوع عنصر`; `بعده(&ده): عنصر؟`; defaults `عد نطّ آخر` | `نص.لفّاف_حروف`، `نص.لفّاف_سطور`، `نص.لفّاف_قسمة`، `لفّاف_قايمة[ت]` |
 | `مخصص` | `احجز_خام كبّر_خام سيب_خام` (`&ده`, in the vtable); generic defaults `احجز[ت] احجز_واحد[ت] كبّر[ت] سيب[ت] سيب_واحد[ت]` | `ذاكرة.مخصص_صفحات`، `ذاكرة.ساحة`، `نظام.مخصص_عام` |
 
-Floating point is **not** printable yet: `مسودة` has no decimal formatter, and
-that is the same gap the `{س}` interpolation of a `ع٦٤` reports. Raw pointers
-are not covered at all: `*ت` is not a *named* type and `طبّق` wants a name in
-the target position, so `طبّق[ت] مطبوع على *ت` cannot be written today.
+Floating point **is** printable now: `طبّق مطبوع على ع٦٤` is one line
+(`م.ضيف("{ده}")`), because value interpolation onto the *caller's* `مسودة` is
+compiler-known (Part 4 §12) and rides the real float formatter — a `ع٣٢` prints
+with `ع٣٢` precision, not as a `double`. Raw pointers are still not covered at
+all: `*ت` is not a *named* type and `طبّق` wants a name in the target position,
+so `طبّق[ت] مطبوع على *ت` cannot be written today.
+
+**The two helpers the compiler calls by name.** `صفات.اطبع_في_مخزن[ت: مطبوع]`
+and `صفات.اطبع_كائن_في_مخزن` are what `"{س}"` lowers to for anything that is
+not a built-in: the compiler puts a fixed buffer on the caller's stack, hands
+over its address and size, and the helper wraps a `مسودة` around it, calls the
+`مطبوع` implementation and returns a view. They are found in **the module that
+declares `مطبوع`**, so they travel with the trait; with the frozen `مكتبة٠`
+they simply are not there and the old diagnostic stands. See
+`مترجم/سجل-ربط-الصفات.md`.
 
 `هاشر` is FNV-1a over 64 bits with a wrapping multiply (`*%`), fed byte by byte
 from the low end so a hash does not depend on the machine.
 
 Nothing here is derived: `@اشتق(مطبوع، متساوي، …)` is not implemented, so every
 implementation above was written out by hand, one type at a time.
+
+**`ذاكرة.مقفول` is why interpolation never allocates.** `مسودة.على_مخزن(ش)`
+builds a `قايمة[بايت].على_مخزن(ش)` over memory it does not own, and that list's
+allocator is `&ذاكرة.مقفول` — one that hands out nothing. Overflowing the buffer
+therefore *fails* rather than growing: `فشل` goes up and `نظرة()` returns what
+did fit. That is the whole mechanism behind Part 4 §12's "value interpolation
+never allocates".
 
 ---
 
@@ -150,6 +168,8 @@ pre-declared stage-1 names.
 @مدمج عام دالة قارن(أ: *ثابت بايت، ب: *ثابت بايت، ن: مقاس): ص٣٢
 عام نوع مخصص_صفحات { }   طبّق مخصص على مخصص_صفحات
 عام حط صفحات: مخصص_صفحات
+عام نوع مخصص_مقفول { }   طبّق مخصص على مخصص_مقفول   // كل طلب بيرجع «مشكلة»
+عام حط مقفول: مخصص_مقفول
 عام نوع ساحة { }   طبّق على ساحة { جديد(أساس: &أي مخصص) ، مخصص(&ده): &أي مخصص ،
                                     سيب_الكل(&ده) }   طبّق مخصص على ساحة
 ```
@@ -181,7 +201,8 @@ Private: `خام[ت]` (the `{مؤشر، طول}` shape `@فسّر` casts to a sl
 عام نوع لفّاف_قسمة { }  طبّق { بعده(&ده): نص؟ }
 عام نوع نص_مملوك { عام(قراءة) طول: مقاس }  طبّق { نص() سيب() }
 عام نوع مسودة { عام(قراءة) طول: مقاس }
-طبّق على مسودة { جديد(مخ) ضيف(س) ضيف_بايتات(ش) ضيف_حرف(ح) ضيف_رقم(ن) نص() اقفل() طول فضّي() سيب() }
+طبّق على مسودة { جديد(مخ) على_مخزن(مخزن: []بايت) ضيف(س) ضيف_بايتات(ش)
+                  ضيف_حرف(ح) ضيف_رقم(ن) نص() نظرة() اقفل() طول فضّي() سيب() }
 ```
 
 Private: `خام_نص`, `من_مؤشر`, `مفكوك`, `فك`, `مسافة`.
