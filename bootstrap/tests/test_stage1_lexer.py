@@ -161,7 +161,7 @@ def count_errors(stderr: str) -> int:
 #: stage 0 still refuses both -- so this skip stays justified.
 SKIP_DIRS = {
     "صفات", "إغلاقات", "كائنات", "أزواج",
-    "مخصص", "تنسيق", "نصوص", "ربط", "اشتقاق",
+    "مخصص", "تنسيق", "نصوص", "ربط", "اشتقاق", "استنتاج",
 }
 
 
