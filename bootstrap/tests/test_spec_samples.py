@@ -107,6 +107,10 @@ class Sample:
         self.files: list[tuple[str, str]] = []
         #: الخرج المكتوب تحت البرنامج، سطر سطر.
         self.expected: list[str] = []
+        #: The chapter said «خرج `عين اختبر`» rather than plain «الخرج»: the
+        #: sample is a *test file*, so the verb that produces that output is
+        #: ``عين اختبر`` and not build-then-run (§23).
+        self.test_verb = False
 
     @property
     def bootstrap_promise(self) -> bool:
@@ -158,6 +162,7 @@ def extract(path: str = SPEC) -> list[Sample]:
         if "خرج" not in lead and not lead.startswith("لو "):
             raise AssertionError(f"{current.name}: آخر بلوك مش الخرج: {lead!r}")
         current.expected = normalize("\n".join(body))
+        current.test_verb = "عين اختبر" in lead
         for lead, body in blocks[:-1]:
             named = _NAMED.match(lead)
             name = named.group(1) if named else MAIN_FILE
@@ -214,7 +219,11 @@ GAP = "ناقص"
 #: بغض النظر عن اللي متعمل في المترجم.  الأربعة دول اتأكدوا بالإيد: لما تتصلّح
 #: الغلطة اللي في السبب، الجزء ده من المثال بيترجم وبيطلع الخرج المكتوب.
 SPEC_BUG = "المواصفة"
-#: مش برنامج كامل أصلاً، فمفيش «يشتغل» يتقاس.
+#: مش برنامج كامل أصلاً، فمفيش «يشتغل» يتقاس.  **مافيش مقطع عليه دلوقتي**:
+#: §23 كان الوحيد، وطلع إن المشكلة مش إنه مش برنامج — هي إن الفعل اللي
+#: الفصل نفسه بيسمّيه («خرج `عين اختبر`») ما كانش موجود.  دلوقتي موجود،
+#: والمقطع بيتقاس بيه (`_measure_test_verb`).  الاسم متساب لأن قسم زي §22
+#: (خيوط) ممكن يحتاجه، والشيل بيخفي التصنيف نفسه.
 NOT_A_PROGRAM = "مش برنامج"
 
 #: القسم → (الحالة، السبب).  السبب بيتطبع في الجدول، وهو المطلوب عمله بعدين.
@@ -239,24 +248,9 @@ EXPECTED: dict[int, tuple[str, str]] = {
     18: (WORKS, ""),
     19: (WORKS, ""),
     20: (WORKS, ""),
-    21: (
-        GAP,
-        "**شغل مكتبة**: المحوّلات «حوّل» «صفّي» «راكم» «لمّ» مش موجودة في الصفة "
-        "«لفّاف».  الجدول ده كان بيقول إن الحاجز هو استنتاج نوع معامل "
-        "الإغلاق — **وده اتعمل** (سجل-استنتاج-الإغلاقات) والمقطع ما اتحركش: "
-        "أول تشخيص لسه «مفيهوش دالة اسمها زوجي.حوّل».  و«راكم» لوحدها بقت "
-        "ممكنة (معاملها مؤشر دالة عادي)، إنما «حوّل»/«صفّي» عايزين لفّافات "
-        "كسولة، يعني نوع مرتبط في حد (`ل: لفّاف[عنصر = أ]`) وهو لسه مش متعمل "
-        "(الصفة «لفّاف» نفسها بقت في المقدمة و«طبّق لفّاف على مدى_زوجي» "
-        "بتعدّي — ق-١٣)",
-    ),
+    21: (WORKS, ""),
     22: (GAP, "وحدة «خيوط» مش موجودة — والمواصفة نفسها بتقول «السنة التانية»"),
-    23: (
-        NOT_A_PROGRAM,
-        "ملف اختبارات مش برنامج: مفيش «ابدأ»، والخرج المكتوب هو خرج "
-        "«عين اختبر» واللي مفيش فعل بالاسم ده في السواق؛ وكمان «@اختبار» "
-        "مش متعملة  (الزوج و«.١» بقوا متعملين — سجل-كائنات-الصفات)",
-    ),
+    23: (WORKS, ""),
 }
 
 #: الأقسام اللي عليها علامة «[عين-٠]» الصافية ومع ذلك المرحلة صفر مش بتترجمها.
@@ -393,6 +387,9 @@ class SpecSamples(unittest.TestCase):
         entry = os.path.join(directory, *sample.entry.split("/"))
         out_path = os.path.join(directory, "برنامج.exe")
 
+        if sample.test_verb:
+            return cls._measure_test_verb(sample, row, directory, entry)
+
         done = subprocess.run(
             [cls._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out_path],
             capture_output=True,
@@ -425,6 +422,42 @@ class SpecSamples(unittest.TestCase):
                 row.diagnostic = f"كود الخروج {row.exit_code}، مش ٠"
             else:
                 row.diagnostic = f"الخرج: {got} مقابل {sample.expected}"
+        return row
+
+    @classmethod
+    def _measure_test_verb(
+        cls, sample: Sample, row: Row, directory: str, entry: str
+    ) -> Row:
+        """§23 عند فعله: the chapter's own words are «خرج `عين اختبر`».
+
+        The file has no ``ابدأ`` -- ``عين اختبر`` appends one (in memory, never
+        on disk) that calls a single ``@اختبار`` function chosen by argument,
+        builds once, then runs the image once per test so that a trapping test
+        cannot take the rest down with it.  The three lines it prints are what
+        the chapter documents, and the exit code is 0 only when every test
+        passed.
+        """
+        assert cls._exe
+        done = subprocess.run(
+            [cls._exe, "اختبر", entry, "--مكتبة", LIBRARY],
+            capture_output=True,
+            cwd=directory,
+            timeout=BUILD_TIMEOUT,
+        )
+        stdout = done.stdout.decode("utf-8", "replace")
+        stderr = done.stderr.decode("utf-8", "replace")
+        # ٢ = سطر الأوامر أو الملف نفسه مش مظبوط؛ ١ = فيه اختبار وقع، وده
+        # خرج مقروء بيتقارن زي أي خرج تاني.
+        row.compiled = done.returncode != 2 and bool(normalize(stdout))
+        row.exit_code = done.returncode
+        if not row.compiled:
+            row.diagnostic = first_error(stderr or stdout)
+            return row
+        row.ran = True
+        got = normalize(stdout)
+        row.matched = got == sample.expected and done.returncode == 0
+        if not row.matched:
+            row.diagnostic = f"الخرج: {got} مقابل {sample.expected}"
         return row
 
     # ---------------------------------------------------------------- الجدول #

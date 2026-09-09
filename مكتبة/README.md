@@ -74,7 +74,7 @@ is compiler-known.
 | `مقارن: متساوي` | `قارن(ده، تاني: &ثابت ده): ترتيب`; defaults `أكبر_من أصغر_من أكبر_أو_يساوي أصغر_أو_يساوي` | every number + `حرف نص`، `قايمة[ت: مقارن]` (lexicographic) |
 | `هاش` | `هاش(ده، ه: &هاشر)`; default `هاشه(ده): ط٦٤` | integers + `منطقي حرف نص`، `قايمة[ت: هاش]`، `مسودة` |
 | `جاي_من[غ]` | `جاي_من(الأصل: غ): ده` | declared only — `؟` does not widen error types yet |
-| `لفّاف` | `نوع عنصر`; `بعده(&ده): عنصر؟`; defaults `عد نطّ آخر` | `نص.لفّاف_حروف`، `نص.لفّاف_سطور`، `نص.لفّاف_قسمة`، `لفّاف_قايمة[ت]` |
+| `لفّاف` | `نوع عنصر`; `بعده(&ده): عنصر؟`; defaults `عد نطّ آخر حوّل صفّي راكم لمّ` | `نص.لفّاف_حروف`، `نص.لفّاف_سطور`، `نص.لفّاف_قسمة`، `لفّاف_قايمة[ت]`، `لفّاف_حوّل[ل، أ، ب]`، `لفّاف_صفّي[ل، أ]` |
 | `مخصص` | `احجز_خام كبّر_خام سيب_خام` (`&ده`, in the vtable); generic defaults `احجز[ت] احجز_واحد[ت] كبّر[ت] سيب[ت] سيب_واحد[ت]` | `ذاكرة.مخصص_صفحات`، `ذاكرة.ساحة`، `نظام.مخصص_عام` |
 
 Floating point **is** printable now: `طبّق مطبوع على ع٦٤` is one line
@@ -145,7 +145,7 @@ user code writes `هات رياضيات`, exactly as the golden programs do. Sam
 ```
 عام نوع نتيجة[ت، غ] { يا تمام(ت) يا مشكلة(غ) }
 عام نوع مشكلة_ذاكرة { يا خلصت }
-عام نوع فيض[ت] { عام قيمة: ت ، عام فاض: منطقي }
+عام نوع فيض[ت] = (ت، منطقي)          // a **pair** here; a struct in مكتبة٠
 @مش_بترجع عام دالة وقّف(رسالة: نص)
 عام دالة اتأكد(شرط: منطقي، رسالة: نص)
 ```
@@ -384,9 +384,11 @@ Part 7 items still absent:
 
 Of the traits in Part 7 §2, `نسخ`, the arithmetic ones (`جمع طرح ضرب قسمة
 باقي`), `فهرسة[م]` and `تنضيف` are still missing (`مخصص` **is** a trait now), and
-`لفّاف` has none of its adapters (`حوّل صفّي راكم لمّ أول مرقّم بخطوة`) — those
-need a closure's parameter type to be inferred with no expected function-pointer
-type, which the compiler cannot do yet (`مترجم/سجل-الإغلاقات.md` §5.1).
+`لفّاف` now has `حوّل صفّي راكم لمّ` (Part 5 §21 runs); `أول`, `مرقّم` and
+`بخطوة` are still missing. The four take `ده` **by value**, so the source
+iterator survives the call — which is what lets §21 walk the same `زوجي` four
+times; `نطّ` keeps `&ده` because moving the original *is* its job
+(`مترجم/سجل-المكرّرات-والاختبار.md`).
 
 `مدى[ت]` is still pre-declared by the checker and not declared here; `ترتيب`
 now *is* declared here (§0, ن١).
@@ -408,8 +410,14 @@ listed so the disagreement surfaces as a thread, not as a mis-compile.
   library cannot express any other way** — if `@فسّر` will not do it, the
   checker must special-case `ذاكرة.شريحة_من` instead, and this README changes.
 * **`@هاش(س)` returns `ط٦٤`** (`قاموس` casts it with `زي مقاس`).
-* **`@جمع_بفيض` / `@ضرب_بفيض` return `فيض[ت]`** with fields `.قيمة` and `.فاض`,
-  as `نواة.عين` declares them.
+* **`@جمع_بفيض` / `@ضرب_بفيض` return whatever the prelude calls `فيض[ت]`** —
+  the checker looks the name up in universe scope and instantiates it, so the
+  *library* decides the shape. Here that is the **pair** `(ت، منطقي)`, which is
+  what Part 4 §4 and Part 7 §1 promise for the full language and what Part 5
+  §23 writes (`@جمع_بفيض(…).١`). `bootstrap/مكتبة٠/نواة.عين` keeps the struct
+  with `.قيمة`/`.فاض` because عين-٠ has no pairs — and because `مترجم/` itself
+  is built against `مكتبة٠` by **both** stages (D-15), its `محلل_لفظي.عين` goes
+  on reading `.قيمة`/`.فاض` unchanged.
 * **`@مش_مهيأ`** is accepted outside `على مسؤوليتي` for `[ن]بايت` and `[ن]ط١٦`
   buffers (Part 4 §13.1 rule 6).
 * **`@مدمج`** is accepted on the five body-less declarations

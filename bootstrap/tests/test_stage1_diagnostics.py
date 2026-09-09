@@ -80,6 +80,7 @@ SKIP_DIRS = {
     "لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج",
     "اتحادات", "تصدير", "وسائط",
     "مخصص", "تنسيق", "نصوص", "ربط", "اشتقاق", "استنتاج",
+    "مكرّرات", "اختبر",
 }
 
 #: A floor under the exact assertion, so a shrunken corpus cannot pass silently.
