@@ -60,7 +60,7 @@ ENTRY = os.path.join(STAGE1, "عين.عين")
 TESTS = os.path.join(STAGE1, "اختبارات")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITE = "تجميع"
-FLOOR = 17
+FLOOR = 21
 SOURCE_EXTENSIONS = (".عين", ".ain")
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 60.0
@@ -74,6 +74,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("unimplemented", ": لسه ما اتعملش"),
     ("not-a-place", "(not an lvalue)"),
     ("no-such-param", " مفيهاش معامل اسمه "),
+    ("bad-naked", "دالة «@بدون_مقدمة» "),
 ]
 
 #: What ``01_تعليمات_النظام`` must put in ``.text``, in source order.
@@ -322,6 +323,53 @@ class Stage1InlineAsm(unittest.TestCase):
         run = subprocess.run([out_path], capture_output=True, timeout=RUN_TIMEOUT)
         self.assertEqual(
             normalize(run.stdout.decode("utf-8", "replace")), ["999", "7"]
+        )
+
+
+    def test_a_naked_function_is_exactly_its_assembly(self) -> None:
+        """``@بدون_مقدمة``: no prologue, no epilogue, not one spare word.
+
+        This is the property an exception vector table needs -- each entry is
+        32 instructions and no more -- so it is checked on the bytes, not on
+        behaviour.  ``18_دالة_عارية`` compiles to ``movz x0, #0x1234`` followed
+        by ``ret``, and what comes *before* must not be this function's frame
+        setup and what comes *after* must not be a branch to an epilogue.
+        """
+        assert self._tmp
+        entry = os.path.join(TESTS, SUITE, "18_دالة_عارية.عين")
+        if not os.path.isfile(entry):
+            self.skipTest("مفيش برنامج الدالة العارية")
+        out_path = os.path.join(self._tmp.name, "asm_naked.exe")
+        done = self.stage1_build(entry, out_path)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        words: list[str] = []
+        for section in image.sections:
+            if section.name != ".text":
+                continue
+            start = section.pointer_to_raw_data
+            end = min(start + section.size_of_raw_data, len(data))
+            words = [
+                arm64_decoder.disasm(struct.unpack_from("<I", data, offset)[0])
+                for offset in range(start, end - 3, 4)
+            ]
+        where = [i for i, w in enumerate(words) if w == "mov x0, #0x1234"]
+        self.assertEqual(len(where), 1, "الكلمة المميزة مش مرة واحدة")
+        at = where[0]
+        self.assertEqual(words[at + 1], "ret", "الجسم مش زي ما اتكتب")
+        self.assertNotEqual(
+            words[at - 1],
+            "stp x29, x30, [sp, #-16]!",
+            "العارية اتطلّعت بمقدمة",
+        )
+        self.assertNotIn(
+            words[at + 2],
+            ("b #+4", "ldp x29, x30, [sp], #16"),
+            "العارية اتطلّعت بخاتمة أو بتفرّع زيادة",
         )
 
 
