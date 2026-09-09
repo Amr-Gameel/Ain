@@ -83,7 +83,7 @@ SKIP_DIRS = {
     "لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج",
     "اتحادات", "تصدير", "وسائط",
     "مخصص", "تنسيق", "نصوص", "ربط", "اشتقاق", "استنتاج",
-    "مكرّرات", "اختبر", "حواجز",
+    "مكرّرات", "اختبر", "حواجز", "تجميع",
 }
 #: ``مترجم/اختبارات/صفات/`` are stage-1 trait programs: they use `صفة`,
 #: `طبّق … على`, bounds and `أي صفة`, which stage 0 does not parse at all.
@@ -98,6 +98,8 @@ SKIP_DIRS = {
 #: has no memory barriers at all and answers ``not-in-subset``, so the two
 #: stages cannot agree here by construction.  ``test_stage1_barriers.py`` is
 #: their runner, and its ``Stage0StillRefuses`` pins that refusal.
+#: ``مترجم/اختبارات/تجميع/`` is the same story for ``@تجميع`` (Part 4 §15);
+#: ``test_stage1_asm.py`` runs those and pins stage 0's refusal too.
 
 
 def flag(value: object) -> str:

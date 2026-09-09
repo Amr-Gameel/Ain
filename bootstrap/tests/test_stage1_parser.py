@@ -116,11 +116,16 @@ def count_errors(stderr: str) -> int:
 #: destructuring), none of which stage 0 parses.  Stage 1 owns them;
 #: ``test_stage1_objects_tuples.py`` is their runner, and it also asserts that
 #: stage 0 still refuses both -- so this skip stays justified.
+#: ``تجميع/`` is skipped here and not in the checker's list only: its programs
+#: use ``"""…"""`` for multi-line assembly, which عين-٠ does not lex at all, so
+#: stage 0 stops before it ever reaches ``@تجميع``.  ``حواجز/`` is *not* here:
+#: ``@حاجز(كامل)`` lexes and parses identically in both stages, and only the
+#: checker disagrees, so the two front-end comparisons still cover it.
 SKIP_DIRS = {
     "صفات", "إغلاقات", "كائنات", "أزواج",
     "اتحادات", "تصدير", "وسائط",
     "مخصص", "تنسيق", "نصوص", "ربط", "اشتقاق", "استنتاج",
-    "مكرّرات", "اختبر",
+    "مكرّرات", "اختبر", "تجميع",
 }
 
 
