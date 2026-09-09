@@ -1,0 +1,195 @@
+"""``عين ابني --بدون_نظام``: an image with no operating system under it.
+
+Part 4 §19.  A freestanding build emits **no entry stub** (the kernel names its
+own ``_start`` with ``@تصدير @اسم("_start")``), **no runtime routines** and
+**no imports** -- there is no ``WriteFile`` to call.  The one thing that must
+still exist is ``__ain_trap``, because every trap in the language branches to
+it; freestanding it spins on ``brk``/``wfi``, which is what §19 says to do
+until ``نظام.عند_الوقف`` installs a hook.
+
+This is checked on the image rather than by running it: a freestanding image
+is not a Windows program and will not start.
+
+**Why the flag needed a test at all.**  It was accepted long before it did
+anything.  A build with ``--بدون_نظام`` produced an ordinary Windows image --
+the whole runtime in ``.text`` and nine ``kernel32`` imports -- and said
+nothing.  That is worse than refusing, because it looks like it worked.
+:meth:`Freestanding.test_the_flag_is_not_a_no_op` is the guard against it
+sliding back: the same source is built both ways and the two images must
+differ in exactly the ways the flag promises.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOOTSTRAP = os.path.dirname(HERE)
+PROJECT = os.path.dirname(BOOTSTRAP)
+if BOOTSTRAP not in sys.path:
+    sys.path.insert(0, BOOTSTRAP)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from ain import driver  # noqa: E402
+
+import arm64_decoder  # noqa: E402
+import pe_inspect  # noqa: E402
+
+STAGE1 = os.path.join(PROJECT, "مترجم")
+ENTRY = os.path.join(STAGE1, "عين.عين")
+SOURCES = os.path.join(STAGE1, "اختبارات", "بدون_نظام")
+KERNEL = os.path.join(SOURCES, "01_نواة_بتنام.عين")
+PRINTING = os.path.join(SOURCES, "02_اطبع_ممنوعة.عين")
+#: Has both entry points, so the very same file builds hosted and freestanding.
+BOTH_WAYS = os.path.join(SOURCES, "03_نفس_المصدر_بالطريقتين.عين")
+LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
+BUILD_TIMEOUT = 300.0
+
+#: ``__ain_trap`` spinning, then the kernel's own loop.  Nothing else.
+EXPECTED_TEXT = ["brk #2586", "wfi", "b #-4", "wfi", "b #-4"]
+
+
+def stage0_build(entry: str, out_path: str) -> tuple[bool, str]:
+    opts = driver.Options(verb=driver.BUILD, entry=entry, out=out_path)
+    buffer = io.StringIO()
+    result, image = driver.compile_program(opts, out=buffer)
+    text = result.diags.render_all(result.source_map) if len(result.diags) else ""
+    if result.diags.has_errors or not image:
+        return False, text
+    with open(out_path, "wb") as handle:
+        handle.write(image)
+    return True, text
+
+
+def text_words(path: str) -> list[str]:
+    """Every instruction in ``.text``, trailing zero padding dropped."""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    image = pe_inspect.parse_pe(data)
+    for section in image.sections:
+        if section.name != ".text":
+            continue
+        start = section.pointer_to_raw_data
+        end = min(start + section.size_of_raw_data, len(data))
+        words = [
+            struct.unpack_from("<I", data, offset)[0]
+            for offset in range(start, end - 3, 4)
+        ]
+        while words and words[-1] == 0:
+            words.pop()
+        return [arm64_decoder.disasm(word) for word in words]
+    return []
+
+
+def import_count(path: str) -> int:
+    with open(path, "rb") as handle:
+        image = pe_inspect.parse_pe(handle.read())
+    return sum(len(descriptor.functions) for descriptor in image.imports)
+
+
+class Freestanding(unittest.TestCase):
+    maxDiff = None
+    _exe: str | None = None
+    _tmp: tempfile.TemporaryDirectory | None = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not os.path.isfile(ENTRY) or not os.path.isfile(KERNEL):
+            raise unittest.SkipTest("مفيش مترجم المرحلة ١ ولا مصادر النواة")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-freestanding-")
+        exe = os.path.join(cls._tmp.name, "عين١.exe")
+        ok, text = stage0_build(ENTRY, exe)
+        if not ok:
+            raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        cls._exe = exe
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def build(
+        self, entry: str, out_path: str, freestanding: bool
+    ) -> subprocess.CompletedProcess:
+        assert self._exe
+        argv = [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out_path]
+        if freestanding:
+            argv.append("--بدون_نظام")
+        return subprocess.run(argv, capture_output=True, timeout=BUILD_TIMEOUT)
+
+    def test_a_freestanding_image_has_nothing_under_it(self) -> None:
+        assert self._tmp
+        out_path = os.path.join(self._tmp.name, "نواة.exe")
+        done = self.build(KERNEL, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        self.assertEqual(import_count(out_path), 0, "الصورة فيها استيرادات")
+        self.assertEqual(text_words(out_path), EXPECTED_TEXT)
+
+    def test_the_entry_point_is_the_kernels_own_start(self) -> None:
+        """No ``__ain_start`` stub: execution begins at the exported symbol.
+
+        ``__ain_trap`` is emitted first, so the entry must point *past* it --
+        at the fourth word, the kernel's own ``wfi``.
+        """
+        assert self._tmp
+        out_path = os.path.join(self._tmp.name, "نواة_بداية.exe")
+        done = self.build(KERNEL, out_path, True)
+        self.assertEqual(done.returncode, 0)
+        with open(out_path, "rb") as handle:
+            image = pe_inspect.parse_pe(handle.read())
+        text = next(s for s in image.sections if s.name == ".text")
+        entry = image.optional.address_of_entry_point
+        self.assertEqual(
+            entry - text.virtual_address,
+            4 * 3,
+            "نقطة البداية مش عند «_start» بتاعة النواة",
+        )
+
+    def test_the_flag_is_not_a_no_op(self) -> None:
+        """Built without the flag, the same source pulls in a whole runtime.
+
+        The flag was once accepted and ignored; this is what says it is not.
+        """
+        assert self._tmp
+        free = os.path.join(self._tmp.name, "free.exe")
+        hosted = os.path.join(self._tmp.name, "hosted.exe")
+        if not os.path.isfile(BOTH_WAYS):
+            self.skipTest("مفيش المصدر اللي بيتبني بالطريقتين")
+        self.assertEqual(self.build(BOTH_WAYS, free, True).returncode, 0)
+        self.assertEqual(self.build(BOTH_WAYS, hosted, False).returncode, 0)
+        self.assertEqual(import_count(free), 0)
+        self.assertGreater(import_count(hosted), 0, "البناء العادي من غير استيرادات؟")
+        self.assertLess(
+            len(text_words(free)),
+            len(text_words(hosted)) // 10,
+            "الصورتين قريبين من بعض؛ يعني الخيار مش بيعمل حاجة",
+        )
+
+    def test_printing_is_a_compile_error_not_a_link_error(self) -> None:
+        """§19: ``اطبع`` freestanding is a *compile* error.
+
+        Before the check it reached the linker and came back as «رمز مش متعرّف
+        في التصحيحات», which names neither the call nor the line.
+        """
+        assert self._tmp
+        if not os.path.isfile(PRINTING):
+            self.skipTest("مفيش برنامج الطباعة")
+        out_path = os.path.join(self._tmp.name, "اطبع.exe")
+        done = self.build(PRINTING, out_path, True)
+        self.assertNotEqual(done.returncode, 0, "«اطبع» عدّت في بناء من غير نظام")
+        stderr = done.stderr.decode("utf-8", "replace")
+        self.assertIn("مش موجودة في البناء من غير نظام تحتك", stderr)
+        self.assertNotIn("رمز مش متعرّف", stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
