@@ -49,6 +49,9 @@ KERNEL = os.path.join(SOURCES, "01_نواة_بتنام.عين")
 PRINTING = os.path.join(SOURCES, "02_اطبع_ممنوعة.عين")
 #: Has both entry points, so the very same file builds hosted and freestanding.
 BOTH_WAYS = os.path.join(SOURCES, "03_نفس_المصدر_بالطريقتين.عين")
+#: A 2 KiB-aligned function, declared *before* ``_start`` and exported too.
+VECTORS = os.path.join(SOURCES, "04_جدول_متجهات.عين")
+BAD_ALIGN = os.path.join(SOURCES, "05_محاذاة_غلط.عين")
 LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
 BUILD_TIMEOUT = 300.0
 
@@ -172,6 +175,71 @@ class Freestanding(unittest.TestCase):
             len(text_words(free)),
             len(text_words(hosted)) // 10,
             "الصورتين قريبين من بعض؛ يعني الخيار مش بيعمل حاجة",
+        )
+
+    def test_a_function_can_be_aligned_for_a_vector_table(self) -> None:
+        """``@محاذاة(٢٠٤٨)`` on a function: ``VBAR_EL1`` requires it (§15).
+
+        The section is page-aligned, so an alignment inside the section is a
+        real alignment in memory.  The padding between functions is ``nop``,
+        not zeros, because it is code.
+        """
+        assert self._tmp
+        if not os.path.isfile(VECTORS):
+            self.skipTest("مفيش برنامج جدول المتجهات")
+        out_path = os.path.join(self._tmp.name, "متجهات.exe")
+        done = self.build(VECTORS, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        text = next(s for s in image.sections if s.name == ".text")
+        start = text.pointer_to_raw_data
+        end = min(start + text.size_of_raw_data, len(data))
+        found = []
+        for offset in range(start, end - 3, 4):
+            word = struct.unpack_from("<I", data, offset)[0]
+            if arm64_decoder.decode(word).mnemonic == "mrs":
+                found.append(text.virtual_address + (offset - start))
+        self.assertEqual(len(found), 1, "الـ«mrs» مش مرة واحدة")
+        self.assertEqual(found[0] % 2048, 0, "الجدول مش متحاذي على ٢٠٤٨")
+
+    def test_the_entry_is_the_export_named_start_not_the_first_one(self) -> None:
+        """§19 names the entry ``_start``; it is not "whichever export is first".
+
+        ``04_جدول_متجهات`` declares and exports the aligned vector table
+        **before** ``_start``, so the older "first export wins" rule would have
+        started the kernel inside its own exception table.
+        """
+        assert self._tmp
+        if not os.path.isfile(VECTORS):
+            self.skipTest("مفيش برنامج جدول المتجهات")
+        out_path = os.path.join(self._tmp.name, "متجهات_بداية.exe")
+        done = self.build(VECTORS, out_path, True)
+        self.assertEqual(done.returncode, 0)
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        text = next(s for s in image.sections if s.name == ".text")
+        entry = image.optional.address_of_entry_point
+        word = struct.unpack_from(
+            "<I", data, text.pointer_to_raw_data + (entry - text.virtual_address)
+        )[0]
+        self.assertEqual(arm64_decoder.disasm(word), "wfi", "البداية مش عند «_start»")
+        self.assertNotEqual(entry % 2048, 0, "البداية وقعت على الجدول المتحاذي")
+
+    def test_a_bad_alignment_is_refused(self) -> None:
+        assert self._tmp
+        if not os.path.isfile(BAD_ALIGN):
+            self.skipTest("مفيش برنامج المحاذاة الغلط")
+        out_path = os.path.join(self._tmp.name, "محاذاة.exe")
+        done = self.build(BAD_ALIGN, out_path, False)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(
+            "محاذاة الدالة لازم قوة اتنين",
+            done.stderr.decode("utf-8", "replace"),
         )
 
     def test_printing_is_a_compile_error_not_a_link_error(self) -> None:
