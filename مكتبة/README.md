@@ -40,6 +40,8 @@ the prelude, not the compiler.**
 | ن٦ | `قاموس.عين` | `مطبوع` for `قاموس[م، ق]` | Part 7 §2 |
 | ن٧ | `ذاكرة.عين`, `نظام.عين` | **`مخصص` is a `صفة`**, not a struct of function pointers; `مخصص_صفحات`, `ساحة` and `نظام.مخصص_عام` implement it, and every `&مخصص` became `&أي مخصص` | Part 7 §6 — the struct was an عين-٠ workaround and `bootstrap/مكتبة٠` keeps it |
 | ن٨ | `نص.عين` | `نص.اقسم(فاصل)` (a `لفّاف_قسمة`), `.عدد_الحروف()`, `نص_مملوك`, `لزّق(أجزاء، فاصل، مخ)` and `مسودة.اقفل()` | Part 7 §3, and Part 5 §17 needs all five |
+| ن٩ | `نص.عين` | **`نص.اقسم_مرة` returns `(نص، نص)؟`**, not `زوج_نص؟` | Part 7 §3 says `(نص، نص)؟`; `زوج_نص` was the عين-٠ stand-in and stays declared for it. Part 5 §12 reads the pair with `فيه((مفتاح، قيمة))` |
+| ن١٠ | `نواة.عين` | **`ترتيب` gets `مطبوع` from `@اشتق(مطبوع)`**, not from a hand-written impl | Part 4 §7: a payload-less variant derives to its own name, which is byte-for-byte what the hand-written one printed — `سجل-الاشتقاق` §5 |
 
 Everything else is byte-identical to `مكتبة٠`, on purpose: the split was meant
 to unblock growth, not to be a rewrite.

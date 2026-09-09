@@ -82,11 +82,17 @@ SKIP_NAMES: set[str] = set()
 SKIP_DIRS = {
     "لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج",
     "اتحادات", "تصدير", "وسائط",
-    "مخصص", "تنسيق", "نصوص", "ربط",
+    "مخصص", "تنسيق", "نصوص", "ربط", "اشتقاق",
 }
 #: ``مترجم/اختبارات/صفات/`` are stage-1 trait programs: they use `صفة`,
 #: `طبّق … على`, bounds and `أي صفة`, which stage 0 does not parse at all.
 #: Stage 1 owns them; ``test_stage1_traits.py`` is their runner.
+#: ``مترجم/اختبارات/اشتقاق/`` are the stage-1 programs for `@اشتق`, the
+#: `جاي_من` conversion trait, `؟` widening a narrow error, patterns nested
+#: more than one level, and inferring a generic type's arguments from a struct
+#: literal -- none of which stage 0 accepts.  ``test_stage1_derive.py`` is
+#: their runner, and its ``Stage0StillRefuses`` asserts every one of those
+#: refusals so this skip stays justified.
 
 
 def flag(value: object) -> str:
