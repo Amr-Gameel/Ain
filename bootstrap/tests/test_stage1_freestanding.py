@@ -52,6 +52,8 @@ BOTH_WAYS = os.path.join(SOURCES, "03_نفس_المصدر_بالطريقتين.�
 #: A 2 KiB-aligned function, declared *before* ``_start`` and exported too.
 VECTORS = os.path.join(SOURCES, "04_جدول_متجهات.عين")
 BAD_ALIGN = os.path.join(SOURCES, "05_محاذاة_غلط.عين")
+#: A hand-written exception handler: save, read ``ESR_EL1``, restore, ``eret``.
+HANDLER = os.path.join(SOURCES, "06_معالج_مقاطعة.عين")
 LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
 BUILD_TIMEOUT = 300.0
 
@@ -240,6 +242,56 @@ class Freestanding(unittest.TestCase):
         self.assertIn(
             "محاذاة الدالة لازم قوة اتنين",
             done.stderr.decode("utf-8", "replace"),
+        )
+
+    def test_a_hand_written_exception_handler_assembles(self) -> None:
+        """Save, read ``ESR_EL1``, restore, ``eret`` -- aligned for ``VBAR_EL1``.
+
+        This is the shape a kernel actually needs, and it exercises the one
+        rule that only holds inside ``@بدون_مقدمة``: ``stp x29, x30,
+        [sp, #-16]!`` moves ``sp``, which an ordinary function may not do
+        because every frame offset the generator emits is sp-relative.
+        ``25_كتابة_راجعة_ممنوعة`` is the other half -- the same line refused in
+        an ordinary function.
+        """
+        assert self._tmp
+        if not os.path.isfile(HANDLER):
+            self.skipTest("مفيش برنامج المعالج")
+        out_path = os.path.join(self._tmp.name, "معالج.exe")
+        done = self.build(HANDLER, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        text = next(s for s in image.sections if s.name == ".text")
+        start = text.pointer_to_raw_data
+        want = "stp x29, x30, [sp, #-16]!"
+        at = None
+        for offset in range(start, start + text.size_of_raw_data - 3, 4):
+            word = struct.unpack_from("<I", data, offset)[0]
+            if arm64_decoder.disasm(word) == want:
+                at = offset
+                break
+        self.assertIsNotNone(at, "مفيش حفظ في المعالج")
+        assert at is not None
+        rva = text.virtual_address + (at - start)
+        self.assertEqual(rva % 2048, 0, "المعالج مش متحاذي لـVBAR_EL1")
+        body = [
+            arm64_decoder.disasm(struct.unpack_from("<I", data, at + 4 * i)[0])
+            for i in range(6)
+        ]
+        self.assertEqual(
+            body,
+            [
+                "stp x29, x30, [sp, #-16]!",
+                "stp x0, x1, [sp, #-16]!",
+                "mrs x0, s3_0_c5_c2_0",
+                "ldp x0, x1, [sp], #16",
+                "ldp x29, x30, [sp], #16",
+                "eret",
+            ],
         )
 
     def test_printing_is_a_compile_error_not_a_link_error(self) -> None:
