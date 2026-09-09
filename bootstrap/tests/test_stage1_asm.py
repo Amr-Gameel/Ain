@@ -60,7 +60,7 @@ ENTRY = os.path.join(STAGE1, "عين.عين")
 TESTS = os.path.join(STAGE1, "اختبارات")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITE = "تجميع"
-FLOOR = 12
+FLOOR = 17
 SOURCE_EXTENSIONS = (".عين", ".ain")
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 60.0
@@ -72,6 +72,8 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("unsafe-required", "محتاج «على مسؤوليتي»"),
     ("type mismatch", "(type mismatch)"),
     ("unimplemented", ": لسه ما اتعملش"),
+    ("not-a-place", "(not an lvalue)"),
+    ("no-such-param", " مفيهاش معامل اسمه "),
 ]
 
 #: What ``01_تعليمات_النظام`` must put in ``.text``, in source order.
@@ -295,6 +297,32 @@ class Stage1InlineAsm(unittest.TestCase):
             normalize(run.stdout.decode("utf-8", "replace")), ["قبل", "بعد"]
         )
         self.assertEqual(run.returncode, 0)
+
+
+    def test_a_clobber_declaration_changes_which_register_is_used(self) -> None:
+        """``يبوظ`` is not decoration: it moves the allocation.
+
+        ``14_يبوظ_بيغيّر_التوزيع`` runs the *same* assembly twice.  The text
+        copies the input to the output and then destroys ``x0``.  Undeclared,
+        the output is allocated ``x0`` and is destroyed -- 999.  Declared as
+        clobbered, the output moves to ``x1`` and survives -- 7.  If the
+        clobber list were ignored, both lines would read 999.
+        """
+        assert self._tmp
+        entry = os.path.join(TESTS, SUITE, "14_يبوظ_بيغيّر_التوزيع.عين")
+        if not os.path.isfile(entry):
+            self.skipTest("مفيش برنامج «يبوظ»")
+        if not can_run():
+            self.skipTest("محتاج ويندوز arm64")
+        out_path = os.path.join(self._tmp.name, "asm_clobber.exe")
+        done = self.stage1_build(entry, out_path)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        run = subprocess.run([out_path], capture_output=True, timeout=RUN_TIMEOUT)
+        self.assertEqual(
+            normalize(run.stdout.decode("utf-8", "replace")), ["999", "7"]
+        )
 
 
 class Stage0StillRefuses(unittest.TestCase):
