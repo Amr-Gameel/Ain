@@ -66,6 +66,8 @@ MIXED_SECTION = os.path.join(SOURCES, "14_قسم_متعارض.عين")
 POINTER_SECTION = os.path.join(SOURCES, "15_قسم_بمؤشرات.عين")
 BOOT_CALLS_AIN = os.path.join(SOURCES, "16_بداية_بتنده_عين.عين")
 VECTOR_TABLE = os.path.join(SOURCES, "17_جدول_متجهات_كامل.عين")
+PURE_RUNTIME = os.path.join(SOURCES, "18_روتينات_صافية.عين")
+EXTERN_CALL = os.path.join(SOURCES, "19_بره_من_غير_نظام.عين")
 
 GLOBAL_LONG_SOURCE = """
 @قسم(".text.vectors")
@@ -612,6 +614,41 @@ class Freestanding(unittest.TestCase):
                 )
         # And the padding really is padding, not silently dropped instructions.
         self.assertGreaterEqual(vect.virtual_size, 16 * 128 - 124)
+
+    def test_the_pure_runtime_helpers_are_emitted(self) -> None:
+        """``أ == ب`` on a string lowers to ``__ain_memeq`` (§19).
+
+        Freestanding builds did not emit the compiler's own byte-loop helpers,
+        so a plain string comparison failed **at link time** with an undefined
+        symbol -- exactly the failure mode this project keeps eliminating.
+        They need no operating system; they are loops over bytes.
+        """
+        assert self._tmp
+        if not os.path.isfile(PURE_RUNTIME):
+            self.skipTest("مفيش برنامج الروتينات")
+        out_path = os.path.join(self._tmp.name, "صافية.exe")
+        done = self.build(PURE_RUNTIME, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:600]
+        )
+        # And no imports crept in with it.
+        self.assertEqual(import_count(out_path), 0, "الروتينات جرّت استيرادات")
+
+    def test_calling_an_extern_without_an_operating_system_is_refused(self) -> None:
+        """A freestanding image has no import table and no loader to fill one.
+
+        Saying so on the line is what lets the library be loaded safely: the
+        leaf that needs the OS is caught when something calls it.
+        """
+        assert self._tmp
+        if not os.path.isfile(EXTERN_CALL):
+            self.skipTest("مفيش برنامج «بره»")
+        out_path = os.path.join(self._tmp.name, "بره.exe")
+        done = self.build(EXTERN_CALL, out_path, True)
+        self.assertNotEqual(done.returncode, 0)
+        stderr = done.stderr.decode("utf-8", "replace")
+        self.assertIn("مفيش استيراد في البناء من غير نظام", stderr)
+        self.assertNotIn("رمز مش متعرّف", stderr)
 
     def test_a_section_name_over_eight_bytes_is_refused(self) -> None:
         """PE section headers hold eight bytes of name and no more.
