@@ -162,12 +162,17 @@ class SymbolTable(unittest.TestCase):
         _, _, found = self.table(self.build("من_غيرها.exe", False))
         self.assertIsNone(found, "الجدول اتطلّع من غير «--رموز»")
 
-    def test_the_table_costs_what_it_should_and_only_in_rdata(self) -> None:
-        """The flag grows ``.rdata`` by the table, and leaves the code alone.
+    def test_the_table_costs_exactly_what_it_should(self) -> None:
+        """``.rdata`` grows by the table and by nothing else.
 
         File size is the wrong thing to measure -- it is rounded up to the file
         alignment, so a small table hides inside the padding and both builds
         come out the same size.  Virtual sizes are exact.
+
+        ``.text`` grows too, but for a different reason: the flag also emits
+        ``__ain_backtrace`` and ``__ain_symbolize``, which is what reads this
+        table.  That growth is bounded here so the flag cannot start dragging
+        in something larger unnoticed.
         """
         _, big, found = self.table(self.build("كبيرة.exe", True))
         _, small, _ = self.table(self.build("صغيرة.exe", False))
@@ -184,6 +189,6 @@ class SymbolTable(unittest.TestCase):
         # Alignment padding before the table can add up to 7 bytes.
         self.assertLessEqual(wanted, grew, "‏.rdata مكبرش بقد الجدول")
         self.assertLess(grew - wanted, 8, "‏.rdata كبر أكتر من الجدول")
-        self.assertEqual(
-            sizes(big)[".text"], sizes(small)[".text"], "«--رموز» غيّرت الكود"
-        )
+        code = sizes(big)[".text"] - sizes(small)[".text"]
+        self.assertGreater(code, 0, "المشّاية ما اتطلّعتش")
+        self.assertLess(code, 1024, "«--رموز» ضيفت كود أكتر من المشّاية بكتير")
