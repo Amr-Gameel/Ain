@@ -344,8 +344,14 @@ _SYSREG_NAMES: Dict[Tuple[int, int, int, int, int], str] = {
 _HINT_NAMES: Dict[int, str] = {
     0: "nop", 1: "yield", 2: "wfe", 3: "wfi", 4: "sev", 5: "sevl", 7: "xpaclri",
     16: "esb", 17: "psb csync", 18: "tsb csync", 20: "csdb",
-    24: "paciaz", 25: "autiaz", 26: "paciasp", 27: "autiasp",
-    28: "pacibz", 29: "autibz", 30: "pacibsp", 31: "autibsp",
+    # The PAC hints are grouped sign-then-authenticate, not interleaved.
+    # This table had them interleaved, and the عين one had the same mistake --
+    # two implementations written from the same wrong memory agree with each
+    # other, so the differential test could never catch it.  Ground truth was
+    # Windows' own arm64 binaries: functions whose .pdata says CR=2 ("return
+    # address signed with pacibsp") start with hint 27, so 27 is pacibsp.
+    24: "paciaz", 25: "paciasp", 26: "pacibz", 27: "pacibsp",
+    28: "autiaz", 29: "autiasp", 30: "autibz", 31: "autibsp",
 }
 
 _BARRIER_OPTIONS: Dict[int, str] = {

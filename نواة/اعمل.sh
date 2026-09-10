@@ -12,7 +12,27 @@
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-نواة.bin}
-qemu=${QEMU:-qemu-system-aarch64}
+
+# مركّب ويندوز بيحط qemu في «Program Files» ومبيحطهوش في PATH، فبندوّر
+# هناك برضه قبل ما نستسلم — نفس اللي بيعمله «test_kernel_qemu.py».
+qemu=${QEMU:-}
+if [ -z "$qemu" ]; then
+    if command -v qemu-system-aarch64 >/dev/null 2>&1; then
+        qemu=qemu-system-aarch64
+    else
+        for dir in "/c/Program Files/qemu" "/c/Program Files (x86)/qemu"; do
+            if [ -x "$dir/qemu-system-aarch64.exe" ]; then
+                qemu="$dir/qemu-system-aarch64.exe"
+                break
+            fi
+        done
+    fi
+fi
+if [ -z "$qemu" ]; then
+    echo "مفيش qemu-system-aarch64 — ركّبه أو حط مكانه في QEMU=" >&2
+    exit 1
+fi
+
 "${AIN:-ع}" ابني "$root/نواة/بداية.عين" \
     --مكتبة "$root/مكتبة" --ناتج "$out" \
     --خام --أساس_الصورة 1074266112
