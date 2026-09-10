@@ -193,6 +193,25 @@ def run(path: str):
     return subprocess.run([path], capture_output=True, timeout=60)
 
 
+#: What the program is *meant* to be, instruction by instruction.  Written from
+#: the intent above, not read back off the encoder -- so a wrong encoding fails
+#: here rather than being blessed.
+INTENDED = [
+    ("sub",  "rsp, 0x38"),
+    ("mov",  "ecx, 0xfffffff5"),          # STD_OUTPUT_HANDLE = -11
+    ("call", None),                       # [rip+disp] -- displacement varies
+    ("mov",  "rcx, rax"),
+    ("lea",  None),                       # rdx, [rip+disp] -- the message
+    ("mov",  "r8d, 0x12"),                # len(MESSAGE)
+    ("lea",  "r9, [rsp + 0x28]"),
+    ("mov",  "qword ptr [rsp + 0x20], 0"),
+    ("call", None),
+    ("mov",  "ecx, 0x2a"),                # EXIT_CODE = 42
+    ("call", None),
+    ("int3", ""),
+]
+
+
 class SmokeX64PE(unittest.TestCase):
     """The image loads, prints what it should, and exits with what it should."""
 
@@ -210,6 +229,44 @@ class SmokeX64PE(unittest.TestCase):
         self.assertEqual(parsed.machine_name, "AMD64")
         self.assertIn(".text", [s.name for s in parsed.sections])
         self.assertIn(".rdata", [s.name for s in parsed.sections])
+
+    def test_capstone_reads_back_what_was_meant(self) -> None:
+        """A second witness, independent of the CPU and of this file.
+
+        Running the program proves the encodings work; it does not prove they
+        encode what was *intended*.  A wrong-but-valid instruction could still
+        happen to produce the right output.  Capstone is a disassembler nobody
+        here wrote, and the expected sequence above is written from intent --
+        so the two have to agree about every field, not just the outcome.
+
+        Skipped when capstone is not installed; nothing else needs it.
+        """
+        try:
+            from capstone import Cs, CS_ARCH_X86, CS_MODE_64
+        except ImportError:
+            raise unittest.SkipTest("مفيش capstone")
+        import pe_inspect
+
+        with open(self._image, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        text = next(s for s in image.sections if s.name == ".text")
+        start = text.pointer_to_raw_data
+        code = data[start:start + text.virtual_size]
+        base = image.optional.image_base + text.virtual_address
+
+        seen = [
+            (ins.mnemonic, ins.op_str)
+            for ins in Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, base)
+        ]
+        self.assertEqual(
+            len(seen), len(INTENDED),
+            "عدد التعليمات مختلف: %s" % seen,
+        )
+        for (want_m, want_ops), (got_m, got_ops) in zip(INTENDED, seen):
+            self.assertEqual(got_m, want_m, "الاسم مختلف: %s" % (seen,))
+            if want_ops is not None:
+                self.assertEqual(got_ops, want_ops, "المعاملات مختلفة")
 
     def test_it_prints_and_exits(self) -> None:
         """The encodings are right because the CPU says so.
