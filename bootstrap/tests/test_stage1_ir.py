@@ -95,6 +95,23 @@ SAME_EITHER_WAY = {
     رجّع مجموع
 }
 """,
+    "نداءات": """
+دالة زود(أ: ص٣٢، ب: ص٣٢): ص٣٢ { رجّع أ + ب }
+
+دالة مضاعف(ن: ص٣٢): ص٣٢ { رجّع زود(ن، ن) }
+
+دالة تراكم(ن: ص٣٢): ص٣٢ {
+    حط مجموع: ص٣٢ = ٠
+    حط ي: ص٣٢ = ٠
+    طول ما ي < ن {
+        مجموع = زود(مجموع، مضاعف(ي))
+        ي = ي + ١
+    }
+    رجّع مجموع
+}
+
+دالة ابدأ(): ص٣٢ { رجّع تراكم(٧) }
+""",
     # عين traps on overflow (Part 4 §4).  The trap index has to travel in the
     # IR: without it the selector would emit a bare ``add`` and the program
     # would carry on with a wrapped value -- a change in meaning, in silence.
@@ -174,11 +191,13 @@ class SelectedFromIR(unittest.TestCase):
         that refuses to build.
         """
         assert self._exe and self._tmp
-        src = os.path.join(self._tmp.name, "نداء.عين")
+        # Direct calls are selected now; a *builtin* call is not.  This test
+        # has to keep naming something genuinely unsupported, or it stops
+        # testing anything.
+        src = os.path.join(self._tmp.name, "مدمج.عين")
         with open(src, "w", encoding="utf-8") as handle:
-            handle.write("دالة تلاتة(): ص٣٢ = ٣" + NEWLINE + NEWLINE
-                         + "دالة ابدأ(): ص٣٢ { رجّع تلاتة() }" + NEWLINE)
-        out = os.path.join(self._tmp.name, "نداء.exe")
+            handle.write("دالة ابدأ() { اطبع(\"أهلا\") }" + NEWLINE)
+        out = os.path.join(self._tmp.name, "مدمج.exe")
         done = subprocess.run(
             [self._exe, "ابني", src, "--مكتبة", LIBRARY, "--من_غير_مكتبة",
              "--من_التمثيل", "--ناتج", out],
