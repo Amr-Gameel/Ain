@@ -65,6 +65,8 @@ class KernelBoots(unittest.TestCase):
     _exe: str | None = None
     _tmp: tempfile.TemporaryDirectory | None = None
     _output: str = ""
+    _qemu: str | None = None
+    _image: str | None = None
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -95,16 +97,26 @@ class KernelBoots(unittest.TestCase):
                 + done.stderr.decode("utf-8", "replace")[:2000]
             )
 
-        argv = [qemu, "-machine", "virt", "-cpu", "cortex-a72",
-                "-nographic", "-kernel", image]
-        # The kernel halts in `wfi` and never exits, so the timeout *is* the
-        # end of the run; the output produced before it is what we check.
+        cls._qemu = qemu
+        cls._image = image
+        cls._output = cls.boot()
+
+    @classmethod
+    def boot(cls, extra: list[str] | None = None) -> str:
+        """Run the kernel and return what it said over the UART.
+
+        It halts in ``wfi`` and never exits, so the timeout *is* the end of
+        the run and the output produced before it is what we read.
+        """
+        assert cls._qemu and cls._image
+        argv = [cls._qemu, "-machine", "virt", "-cpu", "cortex-a72",
+                "-nographic", "-kernel", cls._image] + list(extra or ())
         try:
             ran = subprocess.run(argv, capture_output=True, timeout=BOOT_SECONDS)
             raw = ran.stdout
         except subprocess.TimeoutExpired as expired:
             raw = expired.stdout or b""
-        cls._output = raw.decode("utf-8", "replace")
+        return raw.decode("utf-8", "replace")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -127,6 +139,26 @@ class KernelBoots(unittest.TestCase):
         """
         self.assertIn("الذاكرة الافتراضية اشتغلت.", self._output)
         self.assertIn("SCTLR_EL1.M = 1", self._output)
+
+    def test_the_kernel_reads_its_memory_from_the_device_tree(self) -> None:
+        """RAM size is discovered, not assumed.
+
+        QEMU hands a flattened device tree in ``x0`` (the arm64 Linux boot
+        protocol), and the kernel walks it: header magic, the struct block's
+        tokens, the ``memory`` node, its ``reg`` property.  Everything in a
+        DTB is big-endian, so every read is byte-swapped by hand.
+
+        Booting once and seeing "128 MiB" would prove nothing -- that is
+        QEMU's default, and a hardcoded constant would look identical.  So the
+        machine is given a *different* amount and the kernel must report that
+        instead.
+        """
+        self.assertIn("الرام: 0x0000000040000000", self._output)
+        self.assertIn("وحجمها 0x0000000008000000", self._output)   # 128 MiB
+
+        bigger = self.boot(["-m", "256"])
+        self.assertIn("وحجمها 0x0000000010000000", bigger)         # 256 MiB
+        self.assertNotIn("وحجمها 0x0000000008000000", bigger)
 
     def test_a_hardware_interrupt_is_taken_and_returned_from(self) -> None:
         """The timer fires, ``@نداء(مقاطعة)`` handles it, and control resumes.
