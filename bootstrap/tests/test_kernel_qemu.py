@@ -150,16 +150,30 @@ class KernelBoots(unittest.TestCase):
             self.assertIn(tick, self._output)
         self.assertIn("تلات دقّات وصلوا.", self._output)
 
-    def test_an_unmapped_address_faults_with_the_right_cause(self) -> None:
-        """The proof that translation is live, not merely enabled.
+    def test_a_read_only_page_is_enforced_by_the_hardware(self) -> None:
+        """Reading the protected block works; writing to it faults.
 
-        Only the first two gigabytes are mapped, so ``0x80000000`` has no
-        translation.  With the MMU off that access would go through silently.
-        ``EC = 0x25`` is a data abort from the current exception level, the
-        low ISS bits say *translation fault, level 1*, and ``FAR_EL1`` holds
-        the exact address -- all read by the kernel's own handler.
+        The page tables are two levels deep -- a table descriptor at level 1
+        pointing at 512 two-megabyte blocks at level 2 -- and the tables
+        themselves come out of the kernel's own page allocator.  One block is
+        mapped ``AP=10``, read-only at EL1.
+
+        ``ESR_EL1 = 0x9600004E`` says three separate things at once, which is
+        why it is asserted whole rather than by parts:
+
+        * ``EC = 0x25`` -- data abort taken from the current exception level;
+        * ``WnR`` (bit 6) set -- it was a *write* that faulted, so the read
+          before it really did succeed;
+        * ``DFSC = 0b001110`` -- **permission** fault at **level 2**.
+
+        That last one is the interesting part.  A permission fault at level 2
+        can only be reported if the walk descended a level-1 table descriptor
+        and found a level-2 block -- so it proves the translation is real, not
+        merely that ``SCTLR_EL1.M`` is set.  A translation fault would have
+        proved much less.
         """
+        self.assertIn("قرينا من المنطقة المحمية، عدّت.", self._output)
         self.assertIn("!! استثناء", self._output)
-        self.assertIn("ESR_EL1 = 0x0000000096000005", self._output)
+        self.assertIn("ESR_EL1 = 0x000000009600004e", self._output)
         self.assertIn("(EC = 0x0000000000000025)", self._output)
-        self.assertIn("FAR_EL1 = 0x0000000080000000", self._output)
+        self.assertIn("FAR_EL1 = 0x0000000040400000", self._output)
