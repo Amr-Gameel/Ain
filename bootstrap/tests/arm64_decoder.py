@@ -353,6 +353,13 @@ _BARRIER_OPTIONS: Dict[int, str] = {
     7: "nsh", 6: "nshst", 5: "nshld", 3: "osh", 2: "oshst", 1: "oshld",
 }
 
+#: ``MSR <field>, #imm`` fields, by (op1, op2).  Only the two the project has
+#: needed; anything else decodes to a generic name rather than to a guess.
+_PSTATE_FIELDS: Dict[Tuple[int, int], str] = {
+    (3, 6): "daifset",
+    (3, 7): "daifclr",
+}
+
 _EXCEPTION_NAMES: Dict[Tuple[int, int], str] = {
     (0, 1): "svc", (0, 2): "hvc", (0, 3): "smc",
     (1, 0): "brk", (2, 0): "hlt",
@@ -429,6 +436,15 @@ def _branch_sys(w: int) -> Optional[Decoded]:
             if l_bit:
                 return Decoded("mrs", ops, "mrs %s, %s" % (xreg(rt, True), name))
             return Decoded("msr", ops, "msr %s, %s" % (name, xreg(rt, True)))
+        if l_bit == 0 and sop0 == 0 and crn == 4 and rt == 0b11111:
+            # MSR (immediate): a small value written into a PSTATE field.  The
+            # value lives in CRm; op1 and op2 pick the field.
+            ops = {"op1": op1, "crm": crm, "op2": op2}
+            field = _PSTATE_FIELDS.get((op1, op2))
+            if field is None:
+                return Decoded("msr", ops,
+                               "msr pstate_%d_%d, #%d" % (op1, op2, crm))
+            return Decoded("msr", ops, "msr %s, #%d" % (field, crm))
         if sop0 == 1:
             # SYS / SYSL -- the same encoding with op0 == 1.  TLBI, DC, IC and
             # AT are all aliases of SYS; this decodes only the raw form and

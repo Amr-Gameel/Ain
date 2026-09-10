@@ -68,6 +68,7 @@ BOOT_CALLS_AIN = os.path.join(SOURCES, "16_بداية_بتنده_عين.عين")
 VECTOR_TABLE = os.path.join(SOURCES, "17_جدول_متجهات_كامل.عين")
 PURE_RUNTIME = os.path.join(SOURCES, "18_روتينات_صافية.عين")
 LIBRARY_OK = os.path.join(SOURCES, "20_المكتبة_شغّالة.عين")
+PSTATE_FIELD = os.path.join(SOURCES, "21_حقل_حالة.عين")
 
 SHADOW_SOURCE = """
 @تصدير @اسم("_start")
@@ -704,6 +705,36 @@ class Freestanding(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         stderr = done.stderr.decode("utf-8", "replace")
         self.assertIn("زي اسم وحدة في المكتبة القياسية", stderr)
+
+    def test_msr_writes_an_immediate_into_a_pstate_field(self) -> None:
+        """``msr daifclr, #2`` -- unmasking interrupts in one instruction.
+
+        This is a different encoding from ``msr <sysreg>, Xt``: ``op0`` is
+        zero, the value sits in ``CRm``, and ``Rt`` is fixed at ``11111``.
+        ``0xD50342FF`` is a well-known constant in arm64 boot code, which
+        makes it a usable landmark -- but the word is still decoded rather
+        than compared to a literal, by a disassembler written from the manual.
+        """
+        assert self._tmp
+        if not os.path.isfile(PSTATE_FIELD):
+            self.skipTest("مفيش برنامج حقل الحالة")
+        out_path = os.path.join(self._tmp.name, "حالة.exe")
+        done = self.build(PSTATE_FIELD, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
+        )
+        with open(out_path, "rb") as handle:
+            data = handle.read()
+        image = pe_inspect.parse_pe(data)
+        text = next(s for s in image.sections if s.name == ".text")
+        entry = image.optional.address_of_entry_point
+        start = text.pointer_to_raw_data + (entry - text.virtual_address)
+        words = [struct.unpack_from("<I", data, start + i)[0] for i in range(0, 8, 4)]
+        self.assertEqual(
+            [arm64_decoder.disasm(w) for w in words],
+            ["msr daifset, #2", "msr daifclr, #2"],
+        )
+        self.assertEqual(words[1], 0xD50342FF)
 
     def test_a_section_name_over_eight_bytes_is_refused(self) -> None:
         """PE section headers hold eight bytes of name and no more.
