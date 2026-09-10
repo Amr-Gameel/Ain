@@ -156,6 +156,54 @@ SAME_EITHER_WAY = {
     رجّع عد
 }
 """,
+    # ``و`` and ``أو`` short-circuit (Part 4 §4): the right side is not
+    # evaluated at all once the left decides it.  The dividing-by-zero right
+    # sides are the oracle -- an implementation that evaluated them would
+    # trap, not merely return a different number.  They also proved that
+    # ``لو``'s *condition* was never being lowered: it reached instruction
+    # selection as a ``و_منطقي``, far from its cause.
+    "تقصير": """
+دالة ابدأ(): ص٣٢ {
+    حط ص_: ص٣٢ = ٠
+    حط ن: ص٣٢ = ٠
+    لو ص_ ≠ ٠ و ١٠ / ص_ > ٢ { ن += ١ }
+    لو ص_ == ٠ أو ١٠ / ص_ > ٢ { ن += ٢ }
+    حط أ: منطقي = صح و غلط
+    حط ب: منطقي = غلط أو صح
+    لو مش أ { ن += ٤ }
+    لو ب { ن += ٨ }
+    رجّع ن
+}
+""",
+    # Bitwise operators, compound assignment, ``على مسؤوليتي``, ``لحد ما``,
+    # ``لف`` and casts -- one batch, checked as one program.
+    "دفعة": """
+دالة ابدأ(): ص٣٢ {
+    حط أ: ص٣٢ = ٦
+    أ += ٥
+    أ -= ١
+    أ *= ٣
+    أ /= ٢
+    أ |= ١
+    أ &= ٦٣
+    أ ^= ٤
+    أ <<= ١
+    أ >>= ٢
+    حط ب: ص٣٢ = (أ & ١٢) | ٣
+    ب = (ب ^ ١) << ٢ >> ١
+    على مسؤوليتي { ب += ١ }
+    حط ج: ص٣٢ = ٠
+    لحد ما ج >= ٤ { ج += ١ }
+    حط د: ص٣٢ = ٠
+    لف {
+        د += ١
+        لو د == ٣ { اخرج }
+    }
+    حط ه: ص٦٤ = ٣٠٠
+    حط و_: ص٣٢ = ((ه % ١٠٠) زي ص٨) زي ص٣٢
+    رجّع أ + ب + ج + د + و_ + (-٢) + (~٣ + ٤)
+}
+""",
     # ``كمّل الصفوف`` has to reach the *outer* loop's start, not the inner
     # one's -- the mirror of the break case, and a different label on the
     # lowering side (``البداية`` not ``النهاية``).
