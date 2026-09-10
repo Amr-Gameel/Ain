@@ -36,6 +36,7 @@ STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 BUILD_TIMEOUT = 600.0
+NEWLINE = chr(10)
 
 #: A loop, an accumulator, a comparison, a call and an ``if`` -- every
 #: construct the builder claims to handle, and nothing it does not.
@@ -59,6 +60,132 @@ SOURCE = """
 UNKNOWN = re.compile(r"؛ عقد ما اتعرفتش: (\d+)")
 STRAY = re.compile(r"؛ قفزات تايهة: (\d+)")
 ABOVE = re.compile(r"؛ عمليات فوق مستواها: (\d+)")
+
+
+#: Programs the IR path can compile end to end today.  Each one must behave
+#: **identically** whether the body came from the AST or from the IR -- same
+#: stdout, same exit code.  Behaviour, not bytes: the IR path deliberately
+#: emits fewer instructions (10 against 15 on a trivial function), so byte
+#: equality would mean forcing the redundant spills back in.
+SAME_EITHER_WAY = {
+    "ثابت": """
+دالة ابدأ(): ص٣٢ {
+    حط س: ص٣٢ = ٤٢
+    رجّع س
+}
+""",
+    "حساب": """
+دالة ابدأ(): ص٣٢ {
+    حط أ: ص٣٢ = ١٠
+    حط ب: ص٣٢ = ٣
+    حط ج: ص٣٢ = أ * ب
+    حط د: ص٣٢ = ج - ٨
+    لو د > ٥٠ { رجّع ١ }
+    رجّع د
+}
+""",
+    "حلقة": """
+دالة ابدأ(): ص٣٢ {
+    حط مجموع: ص٣٢ = ٠
+    حط ي: ص٣٢ = ٠
+    طول ما ي < ١٠ {
+        مجموع = مجموع + ي
+        ي = ي + ١
+    }
+    رجّع مجموع
+}
+""",
+    # عين traps on overflow (Part 4 §4).  The trap index has to travel in the
+    # IR: without it the selector would emit a bare ``add`` and the program
+    # would carry on with a wrapped value -- a change in meaning, in silence.
+    "فيضان": """
+دالة ابدأ(): ص٣٢ {
+    حط أ: ص٣٢ = ٢٠٠٠٠٠٠٠٠٠
+    حط ب: ص٣٢ = أ + أ
+    رجّع ب
+}
+""",
+}
+
+
+class SelectedFromIR(unittest.TestCase):
+    """``--من_التمثيل``: the body is generated from the IR, not the AST."""
+
+    maxDiff = None
+    _tmp: tempfile.TemporaryDirectory | None = None
+    _exe: str | None = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not os.path.isfile(ENTRY):
+            raise unittest.SkipTest("مفيش %s" % ENTRY)
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-select-")
+        exe = os.path.join(cls._tmp.name, "عين١.exe")
+        ok, text = stage0_build(ENTRY, exe)
+        if not ok:
+            raise AssertionError("مترجم المرحلة ١ مش بيترجم: %s" % text)
+        cls._exe = exe
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def build_and_run(self, name: str, source: str, from_ir: bool):
+        """``(exit code, stdout)``; asserts the build actually produced a file.
+
+        The output path is removed first.  Without that, a failed build leaves
+        the previous program in place and the runner reports *its* result --
+        which looked like a pass while the compile had actually failed.
+        """
+        assert self._exe and self._tmp
+        src = os.path.join(self._tmp.name, name + ".عين")
+        out = os.path.join(self._tmp.name, name + ("-ir" if from_ir else "") + ".exe")
+        with open(src, "w", encoding="utf-8") as handle:
+            handle.write(source)
+        if os.path.exists(out):
+            os.remove(out)
+        argv = [self._exe, "ابني", src, "--مكتبة", LIBRARY, "--من_غير_مكتبة",
+                "--ناتج", out]
+        if from_ir:
+            argv.append("--من_التمثيل")
+        built = subprocess.run(argv, capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(
+            built.returncode, 0,
+            "الترجمة وقعت (%s): %s"
+            % (name, built.stderr.decode("utf-8", "replace")),
+        )
+        self.assertTrue(os.path.exists(out), "مفيش ملف ناتج (%s)" % name)
+        ran = subprocess.run([out], capture_output=True, timeout=60)
+        return ran.returncode, ran.stdout
+
+    def test_the_ir_path_behaves_exactly_like_the_ast_path(self) -> None:
+        for name, source in SAME_EITHER_WAY.items():
+            with self.subTest(name):
+                plain = self.build_and_run(name, source, False)
+                from_ir = self.build_and_run(name, source, True)
+                self.assertEqual(from_ir, plain, "‏%s اختلف" % name)
+
+    def test_the_ir_path_refuses_what_it_cannot_select(self) -> None:
+        """An unsupported construct is a compile error, not wrong code.
+
+        A selector that quietly emitted nothing for a call would produce a
+        program that runs and returns a wrong answer -- far worse than one
+        that refuses to build.
+        """
+        assert self._exe and self._tmp
+        src = os.path.join(self._tmp.name, "نداء.عين")
+        with open(src, "w", encoding="utf-8") as handle:
+            handle.write("دالة تلاتة(): ص٣٢ = ٣" + NEWLINE + NEWLINE
+                         + "دالة ابدأ(): ص٣٢ { رجّع تلاتة() }" + NEWLINE)
+        out = os.path.join(self._tmp.name, "نداء.exe")
+        done = subprocess.run(
+            [self._exe, "ابني", src, "--مكتبة", LIBRARY, "--من_غير_مكتبة",
+             "--من_التمثيل", "--ناتج", out],
+            capture_output=True, timeout=BUILD_TIMEOUT,
+        )
+        self.assertNotEqual(done.returncode, 0, "المفروض يرفض النداء")
+        self.assertIn("اختيار", done.stderr.decode("utf-8", "replace"))
 
 
 class IntermediateRepresentation(unittest.TestCase):
