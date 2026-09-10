@@ -128,6 +128,28 @@ class KernelBoots(unittest.TestCase):
         self.assertIn("الذاكرة الافتراضية اشتغلت.", self._output)
         self.assertIn("SCTLR_EL1.M = 1", self._output)
 
+    def test_a_hardware_interrupt_is_taken_and_returned_from(self) -> None:
+        """The timer fires, ``@نداء(مقاطعة)`` handles it, and control resumes.
+
+        This is the first time the kernel touches a real device.  The chain is
+        long and every link is load-bearing: the GIC is programmed over MMIO,
+        the virtual timer is armed from ``CNTFRQ_EL0``, ``DAIF`` is unmasked,
+        entry 5 of the vector table (current EL, ``SP_ELx``, IRQ) branches to a
+        عين function, the compiler writes the register save/restore and the
+        ``eret`` around it, and the handler acknowledges through ``GICC_IAR``
+        and ``GICC_EOIR`` so the next one can arrive.
+
+        Three ticks rather than one: a single tick could be an interrupt that
+        fired and never returned properly.  Three means ``eret`` put the world
+        back each time, and the main loop's ``wfi`` woke and re-slept.
+
+        The line after them is what proves the return: ordinary عين code
+        running again, after the handler.
+        """
+        for tick in ("دقّة 1", "دقّة 2", "دقّة 3"):
+            self.assertIn(tick, self._output)
+        self.assertIn("تلات دقّات وصلوا.", self._output)
+
     def test_an_unmapped_address_faults_with_the_right_cause(self) -> None:
         """The proof that translation is live, not merely enabled.
 
