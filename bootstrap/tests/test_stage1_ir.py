@@ -204,6 +204,109 @@ SAME_EITHER_WAY = {
     رجّع أ + ب + ج + د + و_ + (-٢) + (~٣ + ٤)
 }
 """,
+    # Structs, fields, and assignment into a field.  A field at offset 0 has
+    # the *same address* as its containing slot, so the selector's local
+    # fast path loaded the whole struct as if it were the field's type.
+    "هياكل": """
+نوع نقطة { س: ص٣٢ ، ص_: ص٣٢ }
+نوع خط { بداية: نقطة ، نهاية: نقطة }
+
+دالة ابدأ(): ص٣٢ {
+    حط ن = نقطة { س: ٣، ص_: ٤ }
+    ن.س = ن.س + ١٠
+    ن.ص_ += ٥
+    حط خ = خط { بداية: ن، نهاية: نقطة { س: ١، ص_: ٢ } }
+    خ.نهاية.س = خ.بداية.س + خ.نهاية.ص_
+    رجّع خ.نهاية.س + ن.ص_
+}
+""",
+    # Arrays: literals, indexing, indexing a struct element, and ``&م[٠]``.
+    "فهرسة": """
+نوع خانة { أ: ص٣٢ ، ب: ص٣٢ }
+
+دالة ابدأ(): ص٣٢ {
+    حط م: [٥]ص٣٢ = [١، ٢، ٣، ٤، ٥]
+    حط مج: ص٣٢ = ٠
+    حط ي: مقاس = ٠
+    طول ما ي < ٥ {
+        مج += م[ي]
+        ي += ١
+    }
+    م[٢] = ١٠٠
+    مج += م[٢]
+    حط ه: [٣]خانة = [خانة{أ:١،ب:٢}، خانة{أ:٣،ب:٤}، خانة{أ:٥،ب:٦}]
+    ه[١].أ = ٢٠
+    مج += ه[١].أ + ه[٢].ب
+    خلي ر = &م[٠]
+    مج += *ر
+    رجّع مج
+}
+""",
+    # Bounds checks are part of what indexing *means* (Part 4 §6), not an
+    # optimisation to be skipped.  Both paths must trap, in the same place.
+    "حدود": """
+دالة ابدأ(): ص٣٢ {
+    حط م: [٣]ص٣٢ = [١، ٢، ٣]
+    حط ي: مقاس = ٥
+    رجّع م[ي]
+}
+""",
+    # A method call passes its receiver as argument zero.  The receiver lives
+    # in the *resolution*, not in the argument list, so a builder that read
+    # only the argument list dropped it -- and reported nothing.  This
+    # returned 3469613369 instead of 12.
+    #
+    # It also covers a typed dereference: ``&ده`` is a reference, and the
+    # load that unwraps it had no type, so the selector emitted nothing for
+    # it and read the reference's own bytes as the integer.
+    "طرق": """
+نوع عدّاد { القيمة: ص٣٢ }
+
+طبّق على عدّاد {
+    دالة زود(&ده، كام: ص٣٢) { ده.القيمة += كام }
+    دالة اقرا(ده): ص٣٢ { رجّع ده.القيمة }
+}
+
+دالة ابدأ(): ص٣٢ {
+    حط ع = عدّاد { القيمة: ٧ }
+    ع.زود(٥)
+    رجّع ع.اقرا()
+}
+""",
+    # Enum variants, and a function used as a value then called indirectly.
+    # Comparing two unions compares tags -- and the selector was passing the
+    # *result* type (منطقي, one byte) as the operand type, so every union
+    # comparison was decided on a single byte.
+    "احتمالات": """
+نوع لون { يا أحمر = ١ يا أخضر = ٢ يا أزرق = ٤ }
+
+دالة زود(أ: ص٣٢): ص٣٢ { رجّع أ + ١ }
+
+دالة ابدأ(): ص٣٢ {
+    حط ل = لون.أخضر
+    حط ن: ص٣٢ = ٠
+    لو ل == لون.أخضر { ن += ١٠ }
+    لو ل == لون.أحمر { ن += ١٠٠ }
+    ل = لون.أزرق
+    لو ل == لون.أزرق { ن += ٥ }
+    خلي د = زود
+    ن = د(ن)
+    رجّع ن
+}
+""",
+    # Arguments are stored at the *parameter's* width, not the expression's.
+    "وسايط": """
+دالة كبير(أ: ص٦٤، ب: ص٦٤): ص٦٤ { رجّع أ * ١٠٠٠ + ب }
+دالة صغير(أ: ص٨): ص٣٢ { رجّع (أ زي ص٣٢) + ١ }
+
+دالة ابدأ(): ص٣٢ {
+    حط س: ص٣٢ = ٧
+    حط ن = كبير(س زي ص٦٤، ٣)
+    حط ب: ص٨ = ٥
+    ن += (صغير(ب) زي ص٦٤)
+    رجّع (ن % ١٠٠٠٠) زي ص٣٢
+}
+""",
     # ``كمّل الصفوف`` has to reach the *outer* loop's start, not the inner
     # one's -- the mirror of the break case, and a different label on the
     # lowering side (``البداية`` not ``النهاية``).
