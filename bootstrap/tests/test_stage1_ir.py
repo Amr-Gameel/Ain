@@ -186,25 +186,41 @@ class SelectedFromIR(unittest.TestCase):
     def test_the_ir_path_refuses_what_it_cannot_select(self) -> None:
         """An unsupported construct is a compile error, not wrong code.
 
-        A selector that quietly emitted nothing for a call would produce a
-        program that runs and returns a wrong answer -- far worse than one
-        that refuses to build.
+        A selector that quietly emitted nothing would produce a program that
+        runs and returns a wrong answer -- far worse than one that refuses to
+        build.  That is not hypothetical here: an earlier version returned a
+        union in ``x0`` alone, so a program whose entry point failed exited
+        with the right code and printed no error at all.
+
+        **This test is expected to fail as coverage grows**, and that is the
+        point of it: when the construct it names starts working, retarget it
+        at something still unsupported rather than deleting it.  It has been
+        retargeted twice already -- from a direct call, then from ``اطبع``.
+        Floats are the current choice because the selector has no floating
+        point at all.
         """
         assert self._exe and self._tmp
         # Direct calls are selected now; a *builtin* call is not.  This test
         # has to keep naming something genuinely unsupported, or it stops
         # testing anything.
-        src = os.path.join(self._tmp.name, "مدمج.عين")
+        src = os.path.join(self._tmp.name, "عشري.عين")
         with open(src, "w", encoding="utf-8") as handle:
-            handle.write("دالة ابدأ() { اطبع(\"أهلا\") }" + NEWLINE)
-        out = os.path.join(self._tmp.name, "مدمج.exe")
+            handle.write("دالة ابدأ(): ص٣٢ {" + NEWLINE
+                         + "    حط س: ع٦٤ = ١٫٥" + NEWLINE
+                         + "    لو س > ١٫٠ { رجّع ١ }" + NEWLINE
+                         + "    رجّع ٠" + NEWLINE + "}" + NEWLINE)
+        out = os.path.join(self._tmp.name, "عشري.exe")
         done = subprocess.run(
             [self._exe, "ابني", src, "--مكتبة", LIBRARY, "--من_غير_مكتبة",
              "--من_التمثيل", "--ناتج", out],
             capture_output=True, timeout=BUILD_TIMEOUT,
         )
-        self.assertNotEqual(done.returncode, 0, "المفروض يرفض النداء")
-        self.assertIn("اختيار", done.stderr.decode("utf-8", "replace"))
+        self.assertNotEqual(done.returncode, 0, "المفروض يرفض العشري")
+        text = done.stderr.decode("utf-8", "replace")
+        self.assertTrue(
+            "اختيار" in text or "التمثيل" in text,
+            "الرفض المفروض يقول السبب: %s" % text,
+        )
 
 
 class IntermediateRepresentation(unittest.TestCase):
