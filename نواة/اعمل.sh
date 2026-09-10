@@ -13,7 +13,7 @@ set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-نواة.bin}
 qemu=${QEMU:-qemu-system-aarch64}
-"${AIN:-ع}" ابني "$root/نواة/نواة.عين" \
+"${AIN:-ع}" ابني "$root/نواة/بداية.عين" \
     --مكتبة "$root/مكتبة" --ناتج "$out" \
     --خام --أساس_الصورة 1074266112
 exec "$qemu" -machine virt -cpu cortex-a72 -nographic -kernel "$out"

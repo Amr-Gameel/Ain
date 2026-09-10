@@ -33,7 +33,7 @@ from test_spec_samples import stage0_build  # noqa: E402
 STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
-KERNEL = os.path.join(PROJECT, "نواة", "نواة.عين")
+KERNEL = os.path.join(PROJECT, "نواة", "بداية.عين")
 
 #: Where ``-kernel`` puts a raw image on ``-machine virt``, established with
 #: ``-d in_asm`` rather than taken from documentation.

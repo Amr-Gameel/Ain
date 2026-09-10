@@ -67,6 +67,13 @@ POINTER_SECTION = os.path.join(SOURCES, "15_قسم_بمؤشرات.عين")
 BOOT_CALLS_AIN = os.path.join(SOURCES, "16_بداية_بتنده_عين.عين")
 VECTOR_TABLE = os.path.join(SOURCES, "17_جدول_متجهات_كامل.عين")
 PURE_RUNTIME = os.path.join(SOURCES, "18_روتينات_صافية.عين")
+LIBRARY_OK = os.path.join(SOURCES, "20_المكتبة_شغّالة.عين")
+
+SHADOW_SOURCE = """
+@تصدير @اسم("_start")
+@بدون_مقدمة
+على مسؤوليتي دالة ابدأ() { @تجميع("wfi") }
+"""
 EXTERN_CALL = os.path.join(SOURCES, "19_بره_من_غير_نظام.عين")
 
 GLOBAL_LONG_SOURCE = """
@@ -649,6 +656,54 @@ class Freestanding(unittest.TestCase):
         stderr = done.stderr.decode("utf-8", "replace")
         self.assertIn("مفيش استيراد في البناء من غير نظام", stderr)
         self.assertNotIn("رمز مش متعرّف", stderr)
+
+    def test_the_standard_library_works_without_an_operating_system(self) -> None:
+        """``--بدون_نظام`` no longer throws the whole library away (§19).
+
+        It used to disable ``مكتبة`` wholesale, so even ``نص.بايتات()`` was
+        gone and a kernel had to walk ``س.مؤشر`` by hand.  Only two leaves
+        touch the OS -- UTF-16 conversion in ``نص`` and the default allocator
+        in ``ذاكرة`` -- and both are caught where they are *used*, because
+        calling a ``بره`` function freestanding is a compile error.
+
+        Enabling it was blocked for a long time by what looked like a
+        layout-sensitive memory bug.  It was not: the kernel's file was
+        ``نواة/نواة.عين``, and ``مكتبة/نواة.عين`` is the prelude, so the
+        loader's already-seen set made the kernel's own module vanish without
+        a word.  See ``test_a_module_may_not_shadow_a_library_module``.
+        """
+        assert self._tmp
+        if not os.path.isfile(LIBRARY_OK):
+            self.skipTest("مفيش برنامج المكتبة")
+        out_path = os.path.join(self._tmp.name, "مكتبة.exe")
+        done = self.build(LIBRARY_OK, out_path, True)
+        self.assertEqual(
+            done.returncode, 0, done.stderr.decode("utf-8", "replace")[:600]
+        )
+        self.assertEqual(import_count(out_path), 0, "المكتبة جرّت استيرادات")
+
+    def test_a_module_may_not_shadow_a_library_module(self) -> None:
+        """A file named after a library module used to be dropped in silence.
+
+        The loader seeds its already-seen set with every library module path,
+        then skips anything already in it -- including the user's own root
+        module.  The result was a program with zero functions, no diagnostic,
+        and a downstream message about a missing ``_start`` that was sitting
+        right there in the file.
+
+        Cost several hours across two sessions, chasing what looked like
+        memory corruption because the symptom moved when anything nearby
+        changed -- it moved because the *filename* was what mattered.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "نص.عين")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write(SHADOW_SOURCE)
+        out_path = os.path.join(self._tmp.name, "ظل.exe")
+        done = self.build(source, out_path, True)
+        self.assertNotEqual(done.returncode, 0)
+        stderr = done.stderr.decode("utf-8", "replace")
+        self.assertIn("زي اسم وحدة في المكتبة القياسية", stderr)
 
     def test_a_section_name_over_eight_bytes_is_refused(self) -> None:
         """PE section headers hold eight bytes of name and no more.
