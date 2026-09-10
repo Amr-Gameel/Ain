@@ -122,6 +122,60 @@ SAME_EITHER_WAY = {
     رجّع ب
 }
 """,
+    # A bool literal keeps its value in an AST *flag*, not in ``العدد``.  The
+    # builder read ``العدد`` -- zero for both -- so ``صح`` compiled to false
+    # and ``طول ما صح`` never ran once.  Nothing was reported: the node was
+    # recognised, just read wrong.  Exit code 7 against 0.
+    "منطقي": """
+دالة ابدأ(): ص٣٢ {
+    حط عد: ص٣٢ = ٠
+    طول ما صح {
+        عد = عد + ١
+        لو عد == ٧ { اخرج }
+    }
+    لو غلط { رجّع ٩٩ }
+    رجّع عد
+}
+""",
+    # ``اخرج الخارجية`` from inside a nested loop.  The builder dropped the
+    # label and the lowering always jumped to the innermost loop, so this
+    # returned 0 instead of 3 -- with ``عقد ما اتعرفتش: 0`` printed.  The
+    # label now travels as a number on the node and the lowering matches it.
+    "لافتة_حلقة": """
+دالة ابدأ(): ص٣٢ {
+    حط عد: ص٣٢ = ٠
+    الخارجية: طول ما صح {
+        حط ي: ص٣٢ = ٠
+        طول ما ي < ١٠ {
+            عد = عد + ١
+            لو ي == ٢ { اخرج الخارجية }
+            ي = ي + ١
+        }
+        عد = عد + ١٠٠
+    }
+    رجّع عد
+}
+""",
+    # ``كمّل الصفوف`` has to reach the *outer* loop's start, not the inner
+    # one's -- the mirror of the break case, and a different label on the
+    # lowering side (``البداية`` not ``النهاية``).
+    "لافتة_تكملة": """
+دالة ابدأ(): ص٣٢ {
+    حط عد: ص٣٢ = ٠
+    حط صف: ص٣٢ = ٠
+    الصفوف: طول ما صف < ٣ {
+        صف = صف + ١
+        حط عمود: ص٣٢ = ٠
+        طول ما عمود < ٣ {
+            عمود = عمود + ١
+            لو عمود == ٢ { كمّل الصفوف }
+            عد = عد + ١
+        }
+        عد = عد + ٥٠
+    }
+    رجّع عد
+}
+""",
 }
 
 
