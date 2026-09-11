@@ -70,18 +70,24 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: String interpolation has landed too -- a `نص` value is the address of a
-#: {pointer, length} pair, and a string literal gets a static pair object --
-#: taking this to 13.  What still refuses: aggregate returns, globals,
-#: coercions, casts, options and results, intrinsics, and external/indirect
-#: calls.
+#: Aggregate returns (hidden result pointer) and pointer/reference types have
+#: landed, taking this to 15.  What still refuses: constants, globals,
+#: coercions, casts, options and results, builtin-field access, intrinsics,
+#: pattern matching, and external/indirect calls.
+#:
+#: A second lesson on picking slices, to sit beside the first: `نوع مش متغطّى`
+#: fell 3770 -> 480 when pointers and references were mapped.  Raw frequency
+#: had it at the top the whole time; per-program ranking pointed elsewhere
+#: because pointers and aggregate returns *shared one refusal message*.  A
+#: message covering several distinct causes defeats per-program ranking, so
+#: keep refusal messages narrow enough to name one cause each.
 #:
 #: How that slice got picked is worth recording: ranking refusal reasons by
 #: raw frequency put this one *14th*, yet it was the only thing standing
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 13
+AGREED_AT_LEAST = 15
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
