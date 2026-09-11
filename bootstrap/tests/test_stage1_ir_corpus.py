@@ -41,6 +41,7 @@ for path in (BOOTSTRAP, HERE):
     if path not in sys.path:
         sys.path.insert(0, path)
 
+from test_programs import can_run  # noqa: E402
 from test_spec_samples import stage0_build  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
@@ -51,7 +52,7 @@ BUILD_TIMEOUT = 600.0
 RUN_TIMEOUT = 60.0
 
 #: Coverage ratchet -- see the module docstring.
-AGREED_AT_LEAST = 56
+AGREED_AT_LEAST = 58
 
 
 def programs() -> list[tuple[str, str]]:
@@ -158,6 +159,56 @@ class IRCorpus(unittest.TestCase):
             "التغطية نزلت: %d برنامج متفقين، والمفروض %d على الأقل.\n"
             "اترفضوا: %d. لو النزول مقصود، الرقم يتعدّل مع سبب مكتوب."
             % (len(agreed), AGREED_AT_LEAST, len(refused)))
+
+
+    def test_the_compiler_built_from_its_own_ir_is_the_same_compiler(self) -> None:
+        """The corpus in one program: 30k lines of عين, built both ways.
+
+        ``عين١`` compiles itself twice -- once through the AST, once through
+        ``--من_التمثيل``.  The two images are *not* expected to match: two
+        code paths, two layouts.  What must match is what they **produce**:
+        point both of them at the compiler's own sources and the two outputs
+        have to be the same bytes.
+
+        This is the only check in the suite that exercises the IR path over
+        the whole language at once, and it is much stronger than the corpus
+        programs: a construct that appears once in 30k lines is covered here
+        and nowhere else.
+        """
+        if not can_run():
+            self.skipTest("تشغيل صورة PE عايز مضيف ويندوز arm64")
+        assert self._exe and self._tmp
+        entry = os.path.join(PROJECT, "مترجم", "عين.عين")
+        عبر = {}
+        for اسم, من_التمثيل in (("شجرة", False), ("تمثيل", True)):
+            out = os.path.join(self._tmp.name, "عين_%s.exe" % اسم)
+            argv = [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out]
+            if من_التمثيل:
+                argv.append("--من_التمثيل")
+            done = subprocess.run(argv, capture_output=True, timeout=BUILD_TIMEOUT)
+            self.assertTrue(
+                os.path.exists(out),
+                "المترجم ما اتبناش (%s): %s"
+                % (اسم, (done.stdout + done.stderr).decode("utf-8", "replace")[:2000]))
+            عبر[اسم] = out
+
+        صور = {}
+        for اسم, مترجم in عبر.items():
+            out = os.path.join(self._tmp.name, "ناتج_%s.exe" % اسم)
+            done = subprocess.run(
+                [مترجم, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out],
+                capture_output=True, timeout=BUILD_TIMEOUT)
+            self.assertTrue(
+                os.path.exists(out),
+                "المترجم اللي من %s ما عرفش يبني المترجم: %s"
+                % (اسم, (done.stdout + done.stderr).decode("utf-8", "replace")[:2000]))
+            with open(out, "rb") as handle:
+                صور[اسم] = handle.read()
+
+        self.assertEqual(len(صور["شجرة"]), len(صور["تمثيل"]),
+                         "حجم الصورة اختلف")
+        self.assertEqual(صور["شجرة"], صور["تمثيل"],
+                         "المترجم اللي اتبنى من التمثيل بيطلّع صورة مختلفة")
 
 
 if __name__ == "__main__":

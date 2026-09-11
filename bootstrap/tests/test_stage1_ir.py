@@ -423,6 +423,47 @@ SAME_EITHER_WAY = {
     رجّع ناتج + مج
 }
 """,
+    # ``بعدين`` in a body whose last statement is an expression was registered
+    # and never emitted: ``دالة ف(): ص٣٢ { بعدين اطبع("خ") ؛ ٣ }`` returned 3
+    # and printed nothing.  ``ابن_كتلة_بقيمة`` opens no defer frame, so the
+    # body path has to open one itself.  And ``بعدين لو مشكلة`` is a *runtime*
+    # test on the tag of the value being returned (Part 4 §20), so the defer
+    # list is built twice and a branch picks -- except on the ``؟`` path,
+    # which is known to be carrying an error.
+    "بعدين": """
+نوع غلطي { يا صغيرة }
+
+دالة قيمة(): ص٣٢ {
+    بعدين اطبع("بعدين قيمة")
+    ٣
+}
+
+دالة فرعين(ن: ص٣٢): ص٣٢ {
+    بعدين اطبع("بعدين فرعين")
+    لو ن > ٠ { اطبع("موجب") ؛ ١ } والا { اطبع("سالب") ؛ ٢ }
+}
+
+دالة تخطي(ن: ص٣٢): ص٣٢ والا غلطي {
+    لو ن == ٠ { رجّع مشكلة(غلطي.صغيرة) }
+    رجّع تمام(ن)
+}
+
+دالة بمشكلة(ن: ص٣٢): ص٣٢ والا غلطي {
+    بعدين اطبع("بعدين عادي")
+    بعدين لو مشكلة اطبع("بعدين لو مشكلة")
+    خلي ق = تخطي(ن)؟
+    رجّع تمام(ق + ١)
+}
+
+دالة ابدأ(): ص٣٢ {
+    حط ن: ص٣٢ = قيمة() + فرعين(١) + فرعين(٠ - ١)
+    اطبع("---")
+    ن += بمشكلة(٧) والا ٥٠
+    اطبع("---")
+    ن += بمشكلة(٠) والا ٥٠
+    رجّع ن
+}
+""",
 }
 
 
@@ -496,31 +537,35 @@ class SelectedFromIR(unittest.TestCase):
         **This test is expected to fail as coverage grows**, and that is the
         point of it: when the construct it names starts working, retarget it
         at something still unsupported rather than deleting it.  It has been
-        retargeted four times -- a direct call, ``اطبع``, floats, then plain
-        ``بعدين``.  Each retarget is a coverage gain, which is why the churn
-        is not a smell.
+        retargeted five times -- a direct call, ``اطبع``, floats, plain
+        ``بعدين``, then ``بعدين لو مشكلة``.  Each retarget is a coverage
+        gain, which is why the churn is not a smell.
 
-        ``بعدين لو مشكلة`` is the current choice.  It is not just another
-        deferred statement: Part 4 §20 makes it a *runtime* test on the tag
-        of the value being returned, so it needs a branch on the return slot
-        that the plain form does not.
+        A call through a trait object is the current choice: the callee is
+        not known at compile time, so it is a load from the object's vtable
+        and an indirect call, not a ``bl`` to a symbol.
         """
         assert self._exe and self._tmp
-        src = os.path.join(self._tmp.name, "مؤجل.عين")
+        src = os.path.join(self._tmp.name, "صفة.عين")
         with open(src, "w", encoding="utf-8") as handle:
-            handle.write("نوع مشكلة { يا صغيرة }" + NEWLINE
-                         + "دالة جرب(ك: ص٣٢): ص٣٢ والا مشكلة {" + NEWLINE
-                         + "    بعدين لو مشكلة { اطبع(\"وقعت\") }" + NEWLINE
-                         + "    لو ك < ٠ { رجّع مشكلة.صغيرة }" + NEWLINE
-                         + "    رجّع ك" + NEWLINE + "}" + NEWLINE
-                         + "دالة ابدأ(): ص٣٢ { رجّع جرب(٢) والا ٩ }" + NEWLINE)
-        out = os.path.join(self._tmp.name, "مؤجل.exe")
+            handle.write("صفة مطبوع { دالة اطبعني(ده): ص٣٢ }" + NEWLINE
+                         + "نوع نقطة { س: ص٣٢ }" + NEWLINE
+                         + "طبّق مطبوع على نقطة {" + NEWLINE
+                         + "    دالة اطبعني(ده): ص٣٢ { رجّع ده.س }" + NEWLINE
+                         + "}" + NEWLINE
+                         + "دالة خد(ش: &أي مطبوع): ص٣٢ {" + NEWLINE
+                         + "    رجّع ش.اطبعني()" + NEWLINE + "}" + NEWLINE
+                         + "دالة ابدأ(): ص٣٢ {" + NEWLINE
+                         + "    حط ن = نقطة { س: ٧ }" + NEWLINE
+                         + "    رجّع خد(&ن)" + NEWLINE + "}" + NEWLINE)
+        out = os.path.join(self._tmp.name, "صفة.exe")
         done = subprocess.run(
             [self._exe, "ابني", src, "--مكتبة", LIBRARY, "--من_غير_مكتبة",
              "--من_التمثيل", "--ناتج", out],
             capture_output=True, timeout=BUILD_TIMEOUT,
         )
-        self.assertNotEqual(done.returncode, 0, "المفروض يرفض «بعدين لو مشكلة»")
+        self.assertNotEqual(done.returncode, 0,
+                            "المفروض يرفض النداء من خلال كائن صفة")
         text = done.stderr.decode("utf-8", "replace")
         self.assertTrue(
             "اختيار" in text or "التمثيل" in text,
