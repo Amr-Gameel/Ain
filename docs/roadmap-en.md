@@ -397,6 +397,15 @@ ones.
 
 **Goal.** Two targets, two very different reasons.
 
+**Status.** The **x64 backend is complete.** Every helper analog has been ported — frame, argument
+marshalling, slots, checked arithmetic and its traps, indirect calls, returns, the full SSE2 floating-point
+subsystem, string/hash/UTF-8/panic runtime routines, checked and saturating arithmetic, all the bit
+intrinsics, aggregates by value and by pointer, and the result-entry wrappers with error printing. **The
+whole golden corpus — 58 of 58 programs — builds for x64, runs, and produces byte-for-byte the same stdout
+and exit code as the arm64 build, with zero differ, and arm64 images stayed byte-identical throughout.**
+The "zero differ" invariant in `test_x64_corpus.py` caught every miscompile before it landed. What remains
+in M8: the **C backend** has not started (D-16 defers it).
+
 **Deliverables.** **x64 encoder and backend** — `مترجم/خلفية/مشفر_س٦٤.عين` and `مترجم/خلفية/س٦٤.عين`, with
 an independent x64 decoder in the test harness mirroring `tests/arm64_decoder.py`; Windows x64 ABI first
 (`rcx rdx r8 r9`, `xmm0–3`, 32-byte shadow space, aggregates > 8 bytes by pointer), then SysV
