@@ -365,6 +365,64 @@ SAME_EITHER_WAY = {
     رجّع ن
 }
 """,
+    # Five gaps that all looked like "unsupported", and one that did not look
+    # like anything: a ``شوف`` arm whose body is a bare call; ``لف`` with a
+    # value out of ``اخرج ق``; ``م[فين()] += ٥`` (the target must be computed
+    # once -- the ``فين`` line proves it); ``+|``; ``[٧؛ ١٢]`` past the
+    # unrolling limit.  And the silent one: the ``والا`` branch here ends in a
+    # loop, so the block has no trailing expression -- the builder read that
+    # as "could not build" and dropped the whole ``لو``, leaving a function
+    # that returned success and printed nothing, with no unknown node
+    # reported.  A block that ends in a statement has the value ``فاضي``.
+    "لف_وفجوات": """
+نوع لون { يا أحمر يا أزرق }
+
+دالة ش(ي: ص٣٢) { اطبع("ش {ي}") }
+
+دالة فين(): مقاس {
+    اطبع("فين")
+    رجّع ٢
+}
+
+دالة ف(شرط: منطقي): فاضي والا نص {
+    لو شرط {
+        اطبع("أ")
+    } والا {
+        حط ي: مقاس = ٠
+        طول ما ي < ٣ {
+            اطبع("ب")
+            ي += ١
+        }
+    }
+}
+
+دالة ابدأ(): ص٣٢ {
+    ف(صح) والا |غ| { اطبع(غ) }
+    ف(غلط) والا |غ| { اطبع(غ) }
+
+    خلي ل = لون.أزرق
+    شوف ل {
+        أحمر يبقى ش(١)
+        أزرق يبقى ش(٢)
+    }
+
+    حط ك: ص٣٢ = ٠
+    خلي ناتج = لف {
+        ك += ١
+        لو ك == ٣ { اخرج ك * ١٠ }
+    }
+
+    حط م: [١٢]ص٣٢ = [٧؛ ١٢]
+    م[فين()] += ٥
+    حط مج: ص٣٢ = ٠
+    حط ي: مقاس = ٠
+    طول ما ي < ١٢ {
+        مج = مج +| م[ي]
+        ي += ١
+    }
+    رجّع ناتج + مج
+}
+""",
 }
 
 
