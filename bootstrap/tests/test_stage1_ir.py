@@ -573,30 +573,38 @@ class SelectedFromIR(unittest.TestCase):
         **This test is expected to fail as coverage grows**, and that is the
         point of it: when the construct it names starts working, retarget it
         at something still unsupported rather than deleting it.  It has been
-        retargeted seven times -- a direct call, ``اطبع``, floats, plain
+        retargeted eight times -- a direct call, ``اطبع``, floats, plain
         ``بعدين``, ``بعدين لو مشكلة``, a call through a trait object, a
-        closure -- and once retired, wrongly: the corpus it relied on built
-        only against the frozen library, so "nothing left to refuse" was true
-        of the stage-0 language and false of the stage-1 one.
+        closure, a tuple -- and once retired, wrongly: the corpus it relied on
+        built only against the frozen library, so "nothing left to refuse" was
+        true of the stage-0 language and false of the stage-1 one.
 
-        A tuple is the current choice, and the last stage-1 construct the IR
-        path refuses.  Its destructuring (``خلي (أ، ب) = …``) is resolved on
-        the binding statement rather than its target; the day that is built,
-        this test needs a new target or an honest retirement.
+        The current target is a conditional binding used as a **value**:
+        ``خلي أ = لو فيه س = ف() { س } والا { ٠ }``.  No program in either
+        corpus uses that shape, which is exactly why it is worth a test: a
+        clean corpus says nothing about constructs the corpus never writes.
+        It was found by probing the builder's remaining refusal messages one
+        by one after the corpus came back with zero refusals.
         """
         assert self._exe and self._tmp
-        entry = os.path.join(PROJECT, "مترجم", "اختبارات", "أزواج",
-                             "01_زوج_بسيط.عين")
-        out = os.path.join(self._tmp.name, "زوج.exe")
+        src = os.path.join(self._tmp.name, "لو_فيه_بقيمة.عين")
+        with open(src, "w", encoding="utf-8") as handle:
+            handle.write("دالة ف(ش: منطقي): ص٦٤؟ {" + NEWLINE
+                         + "    لو ش { رجّع ٤٢ }" + NEWLINE
+                         + "    رجّع مفيش" + NEWLINE + "}" + NEWLINE
+                         + "دالة ابدأ(): ص٣٢ {" + NEWLINE
+                         + "    خلي أ = لو فيه س = ف(صح) { س } والا { ٠ }" + NEWLINE
+                         + "    رجّع أ زي ص٣٢" + NEWLINE + "}" + NEWLINE)
+        out = os.path.join(self._tmp.name, "لو_فيه_بقيمة.exe")
         if os.path.exists(out):
             os.remove(out)
         done = subprocess.run(
-            [self._exe, "ابني", entry, "--مكتبة", os.path.join(PROJECT, "مكتبة"),
+            [self._exe, "ابني", src, "--مكتبة", LIBRARY, "--من_غير_مكتبة",
              "--من_التمثيل", "--ناتج", out],
             capture_output=True, timeout=BUILD_TIMEOUT,
         )
         self.assertNotEqual(done.returncode, 0,
-                            "المفروض يرفض الزوج من التمثيل")
+                            "المفروض يرفض «لو فيه» بقيمة من التمثيل")
         self.assertFalse(os.path.exists(out), "الرفض ماينفعش يسيب صورة وراه")
         text = done.stderr.decode("utf-8", "replace")
         self.assertTrue(
