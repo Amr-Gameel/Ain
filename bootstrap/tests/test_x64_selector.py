@@ -401,6 +401,40 @@ class X64Selector(unittest.TestCase):
         self.assertEqual(got_x, 42)
         self.assertEqual(got_a, got_x)
 
+    def test_large_struct_returned_indirectly(self) -> None:
+        """A 12-byte struct returned — Windows-x64's hidden first argument.
+
+        The caller reserves a buffer and passes its address in ``rcx``, which
+        shifts every real argument one position along (``ir2`` has three, so
+        they land in rdx/r8/r9); the callee copies its result into that buffer
+        and hands the pointer back in ``rax``. The same struct is then passed
+        by address into a second call, so both aggregate mechanisms compose.
+        Distinct from arm64, whose buffer travels in ``x8`` and shifts nothing.
+        """
+        programs = [
+            ("نوع ثلاثي {\n    أ: ص٣٢\n    ب: ص٣٢\n    ج: ص٣٢\n}\n"
+             "دالة اعمل(س: ص٣٢): ثلاثي {\n"
+             "    رجّع ثلاثي { أ: س، ب: س *% ٢، ج: س *% ٣ }\n}\n"
+             "دالة ابدأ(): ص٣٢ {\n    حط ت = اعمل(٧)\n"
+             "    رجّع ت.أ +% ت.ب +% ت.ج\n}\n", 42),
+            ("نوع ثلاثي {\n    أ: ص٣٢\n    ب: ص٣٢\n    ج: ص٣٢\n}\n"
+             "دالة اعمل(س: ص٣٢، ص: ص٣٢، ع: ص٣٢): ثلاثي {\n"
+             "    رجّع ثلاثي { أ: س، ب: ص، ج: ع }\n}\n"
+             "دالة مجموع(ت: ثلاثي): ص٣٢ {\n    رجّع ت.أ +% ت.ب +% ت.ج\n}\n"
+             "دالة ابدأ(): ص٣٢ {\n    رجّع مجموع(اعمل(١٠، ١٥، ١٧))\n}\n", 42),
+        ]
+        for i, (source, want) in enumerate(programs):
+            with self.subTest(case=i):
+                rc_x, img_x, err_x = self._compile(source, "x64", "iret%d" % i)
+                self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+                assert img_x
+                rc_a, img_a, _ = self._compile(source, "arm64", "iret%d" % i)
+                self.assertEqual(rc_a, 0)
+                assert img_a
+                got_x, got_a = self._run(img_x), self._run(img_a)
+                self.assertEqual(got_x, want)
+                self.assertEqual(got_a, got_x)
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
