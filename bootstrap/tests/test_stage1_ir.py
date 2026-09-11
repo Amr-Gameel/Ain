@@ -573,20 +573,21 @@ class SelectedFromIR(unittest.TestCase):
         **This test is expected to fail as coverage grows**, and that is the
         point of it: when the construct it names starts working, retarget it
         at something still unsupported rather than deleting it.  It has been
-        retargeted six times -- a direct call, ``اطبع``, floats, plain
-        ``بعدين``, ``بعدين لو مشكلة``, a call through a trait object -- and
-        once retired, wrongly: the corpus it relied on built only against the
-        frozen library, so "nothing left to refuse" was true of the stage-0
-        language and false of the stage-1 one.
+        retargeted seven times -- a direct call, ``اطبع``, floats, plain
+        ``بعدين``, ``بعدين لو مشكلة``, a call through a trait object, a
+        closure -- and once retired, wrongly: the corpus it relied on built
+        only against the frozen library, so "nothing left to refuse" was true
+        of the stage-0 language and false of the stage-1 one.
 
-        A closure is the current choice.  It is the largest of the five
-        stage-1 features the IR path still refuses, and the one the iterator
-        adapters are built on.
+        A tuple is the current choice, and the last stage-1 construct the IR
+        path refuses.  Its destructuring (``خلي (أ، ب) = …``) is resolved on
+        the binding statement rather than its target; the day that is built,
+        this test needs a new target or an honest retirement.
         """
         assert self._exe and self._tmp
-        entry = os.path.join(PROJECT, "مترجم", "اختبارات", "إغلاقات",
-                             "01_من_غير_مسك.عين")
-        out = os.path.join(self._tmp.name, "إغلاق.exe")
+        entry = os.path.join(PROJECT, "مترجم", "اختبارات", "أزواج",
+                             "01_زوج_بسيط.عين")
+        out = os.path.join(self._tmp.name, "زوج.exe")
         if os.path.exists(out):
             os.remove(out)
         done = subprocess.run(
@@ -595,7 +596,7 @@ class SelectedFromIR(unittest.TestCase):
             capture_output=True, timeout=BUILD_TIMEOUT,
         )
         self.assertNotEqual(done.returncode, 0,
-                            "المفروض يرفض الإغلاق من التمثيل")
+                            "المفروض يرفض الزوج من التمثيل")
         self.assertFalse(os.path.exists(out), "الرفض ماينفعش يسيب صورة وراه")
         text = done.stderr.decode("utf-8", "replace")
         self.assertTrue(
