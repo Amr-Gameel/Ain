@@ -253,6 +253,35 @@ class X64Selector(unittest.TestCase):
                 self.assertEqual(got_x, want)
                 self.assertEqual(got_a, got_x)
 
+    def test_printing_runs_on_x64_and_matches_arm64_byte_for_byte(self) -> None:
+        """``اطبع`` of string literals: the bytes on stdout must match arm64.
+
+        This drives the whole output path on x64 -- the string in ``.rdata``,
+        its RIP-relative address, and ``__ain_write`` called with the stream,
+        pointer and length in ``rcx``/``rdx``/``r8``.  A pipe takes the raw
+        ``WriteFile`` branch, so the bytes are exact UTF-8 on both targets.
+        """
+        # ‏اطبع appends its own newline, so the literals carry none.
+        source = ('دالة ابدأ() {\n'
+                  '    اطبع("أهلا يا دنيا من x64")\n'
+                  '    اطبع("سطر تاني")\n'
+                  '}\n')
+        expected = "أهلا يا دنيا من x64\nسطر تاني\n".encode("utf-8")
+        rc_x, img_x, err_x = self._compile(source, "x64", "hello")
+        self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+        assert img_x
+        rc_a, img_a, _ = self._compile(source, "arm64", "hello")
+        self.assertEqual(rc_a, 0)
+        assert img_a
+        try:
+            out_x = subprocess.run([img_x], capture_output=True, timeout=RUN_TIMEOUT)
+            out_a = subprocess.run([img_a], capture_output=True, timeout=RUN_TIMEOUT)
+        except OSError as failure:
+            self.skipTest("مش بيشغّل الصور: %s" % failure)
+        self.assertEqual(out_x.returncode, 0, "x64 خرج بكود غلط")
+        self.assertEqual(out_x.stdout, expected, "x64 طبع بايتات مختلفة")
+        self.assertEqual(out_x.stdout, out_a.stdout, "الهدفين طبعوا مختلف")
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
@@ -265,20 +294,23 @@ class X64Selector(unittest.TestCase):
 
     # -- what the slice does not cover refuses, loudly --------------------- #
 
-    def test_a_print_refuses_on_x64_instead_of_miscompiling(self) -> None:
-        """A program that prints needs helpers the slice has not ported.
+    def test_an_unported_construct_refuses_on_x64_instead_of_miscompiling(self) -> None:
+        """Integer division is not ported yet; it must refuse, not miscompile.
 
-        It must fail to compile -- the seam turns every un-ported emission into
-        a refusal -- not link an image with arm64 instructions in a x64 section.
+        The seam turns every un-ported emission into a loud refusal, so no image
+        is written -- rather than one with arm64 instructions in a x64 section.
+        Retarget this whenever the named construct gets ported: pick anything
+        still on the refusal list (division, shifts, floats, aggregates).
         """
-        source = 'دالة ابدأ() {\n    اطبع("اهلا")\n}\n'
-        rc, image, err = self._compile(source, "x64", "printer")
+        source = ("دالة ابدأ(): ص٣٢ {\n    حط أ: ص٣٢ = ١٠\n"
+                  "    حط ب: ص٣٢ = ٣\n    رجّع أ / ب\n}\n")
+        rc, image, err = self._compile(source, "x64", "divider")
         self.assertNotEqual(rc, 0, "x64 قبل برنامج لسه مش متغطّى")
         self.assertIsNone(image, "x64 كتب صورة لبرنامج المفروض يترفض")
         self.assertIn("x64", err, "الرفض المفروض يقول السبب: %r" % err)
-        # The same program on arm64 builds fine -- proving it is the target,
-        # not the program, that is unfinished.
-        rc_a, img_a, err_a = self._compile(source, "arm64", "printer")
+        # The same program on arm64 builds fine -- it is the target that is
+        # unfinished, not the program.
+        rc_a, img_a, err_a = self._compile(source, "arm64", "divider")
         self.assertEqual(rc_a, 0, "arm64 برضه رفض البرنامج: %s" % err_a)
 
 
