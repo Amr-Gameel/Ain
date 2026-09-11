@@ -400,24 +400,31 @@ class SelectedFromIR(unittest.TestCase):
         **This test is expected to fail as coverage grows**, and that is the
         point of it: when the construct it names starts working, retarget it
         at something still unsupported rather than deleting it.  It has been
-        retargeted three times -- from a direct call, then ``اطبع``, then
-        floats.  ``بعدين`` is the current choice: running deferred statements
-        at every exit path is a lowering pass that has not been written.
+        retargeted four times -- a direct call, ``اطبع``, floats, then plain
+        ``بعدين``.  Each retarget is a coverage gain, which is why the churn
+        is not a smell.
+
+        ``بعدين لو مشكلة`` is the current choice.  It is not just another
+        deferred statement: Part 4 §20 makes it a *runtime* test on the tag
+        of the value being returned, so it needs a branch on the return slot
+        that the plain form does not.
         """
         assert self._exe and self._tmp
         src = os.path.join(self._tmp.name, "مؤجل.عين")
         with open(src, "w", encoding="utf-8") as handle:
-            handle.write("دالة ابدأ(): ص٣٢ {" + NEWLINE
-                         + "    حط ن: ص٣٢ = ٠" + NEWLINE
-                         + "    بعدين { ن = ٩ }" + NEWLINE
-                         + "    رجّع ن" + NEWLINE + "}" + NEWLINE)
+            handle.write("نوع مشكلة { يا صغيرة }" + NEWLINE
+                         + "دالة جرب(ك: ص٣٢): ص٣٢ والا مشكلة {" + NEWLINE
+                         + "    بعدين لو مشكلة { اطبع(\"وقعت\") }" + NEWLINE
+                         + "    لو ك < ٠ { رجّع مشكلة.صغيرة }" + NEWLINE
+                         + "    رجّع ك" + NEWLINE + "}" + NEWLINE
+                         + "دالة ابدأ(): ص٣٢ { رجّع جرب(٢) والا ٩ }" + NEWLINE)
         out = os.path.join(self._tmp.name, "مؤجل.exe")
         done = subprocess.run(
             [self._exe, "ابني", src, "--مكتبة", LIBRARY, "--من_غير_مكتبة",
              "--من_التمثيل", "--ناتج", out],
             capture_output=True, timeout=BUILD_TIMEOUT,
         )
-        self.assertNotEqual(done.returncode, 0, "المفروض يرفض «بعدين»")
+        self.assertNotEqual(done.returncode, 0, "المفروض يرفض «بعدين لو مشكلة»")
         text = done.stderr.decode("utf-8", "replace")
         self.assertTrue(
             "اختيار" in text or "التمثيل" in text,
