@@ -173,6 +173,54 @@ class X64Selector(unittest.TestCase):
                 self.assertEqual(got_x, want, "x64 طلّع %d" % got_x)
                 self.assertEqual(got_a, got_x, "الهدفين اختلفوا")
 
+    def test_checked_arithmetic_on_variables_agrees(self) -> None:
+        """``+``/``-``/``*`` on variables carry overflow traps; both build and agree."""
+        cases = [
+            ("حط أ: ص٣٢ = ٦\n    حط ب: ص٣٢ = ٧\n    رجّع أ * ب", 42),
+            ("حط أ: ص٣٢ = ٢٠\n    حط ب: ص٣٢ = ٥\n    رجّع أ + ب", 25),
+            ("حط أ: ص٣٢ = ١٠٠\n    حط ب: ص٣٢ = ٥٨\n    رجّع أ - ب", 42),
+            # a checked multiply run in a loop: 1 -> 32
+            ("حط س: ص٣٢ = ١\n    حط ي: ص٣٢ = ٠\n"
+             "    طول ما ي < ٥ {\n        س = س * ٢\n        ي = ي + ١\n    }\n"
+             "    رجّع س", 32),
+        ]
+        for i, (body, want) in enumerate(cases):
+            with self.subTest(case=i):
+                source = "دالة ابدأ(): ص٣٢ {\n    %s\n}\n" % body
+                rc_x, img_x, err_x = self._compile(source, "x64", "chk%d" % i)
+                self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+                assert img_x
+                rc_a, img_a, _ = self._compile(source, "arm64", "chk%d" % i)
+                self.assertEqual(rc_a, 0)
+                assert img_a
+                got_x, got_a = self._run(img_x), self._run(img_a)
+                self.assertEqual(got_x, want)
+                self.assertEqual(got_a, got_x)
+
+    def test_overflow_traps_with_exit_code_three_on_both_targets(self) -> None:
+        """An overflow must call ``__ain_trap`` and exit 3, on x64 and arm64 alike.
+
+        This exercises the whole call path on x64 -- the 32-byte shadow space in
+        the frame, the 16-byte alignment at the call, and ``__ain_trap`` itself.
+        (arm64's trap also prints a message to stderr; the x64 print path is not
+        ported yet, so only the exit code is compared, which is the trap's
+        documented contract.)
+        """
+        overflow = ("دالة ابدأ(): ص٣٢ {\n    حط أ: ص٣٢ = ٢٠٠٠٠٠٠٠٠٠\n"
+                    "    حط ب: ص٣٢ = ٢\n    رجّع أ * ب\n}\n")
+        for target in ("x64", "arm64"):
+            with self.subTest(target=target):
+                rc, image, err = self._compile(overflow, target, "ovf")
+                self.assertEqual(rc, 0, "ما ترجمش: %s" % err)
+                assert image
+                try:
+                    done = subprocess.run([image], capture_output=True,
+                                          timeout=RUN_TIMEOUT)
+                except OSError as failure:
+                    self.skipTest("مش بيشغّل صور %s: %s" % (target, failure))
+                self.assertEqual(done.returncode, 3,
+                                 "الفيضان المفروض يفخّ ويخرج ٣ (%s)" % target)
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
