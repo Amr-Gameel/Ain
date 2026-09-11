@@ -70,12 +70,13 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: Checked arithmetic has landed, and it was the widest unlock so far -- 3 to
-#: 9 in one slice, because nearly every program computes something.  What still
-#: refuses: external (kernel32) calls, indirect calls, and anything aggregate --
-#: strings, slices, structs, options and results.  Raise this as slices land;
-#: never lower it without a reason written here.
-AGREED_AT_LEAST = 9
+#: The memory model has landed: aggregates are byte arrays addressed by the
+#: IR's own offsets, loads and stores go through memcpy-style helpers, and an
+#: aggregate value *is* its address.  9 to 11.  What still refuses: aggregate
+#: parameters and returns, globals, coercions, casts, options and results,
+#: strings, and external/indirect calls.  Raise this as slices land; never
+#: lower it without a reason written here.
+AGREED_AT_LEAST = 11
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
