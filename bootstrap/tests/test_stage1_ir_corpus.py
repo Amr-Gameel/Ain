@@ -51,16 +51,30 @@ ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 #: else in this file.
 PROGRAMS = os.path.join(HERE, "programs")
 COMPILER_PROGRAMS = os.path.join(PROJECT, "مترجم", "اختبارات")
+#: The suites written against the **stage-1** library, where ``مخصص`` is a
+#: trait and every container holds ``&أي مخصص``: every directory under
+#: ``مترجم/اختبارات``.  They were missing from this file, and that is how a
+#: call through a trait-object receiver that crashed on the very first
+#: allocation got past a clean "90 of 90": nothing here ever built against
+#: ``مكتبة``.  Programs the tree path cannot build (the expected-error ones,
+#: and ``اختبر``'s files, which have no ``ابدأ``) are skipped, not counted.
+def stage1_suites() -> list[str]:
+    if not os.path.isdir(COMPILER_PROGRAMS):
+        return []
+    return sorted(name for name in os.listdir(COMPILER_PROGRAMS)
+                  if os.path.isdir(os.path.join(COMPILER_PROGRAMS, name)))
+STAGE1_LIBRARY = os.path.join(PROJECT, "مكتبة")
 #: The frozen عين-٠ library the golden programs are written against.
 LIBRARY = os.path.join(BOOTSTRAP, "مكتبة٠")
 BUILD_TIMEOUT = 600.0
 RUN_TIMEOUT = 60.0
 
 #: Coverage ratchet -- see the module docstring.
-AGREED_AT_LEAST = 90
+AGREED_AT_LEAST = 157
 
 
-def programs() -> list[tuple[str, str]]:
+def programs() -> list[tuple[str, str, str]]:
+    """``(name, entry, library)`` for every program either path should agree on."""
     found = []
     for root in (PROGRAMS, COMPILER_PROGRAMS):
         if not os.path.isdir(root):
@@ -70,9 +84,17 @@ def programs() -> list[tuple[str, str]]:
             if os.path.isdir(path):
                 main = os.path.join(path, "main.عين")
                 if os.path.isfile(main):
-                    found.append((name, main))
+                    found.append((name, main, LIBRARY))
             elif name.endswith(".عين"):
-                found.append((name[: -len(".عين")], path))
+                found.append((name[: -len(".عين")], path, LIBRARY))
+    for suite in stage1_suites():
+        root = os.path.join(COMPILER_PROGRAMS, suite)
+        if not os.path.isdir(root):
+            continue
+        for name in sorted(os.listdir(root)):
+            if name.endswith(".عين"):
+                found.append((suite + "/" + name[: -len(".عين")],
+                              os.path.join(root, name), STAGE1_LIBRARY))
     return found
 
 
@@ -101,7 +123,7 @@ class IRCorpus(unittest.TestCase):
             cls._tmp = None
 
     @classmethod
-    def _build(cls, name: str, source: str, from_ir: bool):
+    def _build(cls, name: str, source: str, from_ir: bool, library: str):
         """``(exe, diagnostics)``; ``exe`` is None when the build refused."""
         assert cls._exe and cls._tmp
         out = os.path.join(cls._tmp.name,
@@ -110,10 +132,10 @@ class IRCorpus(unittest.TestCase):
         # would compare a program against itself.
         if os.path.exists(out):
             os.remove(out)
-        argv = [cls._exe, "ابني", source, "--مكتبة", LIBRARY, "--ناتج", out]
-        # The IR path is the default since M8; ``--من_الشجرة`` is what asks
-        # for the old generator now.  Naming the flag on both sides would be
-        # a lie waiting to happen the next time a default moves.
+        argv = [cls._exe, "ابني", source, "--مكتبة", library, "--ناتج", out]
+        # Both sides name their path.  The default moved once and moved back;
+        # a comparison that relied on it would silently compare a path with
+        # itself the next time it moves.
         argv.append("--من_التمثيل" if from_ir else "--من_الشجرة")
         done = subprocess.run(argv, capture_output=True, timeout=BUILD_TIMEOUT)
         if not os.path.exists(out):
@@ -130,13 +152,13 @@ class IRCorpus(unittest.TestCase):
 
     @classmethod
     def _one(cls, row):
-        name, source = row
-        ast_exe, _ = cls._build(name, source, False)
+        name, source, library = row
+        ast_exe, _ = cls._build(name, source, False, library)
         if ast_exe is None:
             # The AST path itself cannot build it -- nothing to compare
             # against, and not this module's business.
             return name, "skip", ""
-        ir_exe, diags = cls._build(name, source, True)
+        ir_exe, diags = cls._build(name, source, True, library)
         if ir_exe is None:
             lines = [l for l in diags.strip().splitlines() if "خطأ" in l]
             return name, "refused", (lines[0][:120] if lines else "")

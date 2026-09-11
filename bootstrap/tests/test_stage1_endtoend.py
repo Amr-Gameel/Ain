@@ -189,12 +189,12 @@ class Stage1EndToEnd(unittest.TestCase):
         compilers agree on *their own* 30k lines, which is the strongest
         statement the project can make -- and it is what lets the Python go.
 
-        ``--من_الشجرة`` is not a weakening of that.  Stage 1 generates from
-        the intermediate representation by default now (M8), and stage 0 --
-        frozen by D-12 -- only ever walked the tree; two different code
-        generators cannot be expected to pick the same instructions.  The
-        flag asks stage 1 for the path stage 0 has, so the claim being tested
-        is still exactly the original one.
+        ``--من_الشجرة`` is spelled out rather than relied on as the default.
+        Stage 0 -- frozen by D-12 -- only ever walked the tree, and stage 1
+        can also generate from the intermediate representation; two different
+        code generators cannot be expected to pick the same instructions.  The
+        flag names the path stage 0 has, so the claim stays the original one
+        whichever path the default is on.
         """
         if not can_run():
             self.skipTest("running a PE needs a Windows arm64 host")
@@ -211,12 +211,11 @@ class Stage1EndToEnd(unittest.TestCase):
     def test_fixed_point_of_the_default_path(self) -> None:
         """The default path is a fixed point of itself.
 
-        The first image out of the IR path is *not* expected to match the one
-        stage 0 produced -- different generator, different instructions.  What
-        must hold is that it stops moving: the compiler the IR path builds,
-        asked to build the compiler again, produces the same bytes.  A
-        generator whose output depended on anything but its input would drift
-        here and nowhere else.
+        Whichever generator is the default, the compiler it builds, asked to
+        build the compiler again, must produce the same bytes.  A generator
+        whose output depended on anything but its input would drift here and
+        nowhere else.  (The IR path's own fixed point is checked in
+        ``test_stage1_ir_corpus``.)
         """
         if not can_run():
             self.skipTest("running a PE needs a Windows arm64 host")
@@ -232,10 +231,10 @@ class Stage1EndToEnd(unittest.TestCase):
 
         The images must match **byte for byte**, which is a claim about two
         code generators picking the same instructions -- so stage 1 is asked
-        for ``--من_الشجرة``, the path stage 0 has.  Stage 1 generates from the
-        intermediate representation by default since M8, and stage 0 is frozen
-        (D-12) at walking the tree; expecting those two to agree on bytes
-        would be expecting one of them to have been written twice.
+        for ``--من_الشجرة``, the path stage 0 has, by name.  Stage 0 is frozen
+        (D-12) at walking the tree; the IR path picks its own instructions, and
+        expecting those to agree on bytes would be expecting one generator to
+        have been written twice.
 
         The default path is checked by behaviour instead, over these same
         programs, in ``test_stage1_ir_corpus``.

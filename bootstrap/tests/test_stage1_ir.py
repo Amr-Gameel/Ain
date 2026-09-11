@@ -464,6 +464,42 @@ SAME_EITHER_WAY = {
     رجّع ن
 }
 """,
+    # A default method in a trait, called on a trait object.  Inside
+    # ``مرتين``, ``ده`` is taken by reference -- an 8-byte pointer *to* the
+    # 16-byte ``{data, table}`` object, not the object itself.  The builder
+    # materialised it as if it were the object: the pointer landed in the
+    # first half of a 16-byte slot, the table was read from the second half
+    # nobody wrote, and the call jumped to garbage.  The AST path returns 23;
+    # the IR path segfaulted.  In the stage-1 library this is the first
+    # allocation of every program -- ``احجز[ت]`` on ``&أي مخصص`` -- which is
+    # why the corpus run against ``مكتبة٠`` never saw it.
+    "مستقبل_بمرجع": """
+صفة عدّاد {
+    دالة خطوة(&ده): ص٣٢
+
+    دالة مرتين(&ده): ص٣٢ {
+        رجّع ده.خطوة() + ده.خطوة()
+    }
+}
+
+نوع بسيط { ق: ص٣٢ }
+
+طبّق عدّاد على بسيط {
+    دالة خطوة(&ده): ص٣٢ {
+        ده.ق += ١
+        رجّع ده.ق
+    }
+}
+
+دالة شغّل(ع: &أي عدّاد): ص٣٢ {
+    رجّع ع.مرتين()
+}
+
+دالة ابدأ(): ص٣٢ {
+    حط ب = بسيط { ق: ١٠ }
+    رجّع شغّل(&ب)
+}
+""",
 }
 
 
@@ -525,24 +561,47 @@ class SelectedFromIR(unittest.TestCase):
                 from_ir = self.build_and_run(name, source, True)
                 self.assertEqual(from_ir, plain, "‏%s اختلف" % name)
 
-    # ``test_the_ir_path_refuses_what_it_cannot_select`` used to live here.
-    #
-    # It named one construct the IR path could not handle and asserted the
-    # build *failed* on it -- the point being that an unsupported construct
-    # must be a compile error rather than a program that runs and answers
-    # wrongly.  It was retargeted five times as coverage grew: a direct call,
-    # ``اطبع``, floats, plain ``بعدين``, ``بعدين لو مشكلة``, then a call
-    # through a trait object.  Each retarget was a coverage gain.
-    #
-    # It is retired because there is nothing left to point it at.  The IR
-    # path builds every program in the corpus and the compiler's own 30k
-    # lines, refusing nothing; ``test_stage1_ir_corpus`` asserts exactly that
-    # ("0 refused, 0 differing") and is now the load-bearing check.
-    #
-    # **Put it back the day a gap reappears.** A construct the builder
-    # declines is worth a test that says so by name, because the alternative
-    # -- a builder that drops a statement and reports nothing -- is the
-    # failure this whole module exists to catch.
+    def test_the_ir_path_refuses_what_it_cannot_select(self) -> None:
+        """An unsupported construct is a compile error, not wrong code.
+
+        A selector that quietly emitted nothing would produce a program that
+        runs and returns a wrong answer -- far worse than one that refuses to
+        build.  That is not hypothetical here: an earlier version returned a
+        union in ``x0`` alone, so a program whose entry point failed exited
+        with the right code and printed no error at all.
+
+        **This test is expected to fail as coverage grows**, and that is the
+        point of it: when the construct it names starts working, retarget it
+        at something still unsupported rather than deleting it.  It has been
+        retargeted six times -- a direct call, ``اطبع``, floats, plain
+        ``بعدين``, ``بعدين لو مشكلة``, a call through a trait object -- and
+        once retired, wrongly: the corpus it relied on built only against the
+        frozen library, so "nothing left to refuse" was true of the stage-0
+        language and false of the stage-1 one.
+
+        A closure is the current choice.  It is the largest of the five
+        stage-1 features the IR path still refuses, and the one the iterator
+        adapters are built on.
+        """
+        assert self._exe and self._tmp
+        entry = os.path.join(PROJECT, "مترجم", "اختبارات", "إغلاقات",
+                             "01_من_غير_مسك.عين")
+        out = os.path.join(self._tmp.name, "إغلاق.exe")
+        if os.path.exists(out):
+            os.remove(out)
+        done = subprocess.run(
+            [self._exe, "ابني", entry, "--مكتبة", os.path.join(PROJECT, "مكتبة"),
+             "--من_التمثيل", "--ناتج", out],
+            capture_output=True, timeout=BUILD_TIMEOUT,
+        )
+        self.assertNotEqual(done.returncode, 0,
+                            "المفروض يرفض الإغلاق من التمثيل")
+        self.assertFalse(os.path.exists(out), "الرفض ماينفعش يسيب صورة وراه")
+        text = done.stderr.decode("utf-8", "replace")
+        self.assertTrue(
+            "اختيار" in text or "التمثيل" in text,
+            "الرفض المفروض يقول السبب: %s" % text,
+        )
 
 
 class IntermediateRepresentation(unittest.TestCase):
