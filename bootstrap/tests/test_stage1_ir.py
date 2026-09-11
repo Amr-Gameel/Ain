@@ -327,6 +327,44 @@ SAME_EITHER_WAY = {
     رجّع عد
 }
 """,
+    # A branch's value is not the same type as the ``لو`` it belongs to.  In
+    # ``دالة(): فاضي والا غلطي { لو ش { ف() } والا { ج() } }`` each branch is
+    # ``فاضي`` and the ``لو`` is a result, so the value has to be wrapped in
+    # ``تمام`` *inside* each branch.  The builder wrapped nothing, and the
+    # selector then read the callee's ``x0`` as the address of the returned
+    # aggregate: a segfault in a program that compiles clean, with no unknown
+    # node to point at it.  The same hole was in the body tail
+    # (``دالة ف(): ت = تعبير``) and in ``على مسؤوليتي``.
+    "لف_القيمة": """
+نوع غلطي { كود: ص٣٢ }
+
+دالة ش(ي: ص٣٢) { اطبع("ش {ي}") }
+
+دالة ف(أ: ص٣٢): فاضي والا غلطي {
+    لو أ > ٠ { ش(١) } والا { ش(٢) }
+}
+
+دالة ج(أ: ص٣٢): فاضي والا غلطي = ش(أ)
+
+دالة ح(): فاضي والا غلطي {
+    على مسؤوليتي { ش(٤) }
+}
+
+دالة ك(أ: ص٣٢): ص٣٢؟ {
+    لو أ > ٠ { أ * ٢ } والا { مفيش }
+}
+
+دالة ابدأ(): ص٣٢ {
+    حط ن: ص٣٢ = ٠
+    ف(١) والا |غ| { ن += غ.كود }
+    ف(٠ - ١) والا |غ| { ن += غ.كود }
+    ج(٣) والا |غ| { ن += غ.كود }
+    ح() والا |غ| { ن += غ.كود }
+    ن += ك(٥) والا ٩٩
+    ن += ك(٠ - ٥) والا ٩٩
+    رجّع ن
+}
+""",
 }
 
 
