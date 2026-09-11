@@ -435,6 +435,29 @@ class X64Selector(unittest.TestCase):
                 self.assertEqual(got_x, want)
                 self.assertEqual(got_a, got_x)
 
+    def test_unary_operators_match_arm64(self) -> None:
+        """``مش`` (logical not), ``~`` (bit invert) and unary ``-`` in a print.
+
+        These flow through the tree emitter interpolation drives, and through the
+        IR selector for plain statements; both call the shared ``أحادي_٦٤``.
+        """
+        source = ('دالة ابدأ() {\n    حط س = ٥\n    حط ص = ٧\n'
+                  '    اطبع("{مش س == ص} {~س} {-س} {س < ص} {مش (س > ص)}")\n}\n')
+        expected = "صح -6 -5 صح صح\n".encode("utf-8")
+        rc_x, img_x, err_x = self._compile(source, "x64", "unary")
+        self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+        assert img_x
+        rc_a, img_a, _ = self._compile(source, "arm64", "unary")
+        self.assertEqual(rc_a, 0)
+        assert img_a
+        try:
+            out_x = subprocess.run([img_x], capture_output=True, timeout=RUN_TIMEOUT)
+            out_a = subprocess.run([img_a], capture_output=True, timeout=RUN_TIMEOUT)
+        except OSError as failure:
+            self.skipTest("مش بيشغّل الصور: %s" % failure)
+        self.assertEqual(out_x.stdout, expected, "x64 نتيجة أحادية غلط: %r" % out_x.stdout)
+        self.assertEqual(out_x.stdout, out_a.stdout, "الهدفين اختلفوا")
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
