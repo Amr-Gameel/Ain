@@ -51,7 +51,7 @@ BUILD_TIMEOUT = 600.0
 RUN_TIMEOUT = 60.0
 
 #: Coverage ratchet -- see the module docstring.
-AGREED_AT_LEAST = 34
+AGREED_AT_LEAST = 40
 
 
 def programs() -> list[tuple[str, str]]:
