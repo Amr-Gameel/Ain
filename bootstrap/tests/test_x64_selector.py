@@ -146,6 +146,33 @@ class X64Selector(unittest.TestCase):
                 self.assertEqual(got_x, want, "x64: «%s» طلّع %d" % (expr, got_x))
                 self.assertEqual(got_a, got_x, "الهدفين اختلفوا على «%s»" % expr)
 
+    def test_control_flow_runs_on_x64_and_agrees_with_arm64(self) -> None:
+        """``لو``/``والا`` and a ``طول ما`` loop with mutable locals.
+
+        These exercise the conditional branches (``test``/``jz``/``jnz``), the
+        stack slots a local lives in, and assignment back into one.
+        """
+        cases = [
+            ("لو ٥ > ٣ { رجّع ١ }\n    رجّع ٠", 1),
+            ("لو ٢ > ٩ { رجّع ٧ } والا { رجّع ٣ }", 3),
+            # 0+1+...+9 = 45, with wrapping adds so no overflow trap is needed yet
+            ("حط مجموع: ص٣٢ = ٠\n    حط ي: ص٣٢ = ٠\n"
+             "    طول ما ي < ١٠ {\n        مجموع = مجموع +% ي\n"
+             "        ي = ي +% ١\n    }\n    رجّع مجموع", 45),
+        ]
+        for i, (body, want) in enumerate(cases):
+            with self.subTest(case=i):
+                source = "دالة ابدأ(): ص٣٢ {\n    %s\n}\n" % body
+                rc_x, img_x, err_x = self._compile(source, "x64", "flow%d" % i)
+                self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+                assert img_x
+                rc_a, img_a, err_a = self._compile(source, "arm64", "flow%d" % i)
+                self.assertEqual(rc_a, 0, "arm64 ما ترجمش: %s" % err_a)
+                assert img_a
+                got_x, got_a = self._run(img_x), self._run(img_a)
+                self.assertEqual(got_x, want, "x64 طلّع %d" % got_x)
+                self.assertEqual(got_a, got_x, "الهدفين اختلفوا")
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
