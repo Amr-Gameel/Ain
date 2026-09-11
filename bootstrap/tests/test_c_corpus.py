@@ -70,12 +70,12 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: Integer interpolation (``{س}``), unary negation and direct calls have all
-#: landed, taking this to 3.  What still refuses: arithmetic, external
-#: (kernel32) calls, indirect calls, and anything aggregate -- strings, slices,
-#: structs, options and results.  Raise this as slices land; never lower it
-#: without a reason written here.
-AGREED_AT_LEAST = 3
+#: Checked arithmetic has landed, and it was the widest unlock so far -- 3 to
+#: 9 in one slice, because nearly every program computes something.  What still
+#: refuses: external (kernel32) calls, indirect calls, and anything aggregate --
+#: strings, slices, structs, options and results.  Raise this as slices land;
+#: never lower it without a reason written here.
+AGREED_AT_LEAST = 9
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
