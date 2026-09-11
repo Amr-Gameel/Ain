@@ -500,6 +500,24 @@ SAME_EITHER_WAY = {
     رجّع شغّل(&ب)
 }
 """,
+    # A conditional binding used as a **value**: ``لو فيه س = ف() { س }``.
+    # The success branch of a valued ``لو`` is a block-with-value, so the
+    # binding has to go *before its statements* -- prepending it to the block
+    # the way a statement ``لو`` does would have wrapped the value in a block of
+    # statements and lost it.  No program in either corpus writes this shape;
+    # it was found by probing the builder's refusal messages one by one.
+    "لو_فيه_بقيمة": """
+دالة ف(ش: منطقي): ص٦٤؟ {
+    لو ش { رجّع ٤٢ }
+    رجّع مفيش
+}
+
+دالة ابدأ(): ص٣٢ {
+    خلي أ = لو فيه س = ف(صح) { س } والا { ٠ }
+    خلي ب = لو فيه س = ف(غلط) { س } والا { ٧ }
+    رجّع (أ + ب) زي ص٣٢
+}
+""",
 }
 
 
@@ -561,56 +579,32 @@ class SelectedFromIR(unittest.TestCase):
                 from_ir = self.build_and_run(name, source, True)
                 self.assertEqual(from_ir, plain, "‏%s اختلف" % name)
 
-    def test_the_ir_path_refuses_what_it_cannot_select(self) -> None:
-        """An unsupported construct is a compile error, not wrong code.
-
-        A selector that quietly emitted nothing would produce a program that
-        runs and returns a wrong answer -- far worse than one that refuses to
-        build.  That is not hypothetical here: an earlier version returned a
-        union in ``x0`` alone, so a program whose entry point failed exited
-        with the right code and printed no error at all.
-
-        **This test is expected to fail as coverage grows**, and that is the
-        point of it: when the construct it names starts working, retarget it
-        at something still unsupported rather than deleting it.  It has been
-        retargeted eight times -- a direct call, ``اطبع``, floats, plain
-        ``بعدين``, ``بعدين لو مشكلة``, a call through a trait object, a
-        closure, a tuple -- and once retired, wrongly: the corpus it relied on
-        built only against the frozen library, so "nothing left to refuse" was
-        true of the stage-0 language and false of the stage-1 one.
-
-        The current target is a conditional binding used as a **value**:
-        ``خلي أ = لو فيه س = ف() { س } والا { ٠ }``.  No program in either
-        corpus uses that shape, which is exactly why it is worth a test: a
-        clean corpus says nothing about constructs the corpus never writes.
-        It was found by probing the builder's remaining refusal messages one
-        by one after the corpus came back with zero refusals.
-        """
-        assert self._exe and self._tmp
-        src = os.path.join(self._tmp.name, "لو_فيه_بقيمة.عين")
-        with open(src, "w", encoding="utf-8") as handle:
-            handle.write("دالة ف(ش: منطقي): ص٦٤؟ {" + NEWLINE
-                         + "    لو ش { رجّع ٤٢ }" + NEWLINE
-                         + "    رجّع مفيش" + NEWLINE + "}" + NEWLINE
-                         + "دالة ابدأ(): ص٣٢ {" + NEWLINE
-                         + "    خلي أ = لو فيه س = ف(صح) { س } والا { ٠ }" + NEWLINE
-                         + "    رجّع أ زي ص٣٢" + NEWLINE + "}" + NEWLINE)
-        out = os.path.join(self._tmp.name, "لو_فيه_بقيمة.exe")
-        if os.path.exists(out):
-            os.remove(out)
-        done = subprocess.run(
-            [self._exe, "ابني", src, "--مكتبة", LIBRARY, "--من_غير_مكتبة",
-             "--من_التمثيل", "--ناتج", out],
-            capture_output=True, timeout=BUILD_TIMEOUT,
-        )
-        self.assertNotEqual(done.returncode, 0,
-                            "المفروض يرفض «لو فيه» بقيمة من التمثيل")
-        self.assertFalse(os.path.exists(out), "الرفض ماينفعش يسيب صورة وراه")
-        text = done.stderr.decode("utf-8", "replace")
-        self.assertTrue(
-            "اختيار" in text or "التمثيل" in text,
-            "الرفض المفروض يقول السبب: %s" % text,
-        )
+    # ``test_the_ir_path_refuses_what_it_cannot_select`` used to live here.
+    #
+    # It named one construct the IR path could not handle and asserted the
+    # build *failed* on it: an unsupported construct must be a compile error,
+    # never a program that runs and answers wrongly.  It was retargeted nine
+    # times as coverage grew -- a direct call, ``اطبع``, floats, plain
+    # ``بعدين``, ``بعدين لو مشكلة``, a call through a trait object, a closure,
+    # a tuple, a conditional binding used as a value -- and retired once
+    # before, **wrongly**: the corpus behind that retirement built only against
+    # the frozen library, and the stage-1 language had twenty-five refusals
+    # and two silent miscompiles nobody had measured.
+    #
+    # This retirement rests on more than a clean corpus:
+    #
+    # * ``test_stage1_ir_corpus`` builds 286 programs against **both**
+    #   libraries both ways: 182 agree, 0 refused, 0 differ;
+    # * the one shape found outside the corpus (``لو فيه`` as a value) is built
+    #   now and has its own entry above;
+    # * each remaining refusal message in the builder was probed with a
+    #   program: dereferencing an optional pointer and leaving a ``طول ما``
+    #   agree both ways; a range value and ``لحد ما فيه`` are rejected by the
+    #   checker before either path sees them.
+    #
+    # **Put it back the day a gap reappears**, named after the construct.  The
+    # alternative -- a builder that drops a statement and reports nothing -- is
+    # the failure this whole module exists to catch.
 
 
 class IntermediateRepresentation(unittest.TestCase):
