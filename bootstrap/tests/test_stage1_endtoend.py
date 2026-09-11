@@ -96,7 +96,8 @@ class Stage1EndToEnd(unittest.TestCase):
         if cls._tmp is not None:
             cls._tmp.cleanup()
 
-    def stage1_build(self, entry: str, out_path: str) -> subprocess.CompletedProcess:
+    def stage1_build(self, entry: str, out_path: str,
+                     extra: list[str] | None = None) -> subprocess.CompletedProcess:
         assert self._exe
         return subprocess.run(
             [
@@ -107,7 +108,8 @@ class Stage1EndToEnd(unittest.TestCase):
                 LIBRARY,
                 "--ناتج",
                 out_path,
-            ],
+            ]
+            + list(extra or ()),
             capture_output=True,
             timeout=TIMEOUT,
         )
@@ -156,45 +158,88 @@ class Stage1EndToEnd(unittest.TestCase):
         done = subprocess.run([self._exe, "طير"], capture_output=True, timeout=60)
         self.assertEqual(done.returncode, 2)
 
-    def test_fixed_point(self) -> None:
-        """M5: ``عين١`` compiles itself and the two images are the same bytes.
+    def _build_chain(self, directory: str, extra: list[str]) -> list[bytes]:
+        """``عين١ → عين٢ → عين٣`` down one code-generation path."""
+        assert self._exe
+        images = []
+        second = os.path.join(directory, "عين٢.exe")
+        third = os.path.join(directory, "عين٣.exe")
+        for compiler, out in ((self._exe, second), (second, third)):
+            done = subprocess.run(
+                [compiler, "ابني", ENTRY, "--مكتبة", LIBRARY, "--ناتج", out]
+                + extra,
+                capture_output=True,
+                timeout=TIMEOUT,
+            )
+            self.assertEqual(
+                done.returncode,
+                0,
+                done.stderr.decode("utf-8", "replace")[:2000],
+            )
+        for path in (second, third):
+            with open(path, "rb") as handle:
+                images.append(handle.read())
+        return images
+
+    def test_fixed_point_matches_stage_zero(self) -> None:
+        """M5: stage 0 and stage 1 agree, byte for byte, on their own sources.
 
         ``عين١`` came out of stage 0; ``عين٢`` came out of ``عين١``; ``عين٣``
         came out of ``عين٢``.  All three being byte-identical says the two
         compilers agree on *their own* 30k lines, which is the strongest
         statement the project can make -- and it is what lets the Python go.
+
+        ``--من_الشجرة`` is not a weakening of that.  Stage 1 generates from
+        the intermediate representation by default now (M8), and stage 0 --
+        frozen by D-12 -- only ever walked the tree; two different code
+        generators cannot be expected to pick the same instructions.  The
+        flag asks stage 1 for the path stage 0 has, so the claim being tested
+        is still exactly the original one.
         """
         if not can_run():
             self.skipTest("running a PE needs a Windows arm64 host")
         assert self._exe
         with tempfile.TemporaryDirectory(prefix="ain-fixed-") as directory:
-            second = os.path.join(directory, "عين٢.exe")
-            third = os.path.join(directory, "عين٣.exe")
-            for compiler, out in ((self._exe, second), (second, third)):
-                done = subprocess.run(
-                    [compiler, "ابني", ENTRY, "--مكتبة", LIBRARY, "--ناتج", out],
-                    capture_output=True,
-                    timeout=TIMEOUT,
-                )
-                self.assertEqual(
-                    done.returncode,
-                    0,
-                    done.stderr.decode("utf-8", "replace")[:2000],
-                )
+            second_image, third_image = self._build_chain(
+                directory, ["--من_الشجرة"])
             with open(self._exe, "rb") as handle:
                 first_image = handle.read()
-            with open(second, "rb") as handle:
-                second_image = handle.read()
-            with open(third, "rb") as handle:
-                third_image = handle.read()
             self.assertEqual(len(first_image), len(second_image))
             self.assertEqual(first_image, second_image, "عين١ ≠ عين٢")
+            self.assertEqual(second_image, third_image, "عين٢ ≠ عين٣")
+
+    def test_fixed_point_of_the_default_path(self) -> None:
+        """The default path is a fixed point of itself.
+
+        The first image out of the IR path is *not* expected to match the one
+        stage 0 produced -- different generator, different instructions.  What
+        must hold is that it stops moving: the compiler the IR path builds,
+        asked to build the compiler again, produces the same bytes.  A
+        generator whose output depended on anything but its input would drift
+        here and nowhere else.
+        """
+        if not can_run():
+            self.skipTest("running a PE needs a Windows arm64 host")
+        with tempfile.TemporaryDirectory(prefix="ain-fixed-ir-") as directory:
+            second_image, third_image = self._build_chain(directory, [])
+            self.assertEqual(len(second_image), len(third_image))
             self.assertEqual(second_image, third_image, "عين٢ ≠ عين٣")
 
     # -- the corpus --------------------------------------------------------- #
 
     def test_matches_stage0(self) -> None:
-        """Every golden program, compiled by both stages and run."""
+        """Every golden program, compiled by both stages and run.
+
+        The images must match **byte for byte**, which is a claim about two
+        code generators picking the same instructions -- so stage 1 is asked
+        for ``--من_الشجرة``, the path stage 0 has.  Stage 1 generates from the
+        intermediate representation by default since M8, and stage 0 is frozen
+        (D-12) at walking the tree; expecting those two to agree on bytes
+        would be expecting one of them to have been written twice.
+
+        The default path is checked by behaviour instead, over these same
+        programs, in ``test_stage1_ir_corpus``.
+        """
         if not can_run():
             self.skipTest("running a PE needs a Windows arm64 host")
         programs = discover()
@@ -212,7 +257,7 @@ class Stage1EndToEnd(unittest.TestCase):
                 out1 = os.path.join(directory, f"{name}.1.exe")
                 ok0, _ = stage0_build(entry, out0)
                 try:
-                    built = self.stage1_build(entry, out1)
+                    built = self.stage1_build(entry, out1, ["--من_الشجرة"])
                 except subprocess.TimeoutExpired:
                     failed.append((name, "المترجم علّق (timeout)"))
                     continue

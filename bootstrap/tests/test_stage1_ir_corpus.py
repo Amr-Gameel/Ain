@@ -45,26 +45,34 @@ from test_programs import can_run  # noqa: E402
 from test_spec_samples import stage0_build  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
+#: Two corpora, and the second one matters more than its size suggests: the
+#: compiler's own test programs drive the compiler's own modules, so a single
+#: construct that appears once in 30k lines gets exercised here and nowhere
+#: else in this file.
 PROGRAMS = os.path.join(HERE, "programs")
+COMPILER_PROGRAMS = os.path.join(PROJECT, "مترجم", "اختبارات")
 #: The frozen عين-٠ library the golden programs are written against.
 LIBRARY = os.path.join(BOOTSTRAP, "مكتبة٠")
 BUILD_TIMEOUT = 600.0
 RUN_TIMEOUT = 60.0
 
 #: Coverage ratchet -- see the module docstring.
-AGREED_AT_LEAST = 58
+AGREED_AT_LEAST = 90
 
 
 def programs() -> list[tuple[str, str]]:
     found = []
-    for name in sorted(os.listdir(PROGRAMS)):
-        path = os.path.join(PROGRAMS, name)
-        if os.path.isdir(path):
-            main = os.path.join(path, "main.عين")
-            if os.path.isfile(main):
-                found.append((name, main))
-        elif name.endswith(".عين"):
-            found.append((name[: -len(".عين")], path))
+    for root in (PROGRAMS, COMPILER_PROGRAMS):
+        if not os.path.isdir(root):
+            continue
+        for name in sorted(os.listdir(root)):
+            path = os.path.join(root, name)
+            if os.path.isdir(path):
+                main = os.path.join(path, "main.عين")
+                if os.path.isfile(main):
+                    found.append((name, main))
+            elif name.endswith(".عين"):
+                found.append((name[: -len(".عين")], path))
     return found
 
 
@@ -103,8 +111,10 @@ class IRCorpus(unittest.TestCase):
         if os.path.exists(out):
             os.remove(out)
         argv = [cls._exe, "ابني", source, "--مكتبة", LIBRARY, "--ناتج", out]
-        if from_ir:
-            argv.append("--من_التمثيل")
+        # The IR path is the default since M8; ``--من_الشجرة`` is what asks
+        # for the old generator now.  Naming the flag on both sides would be
+        # a lie waiting to happen the next time a default moves.
+        argv.append("--من_التمثيل" if from_ir else "--من_الشجرة")
         done = subprocess.run(argv, capture_output=True, timeout=BUILD_TIMEOUT)
         if not os.path.exists(out):
             return None, (done.stdout + done.stderr).decode("utf-8", "replace")

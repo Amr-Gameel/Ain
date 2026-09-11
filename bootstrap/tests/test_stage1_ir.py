@@ -525,52 +525,24 @@ class SelectedFromIR(unittest.TestCase):
                 from_ir = self.build_and_run(name, source, True)
                 self.assertEqual(from_ir, plain, "‏%s اختلف" % name)
 
-    def test_the_ir_path_refuses_what_it_cannot_select(self) -> None:
-        """An unsupported construct is a compile error, not wrong code.
-
-        A selector that quietly emitted nothing would produce a program that
-        runs and returns a wrong answer -- far worse than one that refuses to
-        build.  That is not hypothetical here: an earlier version returned a
-        union in ``x0`` alone, so a program whose entry point failed exited
-        with the right code and printed no error at all.
-
-        **This test is expected to fail as coverage grows**, and that is the
-        point of it: when the construct it names starts working, retarget it
-        at something still unsupported rather than deleting it.  It has been
-        retargeted five times -- a direct call, ``اطبع``, floats, plain
-        ``بعدين``, then ``بعدين لو مشكلة``.  Each retarget is a coverage
-        gain, which is why the churn is not a smell.
-
-        A call through a trait object is the current choice: the callee is
-        not known at compile time, so it is a load from the object's vtable
-        and an indirect call, not a ``bl`` to a symbol.
-        """
-        assert self._exe and self._tmp
-        src = os.path.join(self._tmp.name, "صفة.عين")
-        with open(src, "w", encoding="utf-8") as handle:
-            handle.write("صفة مطبوع { دالة اطبعني(ده): ص٣٢ }" + NEWLINE
-                         + "نوع نقطة { س: ص٣٢ }" + NEWLINE
-                         + "طبّق مطبوع على نقطة {" + NEWLINE
-                         + "    دالة اطبعني(ده): ص٣٢ { رجّع ده.س }" + NEWLINE
-                         + "}" + NEWLINE
-                         + "دالة خد(ش: &أي مطبوع): ص٣٢ {" + NEWLINE
-                         + "    رجّع ش.اطبعني()" + NEWLINE + "}" + NEWLINE
-                         + "دالة ابدأ(): ص٣٢ {" + NEWLINE
-                         + "    حط ن = نقطة { س: ٧ }" + NEWLINE
-                         + "    رجّع خد(&ن)" + NEWLINE + "}" + NEWLINE)
-        out = os.path.join(self._tmp.name, "صفة.exe")
-        done = subprocess.run(
-            [self._exe, "ابني", src, "--مكتبة", LIBRARY, "--من_غير_مكتبة",
-             "--من_التمثيل", "--ناتج", out],
-            capture_output=True, timeout=BUILD_TIMEOUT,
-        )
-        self.assertNotEqual(done.returncode, 0,
-                            "المفروض يرفض النداء من خلال كائن صفة")
-        text = done.stderr.decode("utf-8", "replace")
-        self.assertTrue(
-            "اختيار" in text or "التمثيل" in text,
-            "الرفض المفروض يقول السبب: %s" % text,
-        )
+    # ``test_the_ir_path_refuses_what_it_cannot_select`` used to live here.
+    #
+    # It named one construct the IR path could not handle and asserted the
+    # build *failed* on it -- the point being that an unsupported construct
+    # must be a compile error rather than a program that runs and answers
+    # wrongly.  It was retargeted five times as coverage grew: a direct call,
+    # ``اطبع``, floats, plain ``بعدين``, ``بعدين لو مشكلة``, then a call
+    # through a trait object.  Each retarget was a coverage gain.
+    #
+    # It is retired because there is nothing left to point it at.  The IR
+    # path builds every program in the corpus and the compiler's own 30k
+    # lines, refusing nothing; ``test_stage1_ir_corpus`` asserts exactly that
+    # ("0 refused, 0 differing") and is now the load-bearing check.
+    #
+    # **Put it back the day a gap reappears.** A construct the builder
+    # declines is worth a test that says so by name, because the alternative
+    # -- a builder that drops a statement and reports nothing -- is the
+    # failure this whole module exists to catch.
 
 
 class IntermediateRepresentation(unittest.TestCase):
