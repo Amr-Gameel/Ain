@@ -14,9 +14,10 @@ Two things are asserted, and the first is the one that matters:
   the only way to land in ``differ`` is a real bug in ported code.
 * **``agree`` is ratcheted.**  ``AGREED_AT_LEAST`` is a floor that rises as slices
   land, so a regression that turns a working program back into a refusal is
-  caught.  It is not a target -- most of the corpus still refuses, because the
-  x64 selector covers scalars, control flow, calls, traps, division and printing,
-  but not yet aggregates, floats, number formatting or trait objects.
+  caught.  It is not a target -- much of the corpus still refuses, because the
+  x64 selector covers scalars, control flow, Windows-x64 calls, traps, division,
+  arrays, globals, small structs, printing and integer interpolation, but not yet
+  aggregate returns/args, floats, or trait objects.
 
 Building the compiler needs stage 0; running an x64 image needs x64 emulation, so
 where a program cannot be launched the case is skipped, not failed.
@@ -46,11 +47,11 @@ BUILD_TIMEOUT = 600.0
 RUN_TIMEOUT = 60.0
 
 #: A floor, not a target.  Raise it as x64 slices land; never lower it without a
-#: reason written down.  Today the x64 selector reaches scalars, control flow,
-#: Windows-x64 calls, traps, integer division/shifts and printing of string
-#: literals -- but the golden programs lean on aggregates, floats and formatting,
-#: so almost all of them still (correctly) refuse.
-AGREED_AT_LEAST = 1
+#: reason written down.  The x64 selector now reaches scalars, control flow,
+#: Windows-x64 calls, traps, division/shifts, arrays, globals, small structs,
+#: printing and integer interpolation -- the programs that still refuse lean on
+#: aggregate returns/args, floats and trait objects.
+AGREED_AT_LEAST = 9
 
 
 def golden() -> "list[tuple[str, str]]":

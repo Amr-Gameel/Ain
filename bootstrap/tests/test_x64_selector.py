@@ -329,6 +329,35 @@ class X64Selector(unittest.TestCase):
                 self.assertEqual(got_x, want)
                 self.assertEqual(got_a, got_x)
 
+    def test_integer_interpolation_matches_arm64_byte_for_byte(self) -> None:
+        """``اطبع("…{ن}…")`` for integers — decimal, negative, and hex.
+
+        Drives ``__ain_fmt_int`` in the x64 runtime (digit extraction, sign,
+        the hex-uppercase letters) and the Windows-x64 five-argument call
+        ``زوج_قيمة_٦٤`` makes into it. The stdout bytes must match arm64.
+        """
+        source = ('دالة ابدأ() {\n'
+                  '    حط ن: ص٣٢ = ٤٢\n'
+                  '    اطبع("القيمة {ن}")\n'
+                  '    اطبع("والسالب {٠ -% ٧}")\n'
+                  '    اطبع("والستّاشري {255:x}")\n'
+                  '}\n')
+        expected = "القيمة 42\nوالسالب -7\nوالستّاشري ff\n".encode("utf-8")
+        rc_x, img_x, err_x = self._compile(source, "x64", "interp")
+        self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+        assert img_x
+        rc_a, img_a, _ = self._compile(source, "arm64", "interp")
+        self.assertEqual(rc_a, 0)
+        assert img_a
+        try:
+            out_x = subprocess.run([img_x], capture_output=True, timeout=RUN_TIMEOUT)
+            out_a = subprocess.run([img_a], capture_output=True, timeout=RUN_TIMEOUT)
+        except OSError as failure:
+            self.skipTest("مش بيشغّل الصور: %s" % failure)
+        self.assertEqual(out_x.returncode, 0)
+        self.assertEqual(out_x.stdout, expected, "x64 نسّق غلط")
+        self.assertEqual(out_x.stdout, out_a.stdout, "الهدفين اختلفوا")
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
