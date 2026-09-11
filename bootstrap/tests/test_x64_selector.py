@@ -113,6 +113,39 @@ class X64Selector(unittest.TestCase):
                 self.assertEqual(got_x, value, "x64 خرج بكود غلط")
                 self.assertEqual(got_a, got_x, "الهدفين اختلفوا في كود الخروج")
 
+    def test_integer_expressions_run_on_x64_and_agree_with_arm64(self) -> None:
+        """Non-trapping integer arithmetic, bitwise and comparisons.
+
+        Each expression is returned as ``ص٣٢`` (comparisons cast to it), built
+        for both targets, run, and the exit codes must match each other and the
+        value computed on the host here.
+        """
+        cases = [
+            ("٤ + ٣", 7),
+            ("١٠ - ٧", 3),
+            ("٦ * ٧", 42),
+            ("(١٢٣ - ١٠٠) * ٢", 46),
+            ("١٥ & ٩", 9),
+            ("١٢ | ٣", 15),
+            ("٦ ^ ٥", 3),
+            ("(٥ == ٥) زي ص٣٢", 1),
+            ("(٧ < ٣) زي ص٣٢", 0),
+            ("(١٠٠ > ٩٩) زي ص٣٢", 1),
+            ("(٨ >= ٨) زي ص٣٢", 1),
+        ]
+        for i, (expr, want) in enumerate(cases):
+            with self.subTest(expr=expr):
+                source = "دالة ابدأ(): ص٣٢ {\n    رجّع %s\n}\n" % expr
+                rc_x, img_x, err_x = self._compile(source, "x64", "expr%d" % i)
+                self.assertEqual(rc_x, 0, "x64 ما ترجمش «%s»: %s" % (expr, err_x))
+                assert img_x
+                rc_a, img_a, err_a = self._compile(source, "arm64", "expr%d" % i)
+                self.assertEqual(rc_a, 0, "arm64 ما ترجمش «%s»: %s" % (expr, err_a))
+                assert img_a
+                got_x, got_a = self._run(img_x), self._run(img_a)
+                self.assertEqual(got_x, want, "x64: «%s» طلّع %d" % (expr, got_x))
+                self.assertEqual(got_a, got_x, "الهدفين اختلفوا على «%s»" % expr)
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
