@@ -1,0 +1,146 @@
+"""The x64 instruction selector's first slice, compiled by the compiler and run.
+
+M8 step 3 ports the emission helpers to x64 one reachable set at a time, guided
+by the loud refusals the ``--هدف x64`` seam raises.  This is the first slice: a
+function that returns an exit code -- prologue, epilogue, a stack slot stored and
+loaded, an integer constant, and the branch to the return label.
+
+``test_x64_runtime`` proved a hand-linked program runs.  This proves the layer
+above it: the **compiler itself**, driven with ``--هدف x64``, lowers a عين
+function through the IR and the selector into x64 that runs and exits with the
+value the function returned.
+
+Two things are asserted, because a backend has to be right in both directions:
+
+* a program the slice covers **runs and exits with the right code**, and the
+  x64 and arm64 builds of it agree -- the same agree/differ discipline the IR
+  corpus uses, now across targets;
+* a program the slice does not cover yet (one that prints) **fails to compile**,
+  loudly, rather than emitting an image with arm64 bytes inside it.  The whole
+  seam exists so that the gap is a refusal, never a wrong image.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOOTSTRAP = os.path.dirname(HERE)
+PROJECT = os.path.dirname(BOOTSTRAP)
+for path in (BOOTSTRAP, HERE):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from test_spec_samples import stage0_build  # noqa: E402
+
+COMPILER = os.path.join(PROJECT, "مترجم", "عين.عين")
+LIBRARY = os.path.join(PROJECT, "مكتبة")
+BUILD_TIMEOUT = 600.0
+RUN_TIMEOUT = 60.0
+
+
+class X64Selector(unittest.TestCase):
+    """The compiler, targeting x64, on the first slice of the selector."""
+
+    _tmp: "tempfile.TemporaryDirectory[str] | None" = None
+    _compiler: str | None = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not os.path.isfile(COMPILER):
+            raise unittest.SkipTest("مفيش %s" % COMPILER)
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-x64-sel-",
+                                               ignore_cleanup_errors=True)
+        compiler = os.path.join(cls._tmp.name, "عين.exe")
+        ok, text = stage0_build(COMPILER, compiler)
+        if not ok:
+            raise AssertionError("المترجم مش بيتبني بالمرحلة صفر:\n%s" % text[:4000])
+        cls._compiler = compiler
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+            cls._tmp = None
+
+    # -- helpers ----------------------------------------------------------- #
+
+    def _compile(self, source: str, target: str, name: str):
+        """Compile ``source`` for ``target``; return (returncode, image|None, stderr)."""
+        assert self._compiler and self._tmp
+        src = os.path.join(self._tmp.name, name + ".عين")
+        with open(src, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source)
+        out = os.path.join(self._tmp.name, "%s.%s.exe" % (name, target))
+        if os.path.exists(out):
+            os.remove(out)
+        done = subprocess.run(
+            [self._compiler, "ابني", src, "--مكتبة", LIBRARY,
+             "--هدف", target, "--ناتج", out],
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        image = out if os.path.exists(out) else None
+        return done.returncode, image, done.stderr.decode("utf-8", "replace")
+
+    def _run(self, image: str) -> int:
+        try:
+            done = subprocess.run([image], capture_output=True, timeout=RUN_TIMEOUT)
+        except OSError as failure:  # cannot launch (not: launched and wrong)
+            self.skipTest("الجهاز ده مش بيشغّل صور المعمارية دي: %s" % failure)
+        self.assertEqual(done.stdout, b"", "طبع حاجة مش متوقّعة: %r" % done.stdout)
+        return done.returncode
+
+    # -- the slice runs, and both targets agree ---------------------------- #
+
+    def test_return_code_runs_on_x64_and_agrees_with_arm64(self) -> None:
+        for value in (0, 1, 42, 200):
+            with self.subTest(value=value):
+                source = "دالة ابدأ(): ص٣٢ {\n    رجّع %d\n}\n" % value
+                rc_x, img_x, err_x = self._compile(source, "x64", "ret%d" % value)
+                self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+                self.assertIsNotNone(img_x, "x64 مكتبش صورة")
+                assert img_x
+
+                rc_a, img_a, err_a = self._compile(source, "arm64", "ret%d" % value)
+                self.assertEqual(rc_a, 0, "arm64 ما ترجمش: %s" % err_a)
+                assert img_a
+
+                got_x = self._run(img_x)
+                got_a = self._run(img_a)
+                self.assertEqual(got_x, value, "x64 خرج بكود غلط")
+                self.assertEqual(got_a, got_x, "الهدفين اختلفوا في كود الخروج")
+
+    def test_the_x64_image_is_amd64(self) -> None:
+        import pe_inspect
+
+        rc, image, err = self._compile(
+            "دالة ابدأ(): ص٣٢ {\n    رجّع ٥\n}\n", "x64", "amd64check")
+        self.assertEqual(rc, 0, err)
+        assert image
+        with open(image, "rb") as handle:
+            self.assertEqual(pe_inspect.parse_pe(handle.read()).machine_name, "AMD64")
+
+    # -- what the slice does not cover refuses, loudly --------------------- #
+
+    def test_a_print_refuses_on_x64_instead_of_miscompiling(self) -> None:
+        """A program that prints needs helpers the slice has not ported.
+
+        It must fail to compile -- the seam turns every un-ported emission into
+        a refusal -- not link an image with arm64 instructions in a x64 section.
+        """
+        source = 'دالة ابدأ() {\n    اطبع("اهلا")\n}\n'
+        rc, image, err = self._compile(source, "x64", "printer")
+        self.assertNotEqual(rc, 0, "x64 قبل برنامج لسه مش متغطّى")
+        self.assertIsNone(image, "x64 كتب صورة لبرنامج المفروض يترفض")
+        self.assertIn("x64", err, "الرفض المفروض يقول السبب: %r" % err)
+        # The same program on arm64 builds fine -- proving it is the target,
+        # not the program, that is unfinished.
+        rc_a, img_a, err_a = self._compile(source, "arm64", "printer")
+        self.assertEqual(rc_a, 0, "arm64 برضه رفض البرنامج: %s" % err_a)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
