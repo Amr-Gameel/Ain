@@ -282,6 +282,32 @@ class X64Selector(unittest.TestCase):
         self.assertEqual(out_x.stdout, expected, "x64 طبع بايتات مختلفة")
         self.assertEqual(out_x.stdout, out_a.stdout, "الهدفين طبعوا مختلف")
 
+    def test_small_structs_and_globals_run_on_x64_and_agree(self) -> None:
+        """A small struct built and read, and a global variable read/written.
+
+        The struct exercises zeroing (``ع_صفّر``) and the small inline copy in
+        ``خزّن_عنصر``/``حمّل_عنصر``; the global exercises ``عنوان_رمز`` (its
+        RIP-relative address), both under the register-range guard.
+        """
+        programs = [
+            ("نوع نقطة {\n    س: ص٣٢\n    ص: ص٣٢\n}\n"
+             "دالة ابدأ(): ص٣٢ {\n    حط ن = نقطة { س: ١٥, ص: ٢٧ }\n"
+             "    رجّع ن.س + ن.ص\n}\n", 42),
+            ("عام حط ج: ص٣٢ = ٣٠\n"
+             "دالة ابدأ(): ص٣٢ {\n    ج = ج + ١٢\n    رجّع ج\n}\n", 42),
+        ]
+        for i, (source, want) in enumerate(programs):
+            with self.subTest(case=i):
+                rc_x, img_x, err_x = self._compile(source, "x64", "agg%d" % i)
+                self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+                assert img_x
+                rc_a, img_a, _ = self._compile(source, "arm64", "agg%d" % i)
+                self.assertEqual(rc_a, 0)
+                assert img_a
+                got_x, got_a = self._run(img_x), self._run(img_a)
+                self.assertEqual(got_x, want)
+                self.assertEqual(got_a, got_x)
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
@@ -295,22 +321,23 @@ class X64Selector(unittest.TestCase):
     # -- what the slice does not cover refuses, loudly --------------------- #
 
     def test_an_unported_construct_refuses_on_x64_instead_of_miscompiling(self) -> None:
-        """Integer division is not ported yet; it must refuse, not miscompile.
+        """Floating point is not ported yet; it must refuse, not miscompile.
 
         The seam turns every un-ported emission into a loud refusal, so no image
         is written -- rather than one with arm64 instructions in a x64 section.
         Retarget this whenever the named construct gets ported: pick anything
-        still on the refusal list (division, shifts, floats, aggregates).
+        still on the refusal list (floats, saturating, large aggregates,
+        interpolation, trait objects).
         """
-        source = ("دالة ابدأ(): ص٣٢ {\n    حط أ: ص٣٢ = ١٠\n"
-                  "    حط ب: ص٣٢ = ٣\n    رجّع أ / ب\n}\n")
-        rc, image, err = self._compile(source, "x64", "divider")
+        source = ("دالة ابدأ(): ص٣٢ {\n    حط ف: ع٦٤ = ١.٥\n"
+                  "    حط ج: ع٦٤ = ٢.٥\n    رجّع (ف + ج) زي ص٣٢\n}\n")
+        rc, image, err = self._compile(source, "x64", "floater")
         self.assertNotEqual(rc, 0, "x64 قبل برنامج لسه مش متغطّى")
         self.assertIsNone(image, "x64 كتب صورة لبرنامج المفروض يترفض")
         self.assertIn("x64", err, "الرفض المفروض يقول السبب: %r" % err)
         # The same program on arm64 builds fine -- it is the target that is
         # unfinished, not the program.
-        rc_a, img_a, err_a = self._compile(source, "arm64", "divider")
+        rc_a, img_a, err_a = self._compile(source, "arm64", "floater")
         self.assertEqual(rc_a, 0, "arm64 برضه رفض البرنامج: %s" % err_a)
 
 
