@@ -282,6 +282,27 @@ class X64Selector(unittest.TestCase):
         self.assertEqual(out_x.stdout, expected, "x64 طبع بايتات مختلفة")
         self.assertEqual(out_x.stdout, out_a.stdout, "الهدفين طبعوا مختلف")
 
+    def test_array_indexing_runs_on_x64_and_agrees(self) -> None:
+        """A fixed array written and read by index, in a loop.
+
+        Exercises ``عنوان_مقيس`` (``lea`` with a scaled index) and ``افحص_حد``
+        (the unsigned bounds check that traps and, when in range, leaves the
+        index alone) on x64.
+        """
+        source = ("دالة ابدأ(): ص٣٢ {\n"
+                  "    حط أ: [5]ص٣٢ = [2، 4، 6، 8، 10]\n"
+                  "    أ[2] = 30\n"
+                  "    رجّع أ[0] +% أ[1] +% أ[2] +% أ[3] +% أ[4]\n}\n")
+        rc_x, img_x, err_x = self._compile(source, "x64", "arr")
+        self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+        assert img_x
+        rc_a, img_a, _ = self._compile(source, "arm64", "arr")
+        self.assertEqual(rc_a, 0)
+        assert img_a
+        got_x, got_a = self._run(img_x), self._run(img_a)
+        self.assertEqual(got_x, 54)
+        self.assertEqual(got_a, got_x)
+
     def test_small_structs_and_globals_run_on_x64_and_agree(self) -> None:
         """A small struct built and read, and a global variable read/written.
 
