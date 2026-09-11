@@ -70,10 +70,11 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: Interpolation (``{س}``) still refuses, so programs that print a *value*
-#: are not here yet.  Raise this as slices land; never lower it without a
-#: reason written here.
-AGREED_AT_LEAST = 1
+#: Integer interpolation (``{س}``) has landed too, taking this to 2.  What
+#: still refuses: calls, arithmetic, negation, and interpolating anything that
+#: is not an integer (strings need aggregate support).  Raise this as slices
+#: land; never lower it without a reason written here.
+AGREED_AT_LEAST = 2
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
