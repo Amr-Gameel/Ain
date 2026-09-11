@@ -70,10 +70,14 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: Aggregate returns (hidden result pointer) and pointer/reference types have
-#: landed, taking this to 15.  What still refuses: constants, globals,
-#: coercions, casts, options and results, builtin-field access, intrinsics,
-#: pattern matching, and external/indirect calls.
+#: Scalar constants have landed, taking this to 17.  What still refuses:
+#: globals, coercions, casts, options and results, builtin-field access,
+#: intrinsics, pattern matching, floats, and external/indirect calls.
+#:
+#: Note what did *not* turn out to be needed: composite constant blocks
+#: (`ث_هيكل`/`ث_مصفوفة`/`ث_اتحاد`).  Default field values are assembled at
+#: run time from scalar constants, so `قيمة_ثابتة` left the profile entirely
+#: without that tier ever being written.
 #:
 #: A second lesson on picking slices, to sit beside the first: `نوع مش متغطّى`
 #: fell 3770 -> 480 when pointers and references were mapped.  Raw frequency
@@ -87,7 +91,7 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 15
+AGREED_AT_LEAST = 17
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
