@@ -380,6 +380,27 @@ class X64Selector(unittest.TestCase):
         self.assertEqual(got_x, 42)
         self.assertEqual(got_a, got_x)
 
+    def test_large_struct_argument_passed_by_address(self) -> None:
+        """A 12-byte struct argument — Windows-x64 passes it by a caller copy.
+
+        The struct is not 1/2/4/8 bytes, so ``حمّل_الوسايط_٦٤`` makes a copy in the
+        caller frame and passes its address, and ``خزّن_المعاملات_٦٤`` copies from
+        that pointer into the parameter slot.
+        """
+        source = ("نوع ثلاثي {\n    أ: ص٣٢\n    ب: ص٣٢\n    ج: ص٣٢\n}\n"
+                  "دالة مجموع(ت: ثلاثي): ص٣٢ {\n    رجّع ت.أ +% ت.ب +% ت.ج\n}\n"
+                  "دالة ابدأ(): ص٣٢ {\n    حط ت = ثلاثي { أ: ١٠، ب: ١٥، ج: ١٧ }\n"
+                  "    رجّع مجموع(ت)\n}\n")
+        rc_x, img_x, err_x = self._compile(source, "x64", "bigarg")
+        self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+        assert img_x
+        rc_a, img_a, _ = self._compile(source, "arm64", "bigarg")
+        self.assertEqual(rc_a, 0)
+        assert img_a
+        got_x, got_a = self._run(img_x), self._run(img_a)
+        self.assertEqual(got_x, 42)
+        self.assertEqual(got_a, got_x)
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
