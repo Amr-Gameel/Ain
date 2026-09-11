@@ -11,3 +11,6 @@ build/
 .vscode/*
 !.vscode/settings.json
 *.swp
+
+# شجرات عمل الوكلاء المؤقتة — مستودعات جوه المستودع.
+.claude/worktrees/
