@@ -51,7 +51,7 @@ RUN_TIMEOUT = 60.0
 #: Windows-x64 calls, traps, division/shifts, arrays, globals, small structs,
 #: printing and integer interpolation -- the programs that still refuse lean on
 #: aggregate returns/args, floats and trait objects.
-AGREED_AT_LEAST = 54
+AGREED_AT_LEAST = 56
 
 
 def golden() -> "list[tuple[str, str]]":
