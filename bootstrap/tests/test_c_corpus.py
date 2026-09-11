@@ -70,9 +70,9 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: Scalar constants have landed, taking this to 17.  What still refuses:
-#: globals, coercions, casts, options and results, builtin-field access,
-#: intrinsics, pattern matching, floats, and external/indirect calls.
+#: Builtin fields (`.طول` / `.مؤشر`) have landed, taking this to 19.  What
+#: still refuses: globals, coercions, casts, options and results, intrinsics,
+#: pattern matching, string compare, floats, and external/indirect calls.
 #:
 #: Note what did *not* turn out to be needed: composite constant blocks
 #: (`ث_هيكل`/`ث_مصفوفة`/`ث_اتحاد`).  Default field values are assembled at
@@ -91,7 +91,7 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 17
+AGREED_AT_LEAST = 19
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
@@ -204,7 +204,8 @@ class CCorpus(unittest.TestCase):
             # worth another go.
             if last.strip() and "egmentation" not in last:
                 return None
-        self.fail("zig ما طلّعش ملف بعد %d محاولات:\n%s" % (ZIG_ATTEMPTS, last[:2000]))
+        self.fail("zig ما طلّعش ملف لـ%s بعد %d محاولات:\n%s" % (os.path.basename(out), ZIG_ATTEMPTS,
+                   (last or done.stdout.decode("utf-8", "replace"))[:2000]))
         return None
 
     @staticmethod
