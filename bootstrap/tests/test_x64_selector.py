@@ -221,6 +221,38 @@ class X64Selector(unittest.TestCase):
                 self.assertEqual(done.returncode, 3,
                                  "الفيضان المفروض يفخّ ويخرج ٣ (%s)" % target)
 
+    def test_function_calls_run_on_x64_and_agree_with_arm64(self) -> None:
+        """Scalar function calls: register args, stack args, and recursion.
+
+        Exercises the Windows-x64 call convention -- the four register args in
+        ``rcx rdx r8 r9``, further args on the stack above the 32-byte shadow
+        space, incoming parameters spilled to slots, and a scalar return in
+        ``rax``. ``مضروب`` recurses, so it both stores incoming params and makes
+        outgoing calls inside one frame.
+        """
+        programs = [
+            ("دالة جمع(أ: ص٣٢، ب: ص٣٢): ص٣٢ {\n    رجّع أ + ب\n}\n"
+             "دالة ابدأ(): ص٣٢ {\n    رجّع جمع(٤٠، ٢)\n}\n", 42),
+            ("دالة مضروب(ن: ص٣٢): ص٣٢ {\n    لو ن <= ١ { رجّع ١ }\n"
+             "    رجّع ن *% مضروب(ن -% ١)\n}\n"
+             "دالة ابدأ(): ص٣٢ {\n    رجّع مضروب(٥)\n}\n", 120),
+            # seven args: positions 4,5,6 land on the stack above shadow space
+            ("دالة سباعي(أ: ص٦٤، ب: ص٦٤، ج: ص٦٤، د: ص٦٤، ن: ص٦٤، م: ص٦٤، ك: ص٦٤): ص٣٢ {\n"
+             "    رجّع (أ +% ب +% ج +% د +% ن +% م +% ك) زي ص٣٢\n}\n"
+             "دالة ابدأ(): ص٣٢ {\n    رجّع سباعي(١، ٢، ٣، ٤، ٥، ٦، ٧)\n}\n", 28),
+        ]
+        for i, (source, want) in enumerate(programs):
+            with self.subTest(case=i):
+                rc_x, img_x, err_x = self._compile(source, "x64", "call%d" % i)
+                self.assertEqual(rc_x, 0, "x64 ما ترجمش: %s" % err_x)
+                assert img_x
+                rc_a, img_a, _ = self._compile(source, "arm64", "call%d" % i)
+                self.assertEqual(rc_a, 0)
+                assert img_a
+                got_x, got_a = self._run(img_x), self._run(img_a)
+                self.assertEqual(got_x, want)
+                self.assertEqual(got_a, got_x)
+
     def test_the_x64_image_is_amd64(self) -> None:
         import pe_inspect
 
