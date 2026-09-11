@@ -1,0 +1,248 @@
+"""The C backend against the golden program corpus (M8, the third judge).
+
+``test_x64_corpus`` compares arm64 against x64 -- two backends that *share*
+the selector, the frame layout and the calling-convention rules.  This file
+compares arm64 against **C**, and that comparison is worth more per program,
+because the C backend shares almost nothing with the native path: no encoder,
+no register allocation, no frame layout, no ABI of ours.  ``zig cc`` supplies
+all of it.  D-16 is explicit that this is the point -- the C backend earns its
+place as an *oracle*, not as a portability story:
+
+    خلفية `C` بتدّي مولّد كود تاني مستقل تماماً
+
+Same three outcomes as its siblings, and the same one that matters:
+
+* **agrees** -- same stdout, same exit code.  Counted.
+* **refuses** -- the C backend said "not supported" and emitted no file.  A
+  known gap, not a bug; the refusals are loud by construction.
+* **differs** -- it emitted C, the C compiled, it ran, and it behaved
+  differently from the arm64 build.  **Only this is a defect.**
+
+``AGREED_AT_LEAST`` is a ratchet, not a target.  Raise it as slices land;
+never lower it without a reason written down.
+
+zig is flaky on this host
+-------------------------
+zig 0.16.0 on aarch64-windows segfaults intermittently -- *and often after
+having already written a valid artifact*.  Measured here: 8/8 runs produced a
+correct binary while 3/8 of those same runs exited 139.  Every artifact from a
+"crashed" run was byte-identical in size and ran correctly.
+
+So the protocol is: give each invocation a private cache, **treat the artifact
+as the signal rather than the exit code**, and retry when the artifact is
+missing.  Taking the exit code at face value would report phantom failures and
+turn this suite into noise -- which is worse than not having it, because a
+flaky oracle teaches you to ignore it.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOOTSTRAP = os.path.dirname(HERE)
+PROJECT = os.path.dirname(BOOTSTRAP)
+for path in (BOOTSTRAP, HERE):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from test_spec_samples import stage0_build  # noqa: E402
+
+ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
+PROGRAMS = os.path.join(PROJECT, "bootstrap", "tests", "programs")
+LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
+BUILD_TIMEOUT = 600.0
+ZIG_TIMEOUT = 180.0
+RUN_TIMEOUT = 60.0
+
+#: A floor, not a target.  The C backend currently reaches control flow,
+#: constants, virtual registers, scalar locals, loads/stores of whole scalar
+#: slots, and comparisons.  Arithmetic is deliberately absent until it carries
+#: its overflow checks (signed overflow is undefined in C and عين traps on it).
+#:
+#: Printing has landed (``اطبع`` with literal chunks), which is what unblocked
+#: the corpus at all: 56 of the 57 top-level golden programs call ``اطبع``, so
+#: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
+#: agrees -- same bytes on stdout, same exit code as the arm64 build.
+#:
+#: Interpolation (``{س}``) still refuses, so programs that print a *value*
+#: are not here yet.  Raise this as slices land; never lower it without a
+#: reason written here.
+AGREED_AT_LEAST = 1
+
+#: zig writes a good artifact then sometimes crashes on the way out; retry
+#: only while the artifact is missing.
+ZIG_ATTEMPTS = 5
+
+
+def find_zig() -> "str | None":
+    """zig on PATH, else the winget package location."""
+    found = shutil.which("zig")
+    if found:
+        return found
+    local = os.environ.get("LOCALAPPDATA", "")
+    if not local:
+        return None
+    root = os.path.join(local, "Microsoft", "WinGet", "Packages")
+    if not os.path.isdir(root):
+        return None
+    for dirpath, _dirnames, filenames in os.walk(root):
+        if "zig.exe" in filenames and "zig.zig" in dirpath:
+            return os.path.join(dirpath, "zig.exe")
+    return None
+
+
+def golden() -> "list[tuple[str, str]]":
+    """``(name, entry)`` for every behavioural program under ``programs/``."""
+    found = []
+    if os.path.isdir(PROGRAMS):
+        for name in sorted(os.listdir(PROGRAMS)):
+            path = os.path.join(PROGRAMS, name)
+            if os.path.isdir(path):
+                main = os.path.join(path, "main.عين")
+                if os.path.isfile(main):
+                    found.append((name, main))
+            elif name.endswith(".عين"):
+                found.append((name[: -len(".عين")], path))
+    return found
+
+
+class CCorpus(unittest.TestCase):
+    """arm64 vs C, program by program: agree, refuse loudly, or (never) differ."""
+
+    maxDiff = None
+    _tmp: "tempfile.TemporaryDirectory[str] | None" = None
+    _exe: "str | None" = None
+    _zig: "str | None" = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not os.path.isfile(ENTRY):
+            raise unittest.SkipTest("مفيش %s" % ENTRY)
+        cls._zig = find_zig()
+        if cls._zig is None:
+            raise unittest.SkipTest("مفيش zig — خلفية سي محتاجة مترجم C عشان تتقاس")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-c-corpus-",
+                                               ignore_cleanup_errors=True)
+        exe = os.path.join(cls._tmp.name, "عين١.exe")
+        ok, text = stage0_build(ENTRY, exe)
+        if not ok:
+            raise AssertionError("المترجم مش بيتبني بالمرحلة صفر:\n%s" % text[:4000])
+        cls._exe = exe
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+            cls._tmp = None
+
+    def _build(self, entry: str, target: str, name: str, suffix: str):
+        """Build ``entry`` for ``target``; returns (path or None, stderr)."""
+        assert self._exe and self._tmp
+        out = os.path.join(self._tmp.name, "%s.%s" % (name, suffix))
+        if os.path.exists(out):
+            os.remove(out)
+        done = subprocess.run(
+            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--هدف", target,
+             "--ناتج", out], capture_output=True, timeout=BUILD_TIMEOUT)
+        return (out if os.path.exists(out) else None,
+                done.stderr.decode("utf-8", "replace"))
+
+    def _zig_cc(self, source: str, out: str) -> "str | None":
+        """Compile generated C, freestanding, kernel32 only.
+
+        The artifact is the signal, not the exit code -- see the module
+        docstring.  A private cache keeps the flakiness down.
+
+        ``-fno-sanitize=undefined`` is not optional.  ``zig cc`` turns UBSan on
+        by default, which emits calls to ``__ubsan_handle_*``; under
+        ``-nostdlib`` nothing provides those symbols and the *link* fails.  It
+        stayed invisible until the runtime's write loop introduced the first
+        pointer arithmetic and subtraction in generated code -- programs made
+        only of constants and comparisons gave UBSan nothing to instrument.
+        """
+        assert self._zig and self._tmp
+        env = dict(os.environ)
+        env["ZIG_GLOBAL_CACHE_DIR"] = os.path.join(self._tmp.name, "zcache")
+        env["ZIG_LOCAL_CACHE_DIR"] = os.path.join(self._tmp.name, "zlocal")
+        last = ""
+        for _attempt in range(ZIG_ATTEMPTS):
+            if os.path.exists(out):
+                os.remove(out)
+            done = subprocess.run(
+                [self._zig, "cc", "-target", "aarch64-windows", "-nostdlib",
+                 "-fno-sanitize=undefined",
+                 "-Wl,--entry=ain_entry", source, "-lkernel32", "-o", out],
+                capture_output=True, timeout=ZIG_TIMEOUT, env=env)
+            if os.path.exists(out):
+                return out
+            last = done.stderr.decode("utf-8", "replace")
+            # A real diagnostic means retrying is pointless; only the crash is
+            # worth another go.
+            if last.strip() and "egmentation" not in last:
+                return None
+        self.fail("zig ما طلّعش ملف بعد %d محاولات:\n%s" % (ZIG_ATTEMPTS, last[:2000]))
+        return None
+
+    @staticmethod
+    def _run(image: str):
+        done = subprocess.run([image], capture_output=True, timeout=RUN_TIMEOUT)
+        return done.returncode, done.stdout
+
+    def test_no_program_differs_and_the_ratchet_holds(self) -> None:
+        programs = golden()
+        self.assertGreater(len(programs), 20, "المدوّنة صغيرة على غير المتوقّع")
+
+        agreed: "list[str]" = []
+        refused: "list[str]" = []
+        differed: "list[str]" = []
+        for name, entry in programs:
+            arm_img, _ = self._build(entry, "arm64", name, "arm64.exe")
+            if arm_img is None:
+                continue  # arm64 itself rejects it -- an error fixture, not ours
+            c_src, c_err = self._build(entry, "سي", name, "c")
+            if c_src is None:
+                self.assertIn("سي", c_err,
+                              "%s: خلفية سي فشلت من غير رسالة «سي» (كراش؟):\n%s"
+                              % (name, c_err[:600]))
+                refused.append(name)
+                continue
+            c_img = self._zig_cc(c_src, os.path.join(self._tmp.name,
+                                                     "%s.c.exe" % name))
+            if c_img is None:
+                # The C backend emitted something a C compiler rejects.  That
+                # is a defect in the emitter, not a gap -- refusals are loud
+                # and never produce a file.
+                self.fail("%s: خلفية سي طلّعت C ما بيترجمش" % name)
+            try:
+                arm_out = self._run(arm_img)
+                c_out = self._run(c_img)
+            except OSError:
+                self.skipTest("الجهاز ده مش بيشغّل الصور")
+            if c_out == arm_out:
+                agreed.append(name)
+            else:
+                differed.append("%s (سي=%r arm64=%r)" % (name, c_out, arm_out))
+
+        # Always report the tally.  A ratchet suite that passes silently tells
+        # you nothing about where coverage actually is, so the number you would
+        # raise the floor to is the number you have to guess.  Print it.
+        print("\nسي: اتفق %d، اترفض %d، اختلف %d"
+              % (len(agreed), len(refused), len(differed)))
+
+        self.assertEqual(differed, [],
+                         "برامج بتتصرّف غلط من خلال سي:\n" + "\n".join(differed))
+        self.assertGreaterEqual(
+            len(agreed), AGREED_AT_LEAST,
+            "التغطية نزلت: %d اتفقوا، والحد الأدنى %d. لو ده مقصود، نزّل "
+            "AGREED_AT_LEAST بسبب مكتوب. (اترفض %d)"
+            % (len(agreed), AGREED_AT_LEAST, len(refused)))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
