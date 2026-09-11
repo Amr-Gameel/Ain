@@ -203,6 +203,11 @@ class CCorpus(unittest.TestCase):
         agreed: "list[str]" = []
         refused: "list[str]" = []
         differed: "list[str]" = []
+        # Why each program refused, tallied.  A bare count tells you coverage
+        # moved; it does not tell you what to build next, and guessing that is
+        # how a slice gets chosen for being interesting rather than for being
+        # the thing 40 programs are waiting on.
+        reasons: "dict[str, int]" = {}
         for name, entry in programs:
             arm_img, _ = self._build(entry, "arm64", name, "arm64.exe")
             if arm_img is None:
@@ -212,6 +217,11 @@ class CCorpus(unittest.TestCase):
                 self.assertIn("سي", c_err,
                               "%s: خلفية سي فشلت من غير رسالة «سي» (كراش؟):\n%s"
                               % (name, c_err[:600]))
+                for line in c_err.splitlines():
+                    if "سي:" not in line:
+                        continue
+                    why = line.split("سي:", 1)[1].strip()
+                    reasons[why] = reasons.get(why, 0) + 1
                 refused.append(name)
                 continue
             c_img = self._zig_cc(c_src, os.path.join(self._tmp.name,
@@ -236,6 +246,11 @@ class CCorpus(unittest.TestCase):
         # raise the floor to is the number you have to guess.  Print it.
         print("\nسي: اتفق %d، اترفض %d، اختلف %d"
               % (len(agreed), len(refused), len(differed)))
+
+        if reasons:
+            print("أكتر أسباب الرفض:")
+            for why, count in sorted(reasons.items(), key=lambda kv: -kv[1])[:15]:
+                print("  %4d  %s" % (count, why))
 
         self.assertEqual(differed, [],
                          "برامج بتتصرّف غلط من خلال سي:\n" + "\n".join(differed))
