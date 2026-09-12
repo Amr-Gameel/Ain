@@ -70,7 +70,14 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: Niche optionals now map to their payload's C type, taking this to 29 --
+#: `تمام`/`مشكلة` (result construction) have landed, taking this to 30.
+#: With them came a guard the store path's own comment already described but
+#: did not implement: `ع_خزّن`/`ع_حمّل` checked `ت_مفيش` ("no type") but not
+#: `مفيش_قيمة` ("a type carrying no value"), so a `فاضي` payload emitted
+#: `v2 = (void)(...)` against a local the declaration pass correctly skips.
+#: Measured rather than assumed: that path was unreachable until this slice.
+#:
+#: Niche optionals landed before it, taking this to 29 --
 #: half the corpus.  That was 633 of 701 "unmapped type" refusals, and it was
 #: not a missing feature: `في_رجيستر_` recurses *through* a niche optional to
 #: its payload, so `*ت؟` is register-shaped, `هو_تجميعة` is false for it, and
@@ -109,7 +116,7 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 29
+AGREED_AT_LEAST = 30
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
