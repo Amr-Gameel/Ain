@@ -70,7 +70,14 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: `تمام`/`مشكلة` (result construction) have landed, taking this to 30.
+#: `؟` (error propagation) has landed, taking this to 31.  It was cheap for
+#: a structural reason: `ابن_تمرير` already builds the test/branch/return and
+#: the defer path in the IR, so `ع_ارفع_غلط` is a *value* node -- emitting any
+#: control flow there would have duplicated what the IR already has.  Error
+#: widening (`جاي_من`) refuses by name at zero cost: nothing in the corpus or
+#: the library defines such a conversion.
+#:
+#: `تمام`/`مشكلة` (result construction) landed before it, taking this to 30.
 #: With them came a guard the store path's own comment already described but
 #: did not implement: `ع_خزّن`/`ع_حمّل` checked `ت_مفيش` ("no type") but not
 #: `مفيش_قيمة` ("a type carrying no value"), so a `فاضي` payload emitted
@@ -116,7 +123,7 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 30
+AGREED_AT_LEAST = 31
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
