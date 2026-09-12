@@ -234,9 +234,20 @@ class CCorpus(unittest.TestCase):
                 continue  # arm64 itself rejects it -- an error fixture, not ours
             c_src, c_err = self._build(entry, "سي", name, "c")
             if c_src is None:
-                self.assertIn("سي", c_err,
-                              "%s: خلفية سي فشلت من غير رسالة «سي» (كراش؟):\n%s"
-                              % (name, c_err[:600]))
+                # A refusal is a line that *says* "سي: <cause>".  Checking for
+                # the bare substring "سي" was not enough: when the emitter
+                # itself traps, the diagnostic names the source file
+                # ("سي.عين:736:26 ...") and so contained "سي" too.  Eleven
+                # programs crashed the emitter for a whole slice and were
+                # scored as refusals, because the assertion matched a
+                # filename.  A crash is neither an agreement nor a refusal:
+                # it is the one outcome this backend must never produce.
+                refusal_lines = [ln for ln in c_err.splitlines()
+                                 if "سي:" in ln]
+                self.assertTrue(
+                    refusal_lines,
+                    "%s: خلفية سي فشلت من غير أي سطر رفض «سي:» (كراش؟):\n%s"
+                    % (name, c_err[:600]))
                 for line in c_err.splitlines():
                     if "سي:" not in line:
                         continue
