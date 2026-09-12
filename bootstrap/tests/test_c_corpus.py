@@ -70,14 +70,16 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: Scalar patterns have landed, taking this to 26.  Aggregate patterns now
-#: refuse by tier name (VariantPat, BindingPat, composite binding) instead of
-#: one blanket message, which is what turns the next slice into a measurement
-#: rather than a guess.  Note too that tallies move both ways: function
-#: pointers *raised* "نوع مش متغطّى" 480 -> 651, because indirect calls used
-#: to refuse early and the emitter never walked into those expressions.
-#: What still refuses: option/result lifting, aggregate patterns, intrinsics
-#: that take operands, floats, and external calls.
+#: Optionals have landed -- presence, payload, and lifting into `ت؟` --
+#: taking this to 27.  `ت؟` has two in-memory shapes and no corpus program
+#: exercises both: pointer-shaped payloads are niche-encoded (the null
+#: pointer *is* "مفيش"), everything else carries a tag byte.  The fixture
+#: to_opt covers both deliberately; 33_sort_search alone used only the
+#: tagged path.  Note tallies move both ways: function pointers *raised*
+#: "نوع مش متغطّى" 480 -> 651 by letting the emitter walk further into
+#: expressions it used to refuse early.  What still refuses: result
+#: lifting, aggregate patterns, error propagation, intrinsics that take
+#: operands, floats, and external calls.
 #:
 #: Note what did *not* turn out to be needed: composite constant blocks
 #: (`ث_هيكل`/`ث_مصفوفة`/`ث_اتحاد`).  Default field values are assembled at
@@ -96,7 +98,7 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 26
+AGREED_AT_LEAST = 27
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
