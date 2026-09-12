@@ -147,7 +147,20 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 52
+AGREED_AT_LEAST = 55
+
+#: ``/stack:reserve,commit`` for a C build: the whole stack committed up front.
+#:
+#: A function with more than a page of locals makes clang emit a call to
+#: ``__chkstk`` (the Windows stack probe), and under ``-nostdlib`` nothing
+#: provides it -- ``41_file_io`` failed to link the moment it got past its other
+#: refusals, and so did the compiler itself.  The native backends never call it:
+#: ``مولّد`` walks the guard page with its own inline probe loop.  The C analogue
+#: of "no CRT" is ``-mno-stack-arg-probe`` plus a stack committed up front, so
+#: there is no guard page to skip over.  8 MiB matches the native reserve
+#: (``حجز_المكدس_الافتراضي``).  ``-Xlinker`` and not ``-Wl,`` because ``-Wl``
+#: splits on the comma.
+STACK_COMMIT = "/stack:8388608,8388608"
 
 #: Only the zig fallback needs this: it writes a good artifact and then
 #: sometimes crashes on the way out, so retry while the artifact is missing.
@@ -282,8 +295,10 @@ class CCorpus(unittest.TestCase):
                 # نفس العقد بالظبط، بإملا `MSVC`: مفيش مكتبة قياسية،
                 # ومدخل مخصوص، و`kernel32` بس. الـ`SDK` بيدّي المكتبة.
                 cmd = [self._zig, "--target=aarch64-pc-windows-msvc",
-                       "-nostdlib", "-fno-sanitize=undefined", "-fuse-ld=lld",
+                       "-nostdlib", "-fno-sanitize=undefined",
+                       "-mno-stack-arg-probe", "-fuse-ld=lld",
                        "-Wl,/entry:ain_entry", "-Wl,/subsystem:console",
+                       "-Xlinker", STACK_COMMIT,
                        source, "-lkernel32", "-o", out]
             else:
                 cmd = [self._zig, "cc", "-target", "aarch64-windows",
