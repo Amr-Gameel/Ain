@@ -405,8 +405,17 @@ whole golden corpus — 58 of 58 programs — builds for x64, runs, and produces
 and exit code as the arm64 build, with zero differ, and arm64 images stayed byte-identical throughout.**
 The "zero differ" invariant in `test_x64_corpus.py` caught every miscompile before it landed.
 
-**The C backend is now under way.** **44 of 58** golden-corpus programs build through it and produce
-byte-for-byte the same stdout as the `arm64` build; **14 refuse by name, and zero differ.** A refusal is
+**The C backend is now under way.** **55 of 60** golden-corpus programs build through it and produce
+byte-for-byte the same stdout as the `arm64` build; **5 refuse by name, and zero differ.**
+
+**And the compiler itself goes through it** (`test_c_selfhost.py`): it emits itself as C with no refusal
+(171,891 lines), `clang -O2` compiles that into a working compiler, that compiler builds the compiler for
+`arm64` **byte-identical** to the native build, and re-emits itself as C **byte-identical** — a fixed point
+through C. So the bootstrap route M9 describes ("`cc عين.c -o عين`") is **demonstrated on this machine**,
+not just planned. The corpus agreed long before the compiler fitted through, and every blocker hid in code
+no corpus program touches: `اتأكد`'s condition missing from the IR (99 sites), `@مش_مهيأ` (15), **operand
+evaluation order** — C leaves it unspecified and clang evaluates right to left, so `f() + g()` computed a
+different number — writes through a loaded pointer without a cast, and `__chkstk` for frames over a page. A refusal is
 not a failure — it is the seam D-16 asked for: an uncovered operation is recorded and the driver stops
 without writing a file, so a gap is a loud refusal rather than a quietly wrong image.
 
@@ -417,9 +426,8 @@ arithmetic, comparison, and conversion with its trap). Since `97698f2` the **tra
 to stderr exactly as `arm64` writes it, and the corpora compare stderr too** — they compared only stdout
 and the exit code before, so four trap programs "agreed" while writing zero bytes.
 
-Still refused: char conversion, hashing, composite constants, value formatting, some intrinsics, and
-`رياضيات.جذر` (reasoned out in `خطة-خلفية-سي.md`: a correctly-rounded sqrt needs its own slice, and an
-approximate one would corrupt the oracle).
+Still refused: value formatting, `@ضيّق`, and `رياضيات.جذر` (reasoned out in `خطة-خلفية-سي.md`: a
+correctly-rounded sqrt needs its own slice, and an approximate one would corrupt the oracle).
 
 **Deliverables.** **x64 encoder and backend** — `مترجم/خلفية/مشفر_س٦٤.عين` and `مترجم/خلفية/س٦٤.عين`, with
 an independent x64 decoder in the test harness mirroring `tests/arm64_decoder.py`; Windows x64 ABI first
@@ -436,9 +444,12 @@ accepts `machine='x64'`, so the Windows half needs no object-format work. **C ba
    crashes. So an aggregate is `unsigned char[]`, accessed by offset, and an aggregate value **is its
    address**.
 
-2. **No `__builtin_*_overflow`**: the checks are portable helpers (`ain_div`/`ain_shl`/`ain_sat`).
-   `رياضيات.جذر` showed why this is not a detail — `__builtin_sqrt` drags in a call to libc's `sqrt` and
-   the link fails (D-8: no libc), and `-fno-math-errno`, which removes it, destabilises zig on this host.
+2. **The checks are half portable, half GCC/clang extensions.** Division, shifts and saturation are
+   portable helpers (`ain_div`/`ain_shl`/`ain_sat`), but **checked add, sub and mul use
+   `__builtin_*_overflow`** (since `b12b90b`) — so the generated C **needs GCC or clang**, not just any C99
+   compiler. (This line used to say "No `__builtin_*_overflow`". It was written from the names of the
+   division and shift helpers without checking addition, and it was wrong.) `رياضيات.جذر` showed why the
+   extensions matter: `__builtin_sqrt` drags in a call to libc's `sqrt` and the link fails (D-8: no libc).
 
 3. **No separate `runtime.c`**: the runtime is emitted **into the same file**, and parts of it
    **conditionally** — the float helpers are not written at all for a program without floats, because
@@ -496,8 +507,14 @@ output is a static ELF with no libc at all (Part 4 §19), so nothing needs to be
 compiler, no Python. Build on the laptop, copy the image over, run it there. (512 MB and two slow cores
 are irrelevant to that job.)
 
-**Still uncovered: macOS.** Mach-O and code signing have no oracle; *mitigation:* GitHub Actions runners
-or Apple hardware — and until one exists, that half stays deferred for exactly the D-18 reason.
+**macOS is coming.** An M6 `Mac mini` is **expected to arrive on 22 September 2026** — the oracle Mach-O and
+code signing have been waiting for. Until it is actually here, that half stays deferred for the D-18 reason.
+
+**And the C bootstrap route has a wall to know about first:** the generated C's runtime is **Windows-bound** —
+its header declares `GetStdHandle`, `WriteFile` and `ExitProcess` from `kernel32` directly. So `عين.c` will
+not build on Linux or macOS even though the compiler now fits through the backend, until that runtime has a
+`POSIX`/`libSystem` flavour. On Linux that is not free under D-8: raw syscalls from freestanding C need a
+small assembly stub.
 
 **A measured trap in the transport:** the corpora compare stdout **byte for byte**, and `ssh -t` turns
 `LF` into `CRLF` — so every program that prints a line looks like a differ when it is correct. No tty,
