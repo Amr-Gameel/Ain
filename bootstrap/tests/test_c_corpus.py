@@ -127,7 +127,7 @@ AGREED_AT_LEAST = 37
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
-ZIG_ATTEMPTS = 5
+ZIG_ATTEMPTS = 8
 
 
 def find_zig() -> "str | None":
