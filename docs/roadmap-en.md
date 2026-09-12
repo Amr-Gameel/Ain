@@ -487,9 +487,21 @@ C-bootstrap path is verified in CI from a container holding nothing but `gcc` an
 `عين٢ == عين٣` fixpoint holds independently **on each host**.
 
 **Dependencies.** M8. **Effort. 30–40 days** — ELF 10–12, Mach-O plus code signing 12–15, SysV/Darwin ABI
-differences 8–12. **Risks.** No Linux or macOS hardware is in the inventory; *mitigation:* WSL covers Linux
-arm64 on this laptop, and GitHub Actions provides Linux x64 and macOS arm64 runners — arrange that at M8,
-not at M9.
+differences 8–12. **Risks.** The risk has shrunk: **Linux x64 now has real hardware** — an LXC container
+on an always-on Proxmox host (`ssh ainbox`) — and Linux arm64 has WSL on this laptop. Two of the three
+acceptance targets therefore have an oracle.
+
+That box's role is **execution only**: building is expensive and judging is nearly free, and our Linux
+output is a static ELF with no libc at all (Part 4 §19), so nothing needs to be installed on it — no C
+compiler, no Python. Build on the laptop, copy the image over, run it there. (512 MB and two slow cores
+are irrelevant to that job.)
+
+**Still uncovered: macOS.** Mach-O and code signing have no oracle; *mitigation:* GitHub Actions runners
+or Apple hardware — and until one exists, that half stays deferred for exactly the D-18 reason.
+
+**A measured trap in the transport:** the corpora compare stdout **byte for byte**, and `ssh -t` turns
+`LF` into `CRLF` — so every program that prints a line looks like a differ when it is correct. No tty,
+and prefer `base64` on the far side.
 
 ---
 
