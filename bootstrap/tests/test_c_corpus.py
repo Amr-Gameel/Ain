@@ -70,8 +70,13 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: Optionals have landed -- presence, payload, and lifting into `ت؟` --
-#: taking this to 27.  `ت؟` has two in-memory shapes and no corpus program
+#: `أكيد` has landed, taking this to 28 -- and with it a correction: the
+#: whole `نداء مدمج` op was written off as unreachable on the strength of
+#: one path (the message-carrying one).  Splitting that refusal per kind
+#: showed five programs blocked on three different kinds, and an IR dump of
+#: a lone `أكيد` call showed its operand sitting in `العيال` after all.
+#:
+#: Optionals landed before it -- presence, payload, and lifting into `ت؟`.  `ت؟` has two in-memory shapes and no corpus program
 #: exercises both: pointer-shaped payloads are niche-encoded (the null
 #: pointer *is* "مفيش"), everything else carries a tag byte.  The fixture
 #: to_opt covers both deliberately; 33_sort_search alone used only the
@@ -98,7 +103,7 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 27
+AGREED_AT_LEAST = 28
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
