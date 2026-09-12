@@ -37,18 +37,26 @@ the channels it reads.  Both builds are given the same entry path, so the
 path in the diagnostic is the same on both sides and the comparison is
 byte-for-byte.
 
-zig is flaky on this host
--------------------------
-zig 0.16.0 on aarch64-windows segfaults intermittently -- *and often after
-having already written a valid artifact*.  Measured here: 8/8 runs produced a
-correct binary while 3/8 of those same runs exited 139.  Every artifact from a
-"crashed" run was byte-identical in size and ran correctly.
+clang, not zig, and why that changed
+-----------------------------------
+This suite used ``zig cc`` for a long time, for one reason: the laptop was
+believed to have no C compiler.  That premise was simply false -- there is a
+full LLVM (clang + lld-link) in the Swift toolchain, plus Visual Studio 2022
+and two Windows SDKs, so ``kernel32.lib`` and a linker were there all along.
 
-So the protocol is: give each invocation a private cache, **treat the artifact
-as the signal rather than the exit code**, and retry when the artifact is
-missing.  Taking the exit code at face value would report phantom failures and
-turn this suite into noise -- which is worse than not having it, because a
-flaky oracle teaches you to ignore it.
+zig 0.16.0 on aarch64-windows segfaults constantly, *often after having
+already written a valid artifact*, which forced an elaborate protocol: a
+private cache, "treat the artifact as the signal rather than the exit code",
+and a retry loop.  Measured head to head on the same emitted file, same flags:
+**clang 12/12 artifacts with no crashes; zig 10/12 with six segfaults.**  On a
+bad day zig failed the whole corpus 3 runs out of 3 while an unmodified tree
+passed nothing -- an oracle that unreliable teaches you to ignore it, which is
+worse than not having one.
+
+The crashes were in *zig's own driver*, not in clang: same compiler underneath,
+one fewer flaky wrapper.  ``zig cc`` stays as a fallback for a host where clang
+is absent, and the retry loop stays for its sake -- with clang it simply never
+fires.
 """
 
 from __future__ import annotations
@@ -141,13 +149,27 @@ RUN_TIMEOUT = 60.0
 #: distinct blockers *per program* and work the short lists.
 AGREED_AT_LEAST = 44
 
-#: zig writes a good artifact then sometimes crashes on the way out; retry
-#: only while the artifact is missing.
+#: Only the zig fallback needs this: it writes a good artifact and then
+#: sometimes crashes on the way out, so retry while the artifact is missing.
+#: clang has never needed a second attempt.
 ZIG_ATTEMPTS = 8
 
 
+def find_cc() -> "tuple[str, str] | None":
+    """``(kind, path)`` for a usable C compiler -- clang preferred.
+
+    ``kind`` is ``"clang"`` or ``"zig"``; the two need different flag spellings
+    for the same freestanding contract, so the caller branches on it.
+    """
+    found = shutil.which("clang")
+    if found:
+        return ("clang", found)
+    found = find_zig()
+    return ("zig", found) if found else None
+
+
 def find_zig() -> "str | None":
-    """zig on PATH, else the winget package location."""
+    """zig on PATH, else the winget package location.  Fallback only."""
     found = shutil.which("zig")
     if found:
         return found
@@ -185,14 +207,17 @@ class CCorpus(unittest.TestCase):
     _tmp: "tempfile.TemporaryDirectory[str] | None" = None
     _exe: "str | None" = None
     _zig: "str | None" = None
+    _cc_kind: str = "zig"
 
     @classmethod
     def setUpClass(cls) -> None:
         if not os.path.isfile(ENTRY):
             raise unittest.SkipTest("مفيش %s" % ENTRY)
-        cls._zig = find_zig()
-        if cls._zig is None:
-            raise unittest.SkipTest("مفيش zig — خلفية سي محتاجة مترجم C عشان تتقاس")
+        found = find_cc()
+        if found is None:
+            raise unittest.SkipTest(
+                "مفيش مترجم C — خلفية سي محتاجة واحد عشان تتقاس")
+        cls._cc_kind, cls._zig = found
         cls._tmp = tempfile.TemporaryDirectory(prefix="ain-c-corpus-",
                                                ignore_cleanup_errors=True)
         exe = os.path.join(cls._tmp.name, "عين١.exe")
@@ -253,11 +278,20 @@ class CCorpus(unittest.TestCase):
         for _attempt in range(ZIG_ATTEMPTS):
             if os.path.exists(out):
                 os.remove(out)
-            done = subprocess.run(
-                [self._zig, "cc", "-target", "aarch64-windows", "-nostdlib",
-                 "-fno-sanitize=undefined",
-                 "-Wl,--entry=ain_entry", source, "-lkernel32", "-o", out],
-                capture_output=True, timeout=ZIG_TIMEOUT, env=env)
+            if self._cc_kind == "clang":
+                # نفس العقد بالظبط، بإملا `MSVC`: مفيش مكتبة قياسية،
+                # ومدخل مخصوص، و`kernel32` بس. الـ`SDK` بيدّي المكتبة.
+                cmd = [self._zig, "--target=aarch64-pc-windows-msvc",
+                       "-nostdlib", "-fno-sanitize=undefined", "-fuse-ld=lld",
+                       "-Wl,/entry:ain_entry", "-Wl,/subsystem:console",
+                       source, "-lkernel32", "-o", out]
+            else:
+                cmd = [self._zig, "cc", "-target", "aarch64-windows",
+                       "-nostdlib", "-fno-sanitize=undefined",
+                       "-Wl,--entry=ain_entry", source, "-lkernel32",
+                       "-o", out]
+            done = subprocess.run(cmd, capture_output=True,
+                                  timeout=ZIG_TIMEOUT, env=env)
             if os.path.exists(out):
                 return out
             last = done.stderr.decode("utf-8", "replace")
