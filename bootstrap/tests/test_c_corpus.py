@@ -70,12 +70,13 @@ RUN_TIMEOUT = 60.0
 #: before it *nothing* could agree and this floor was 0.  ``01_hello`` now
 #: agrees -- same bytes on stdout, same exit code as the arm64 build.
 #:
-#: Globals have landed, taking this to 24 -- and with them the stage-0
-#: library itself, which every program carries: supporting globals cut the
-#: refusal tallies by ~85% because every refusing program used to drag the
-#: library's own refusals along with it.  What still refuses: option/result
-#: lifting, pattern matching, intrinsics that take operands, floats, and
-#: external/indirect calls.
+#: Function pointers have landed, taking this to 25.  Note the tallies move
+#: in both directions: "نوع مش متغطّى" *rose* 480 -> 651, because indirect
+#: calls used to refuse early and the emitter never walked into those
+#: expressions.  Coverage rising exposes more gaps; a falling tally is not
+#: automatically progress, and a rising one is not automatically regression.
+#: What still refuses: option/result lifting, pattern matching, intrinsics
+#: that take operands, floats, and external calls.
 #:
 #: Note what did *not* turn out to be needed: composite constant blocks
 #: (`ث_هيكل`/`ث_مصفوفة`/`ث_اتحاد`).  Default field values are assembled at
@@ -94,7 +95,7 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 24
+AGREED_AT_LEAST = 25
 
 #: zig writes a good artifact then sometimes crashes on the way out; retry
 #: only while the artifact is missing.
