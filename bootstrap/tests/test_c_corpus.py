@@ -218,8 +218,21 @@ class CCorpus(unittest.TestCase):
         """
         assert self._zig and self._tmp
         env = dict(os.environ)
-        env["ZIG_GLOBAL_CACHE_DIR"] = os.path.join(self._tmp.name, "zcache")
-        env["ZIG_LOCAL_CACHE_DIR"] = os.path.join(self._tmp.name, "zlocal")
+        # **الكاش مش جوه مجلد التشغيل المؤقت (ولا تحت %TEMP% خالص).**
+        #
+        # اتقاس: نفس السواق ونفس المصادر، الكاش في السكراتشباد بيقع
+        # أحيانا و**إعادة المحاولة بترجّعه** (0xC0000409)؛ والكاش تحت
+        # %TEMP% بيقع و**عمره ما بيرجع** — لا بإعادة محاولة ولا بمسح
+        # الكاش (0xC0000005).  عشان كده المدوّنة كانت بتعدّي عشرين
+        # برنامج وبعدين تموت، وكل تشغيلة عند برنامج مختلف، وبخمس
+        # محاولات كلهم بسجل فاضي.  و`zigcc.sh` بكاش بره %TEMP% عدّى ٨٧
+        # برنامج من غير ولا فشل.
+        #
+        # الحَكَم زي ما هو: لو الملف ما طلعش بعد كل المحاولات، فشل.
+        cache = os.environ.get("AIN_ZIG_CACHE") or os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), ".zigcache")
+        env["ZIG_GLOBAL_CACHE_DIR"] = os.path.join(cache, "zcache")
+        env["ZIG_LOCAL_CACHE_DIR"] = os.path.join(cache, "zlocal")
         last = ""
         for _attempt in range(ZIG_ATTEMPTS):
             if os.path.exists(out):
