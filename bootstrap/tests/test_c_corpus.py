@@ -12,7 +12,7 @@ place as an *oracle*, not as a portability story:
 
 Same three outcomes as its siblings, and the same one that matters:
 
-* **agrees** -- same stdout, same exit code.  Counted.
+* **agrees** -- same stdout, **same stderr**, same exit code.  Counted.
 * **refuses** -- the C backend said "not supported" and emitted no file.  A
   known gap, not a bug; the refusals are loud by construction.
 * **differs** -- it emitted C, the C compiled, it ran, and it behaved
@@ -20,6 +20,22 @@ Same three outcomes as its siblings, and the same one that matters:
 
 ``AGREED_AT_LEAST`` is a ratchet, not a target.  Raise it as slices land;
 never lower it without a reason written down.
+
+stderr is part of the comparison
+--------------------------------
+It was not, for a while, and that left a whole class of observable
+behaviour outside the oracle.  عين writes its trap diagnostic
+(``<path>:<line>:<col>: <reason>``) to stderr and nothing else, so a
+backend could drop the message entirely and still score as agreeing: the
+exit code is 3 either way and stdout is untouched.  That is exactly what
+the C backend did -- ``ain_trap()`` was a bare ``ExitProcess(3)``, and
+``38_trap_add``/``38_trap_div``/``38_trap_index`` all "agreed" while
+writing 0 bytes where arm64 wrote 109.
+
+The lesson generalises past this one bug: a differential oracle only sees
+the channels it reads.  Both builds are given the same entry path, so the
+path in the diagnostic is the same on both sides and the comparison is
+byte-for-byte.
 
 zig is flaky on this host
 -------------------------
@@ -255,8 +271,9 @@ class CCorpus(unittest.TestCase):
 
     @staticmethod
     def _run(image: str):
+        """``(exit code, stdout, stderr)`` -- all three are the comparison."""
         done = subprocess.run([image], capture_output=True, timeout=RUN_TIMEOUT)
-        return done.returncode, done.stdout
+        return done.returncode, done.stdout, done.stderr
 
     def test_no_program_differs_and_the_ratchet_holds(self) -> None:
         programs = golden()
