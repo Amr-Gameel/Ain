@@ -403,19 +403,50 @@ subsystem, string/hash/UTF-8/panic runtime routines, checked and saturating arit
 intrinsics, aggregates by value and by pointer, and the result-entry wrappers with error printing. **The
 whole golden corpus — 58 of 58 programs — builds for x64, runs, and produces byte-for-byte the same stdout
 and exit code as the arm64 build, with zero differ, and arm64 images stayed byte-identical throughout.**
-The "zero differ" invariant in `test_x64_corpus.py` caught every miscompile before it landed. What remains
-in M8: the **C backend** has not started (D-16 defers it).
+The "zero differ" invariant in `test_x64_corpus.py` caught every miscompile before it landed.
+
+**The C backend is now under way.** **44 of 58** golden-corpus programs build through it and produce
+byte-for-byte the same stdout as the `arm64` build; **14 refuse by name, and zero differ.** A refusal is
+not a failure — it is the seam D-16 asked for: an uncovered operation is recorded and the driver stops
+without writing a file, so a gap is a loud refusal rather than a quietly wrong image.
+
+Covered so far: checked arithmetic and narrowing, slices, strings and comparison, structs, tagged unions
+and nested patterns, optionals and results and lifting, `؟`/`أكيد`/`وقّف`, indirect calls, `@مدمج` and
+`@خارجي`, composite globals and `فسّر`, and **floating point in full** (type, constants, load/store,
+arithmetic, comparison, and conversion with its trap). Since `97698f2` the **trap diagnostic is written
+to stderr exactly as `arm64` writes it, and the corpora compare stderr too** — they compared only stdout
+and the exit code before, so four trap programs "agreed" while writing zero bytes.
+
+Still refused: char conversion, hashing, composite constants, value formatting, some intrinsics, and
+`رياضيات.جذر` (reasoned out in `خطة-خلفية-سي.md`: a correctly-rounded sqrt needs its own slice, and an
+approximate one would corrupt the oracle).
 
 **Deliverables.** **x64 encoder and backend** — `مترجم/خلفية/مشفر_س٦٤.عين` and `مترجم/خلفية/س٦٤.عين`, with
 an independent x64 decoder in the test harness mirroring `tests/arm64_decoder.py`; Windows x64 ABI first
 (`rcx rdx r8 r9`, `xmm0–3`, 32-byte shadow space, aggregates > 8 bytes by pointer), then SysV
 (`rdi rsi rdx rcx r8 r9`, red zone, different aggregate classification) for M9. The PE writer already
 accepts `machine='x64'`, so the Windows half needs no object-format work. **C backend** —
-`مترجم/خلفية/سي.عين`, emitting portable C99 from the typed, monomorphized IR: traps become
-`if (…) __ain_trap(…)`, tagged unions `struct { uint8_t tag; union { … } payload; }`, `بعدين` inline
-statements at each exit (no `goto` cleverness), slices two-field structs, overflow checks
-`__builtin_*_overflow` with portable fallbacks; no headers beyond `<stdint.h>` and `<stddef.h>`, and a
-`runtime.c` of a few hundred lines.
+`مترجم/خلفية/سي.عين`, emitting portable C99 from the typed, monomorphized IR.
+
+**The implementation diverged from the design written here in three places, each for a measured reason:**
+
+1. **No `struct` is generated at all** (the design said `struct { uint8_t tag; union { … } payload; }`).
+   The IR carries **byte offsets already computed**; if C inserted its own padding those offsets would
+   point at different bytes — producing a program that **runs and returns a wrong number**, not one that
+   crashes. So an aggregate is `unsigned char[]`, accessed by offset, and an aggregate value **is its
+   address**.
+
+2. **No `__builtin_*_overflow`**: the checks are portable helpers (`ain_div`/`ain_shl`/`ain_sat`).
+   `رياضيات.جذر` showed why this is not a detail — `__builtin_sqrt` drags in a call to libc's `sqrt` and
+   the link fails (D-8: no libc), and `-fno-math-errno`, which removes it, destabilises zig on this host.
+
+3. **No separate `runtime.c`**: the runtime is emitted **into the same file**, and parts of it
+   **conditionally** — the float helpers are not written at all for a program without floats, because
+   every extra byte of generated source raises zig's crash rate here (measured: 11/11 before, 13/19
+   after, with every failure in a program containing no floats).
+
+What did hold as written: traps as `if (…) ain_trap(…)`, `بعدين` inline statements at each exit (no
+`goto` cleverness), and no headers beyond `<stdint.h>` and `<stddef.h>`.
 
 **Acceptance test.** `tests/programs/*.عين` all pass built with `--هدف=windows-x64` and executed (on this
 arm64 laptop they run under Windows' x86-64 emulation — verified as part of the milestone, not assumed),
