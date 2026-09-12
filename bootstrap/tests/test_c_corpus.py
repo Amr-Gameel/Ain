@@ -147,7 +147,7 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 46
+AGREED_AT_LEAST = 47
 
 #: Only the zig fallback needs this: it writes a good artifact and then
 #: sometimes crashes on the way out, so retry while the artifact is missing.
