@@ -8,10 +8,20 @@ here between the arm64 and x64 code generators.
 Two things are asserted, and the first is the one that matters:
 
 * **``differ`` must be zero.**  A program that builds for x64, runs, and gives a
-  different exit code or different stdout than the arm64 build is a miscompile --
-  the failure this whole backend is written to make impossible.  The seam turns
-  every un-ported construct into a *refusal* (no image), never a wrong image, so
-  the only way to land in ``differ`` is a real bug in ported code.
+  different exit code, different stdout **or different stderr** than the arm64
+  build is a miscompile -- the failure this whole backend is written to make
+  impossible.  The seam turns every un-ported construct into a *refusal* (no
+  image), never a wrong image, so the only way to land in ``differ`` is a real
+  bug in ported code.
+
+  stderr was not in that list for a long time, and that hole is not theoretical:
+  عين writes its trap diagnostic (``<path>:<line>:<col>: <reason>``) and the
+  ``ابدأ``-returns-a-result error line to stderr and nowhere else.  A backend
+  that dropped the message entirely still scored as agreeing -- the exit code is
+  3 (or 1) either way and stdout is untouched.  The C backend did exactly that
+  for a whole slice before its own corpus started reading the stream.  Both
+  builds get the same entry path, so the path inside the diagnostic matches on
+  both sides and the comparison is byte-for-byte.
 * **``agree`` is ratcheted.**  ``AGREED_AT_LEAST`` is a floor that rises as slices
   land, so a regression that turns a working program back into a refusal is
   caught.  It is not a target -- much of the corpus still refuses, because the
@@ -107,8 +117,9 @@ class X64Corpus(unittest.TestCase):
 
     @staticmethod
     def _run(image: str):
+        """``(exit code, stdout, stderr)`` -- all three are the comparison."""
         done = subprocess.run([image], capture_output=True, timeout=RUN_TIMEOUT)
-        return done.returncode, done.stdout
+        return done.returncode, done.stdout, done.stderr
 
     def test_no_program_differs_and_the_ratchet_holds(self) -> None:
         programs = golden()

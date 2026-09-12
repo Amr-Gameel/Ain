@@ -6,7 +6,7 @@ once through ``--من_التمثيل`` -- and both binaries are run.
 
 Three outcomes, and they mean different things:
 
-* **agrees** -- same stdout, same exit code.  Counted.
+* **agrees** -- same stdout, same stderr, same exit code.  Counted.
 * **refuses** -- the IR path said "not supported".  A known gap, not a bug;
   the whole point of the refusals is that they are loud.
 * **differs** -- it built, ran, and behaved differently.  **Only this one is
@@ -19,6 +19,14 @@ That distinction is not hypothetical.  The counter reported a clean tree for
 the lowering hoisted a sub-expression out of a builtin call that the
 selector then re-emitted from the AST, so it ran twice.  Nothing about the
 IR looked wrong; only running it showed the fault.
+
+The three channels are compared **separately**.  They used to be two: stderr
+was concatenated onto stdout and the pair compared as one string, which is
+weaker than it looks.  Merged, a path that wrote a trap diagnostic to stdout
+instead of stderr -- or that swapped the two streams outright -- still scored
+as agreeing, because concatenation throws away which stream each byte came
+from.  عين puts diagnostics on stderr and nothing else, so *which* stream is
+part of the observable behaviour, not presentation.
 
 ``AGREED_AT_LEAST`` is a ratchet, not a target.  It exists so that a change
 which *silently narrows* coverage fails here instead of passing quietly.
@@ -144,11 +152,14 @@ class IRCorpus(unittest.TestCase):
 
     @staticmethod
     def _run(exe: str):
+        """``(stdout, stderr, exit code)`` -- three channels, never merged."""
         try:
             done = subprocess.run([exe], capture_output=True, timeout=RUN_TIMEOUT)
         except subprocess.TimeoutExpired:
-            return "<الوقت خلص>", -999
-        return (done.stdout + done.stderr).decode("utf-8", "replace"), done.returncode
+            return "<الوقت خلص>", "", -999
+        return (done.stdout.decode("utf-8", "replace"),
+                done.stderr.decode("utf-8", "replace"),
+                done.returncode)
 
     @classmethod
     def _one(cls, row):
@@ -166,8 +177,9 @@ class IRCorpus(unittest.TestCase):
         from_ir = cls._run(ir_exe)
         if plain == from_ir:
             return name, "agreed", ""
-        return name, "differed", "شجرة=%r/%s  تمثيل=%r/%s" % (
-            plain[0][:80], plain[1], from_ir[0][:80], from_ir[1])
+        return name, "differed", "شجرة=%r+%r/%s  تمثيل=%r+%r/%s" % (
+            plain[0][:80], plain[1][:80], plain[2],
+            from_ir[0][:80], from_ir[1][:80], from_ir[2])
 
     def test_no_program_builds_and_behaves_differently(self) -> None:
         """The one that matters: built, ran, and got a different answer."""
