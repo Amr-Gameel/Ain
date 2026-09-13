@@ -295,10 +295,14 @@ class TargetGoldens(_Compiler):
 
     def test_every_golden_on_every_target(self) -> None:
         assert self._tmp
-        files = sorted(n for n in os.listdir(GOLDENS) if n.endswith(".عين"))
+        # الملف مرجعي لوحده؛ والمجلد اللي فيه «main.عين» حزمة مرجعية (سطح وبدايله، W-7).
+        files = sorted(n for n in os.listdir(GOLDENS)
+                       if n.endswith(".عين") or os.path.isfile(os.path.join(GOLDENS, n, "main.عين")))
         self.assertGreater(len(files), 0)
         for name in files:
             path = os.path.join(GOLDENS, name)
+            if os.path.isdir(path):
+                path = os.path.join(path, "main.عين")
             targets, marks = read_golden(path)
             self.assertTrue(marks, "%s: مفيش علامات «يطلع» ولا «غلط»" % name)
             for target in targets:
@@ -539,6 +543,44 @@ class TargetRefusals(_Compiler):
         # من غير أغلاط أنواع ورا الرفض: «بره» بتتسجّل برضه.
         self.assertEqual(err.count("خطأ"), 1, err)
 
+
+class Surfaces(_Compiler):
+    """W-7: السطح والبدايل (M-1..M-7) — اللي مش باين في المراجع."""
+
+    def _package(self, name: str, files: "dict[str, str]") -> str:
+        assert self._tmp
+        root = os.path.join(self._tmp.name, name)
+        os.makedirs(root, exist_ok=True)
+        with open(os.path.join(root, "عين.حزمة"), "w", encoding="utf-8") as handle:
+            handle.write('اسم = "%s"\n' % name)
+        for stem, text in files.items():
+            with open(os.path.join(root, stem + ".عين"), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        return os.path.join(root, "main.عين")
+
+    def _build(self, main: str, target: str = "arm64") -> "tuple[int, str]":
+        done = self.ain("ابني", main, "--مكتبة", LIBRARY, "--هدف", target,
+                        "--ناتج", os.path.join(os.path.dirname(main), "out"))
+        return done.returncode, done.stderr.decode("utf-8", "replace")
+
+    def test_a_constant_without_a_value_outside_a_surface_fails(self) -> None:
+        main = self._package("ثابت_من_غير_قيمة", {
+            "main": 'هات تانية\nدالة ابدأ() { اطبع("{تانية.رقم}") }\n',
+            "تانية": "عام ثابت رقم: ص٣٢\n"})
+        rc, err = self._build(main)
+        self.assertEqual(rc, 1, err)
+        self.assertIn("الثابت «رقم» من غير قيمة", err)
+
+    def test_the_surface_line_does_not_import_names(self) -> None:
+        """M-1: «@على(…) هات بديل» ربط مش استعمال — اسم البديل مش في نطاق السطح."""
+        main = self._package("سطر_ربط", {
+            "main": "هات مضيفي\nدالة ابدأ() { اطبع(مضيفي.تحية()) }\n",
+            "مضيفي": "@على(_) هات بديلي\n\nعام دالة تحية(): نص\n"
+                     "عام دالة تانية(): نص = بديلي.تحية()\n",
+            "بديلي": 'عام دالة تحية(): نص = "أهلا"\n'})
+        rc, err = self._build(main)
+        self.assertEqual(rc, 1, err)
+        self.assertIn("بديلي", err)
 
 class CBackendMachine(_Compiler):
     """W-6: سي المطلّعة فيها كعوب وأرقام نداءات آلة الوصف بس، وتحت ``#error`` لغيرها."""
