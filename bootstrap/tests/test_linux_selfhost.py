@@ -90,12 +90,79 @@ CLANG_LINUX = ["-O2", "-nostdlib", "-static", "-ffreestanding", "-fno-builtin",
 
 
 class OverlayCopies(unittest.TestCase):
+    """M-8: التراكب فيه سطح خاص بيه وبدايل مطابقة بالبايت لنسخ المكتبة."""
+
     def test_the_overlay_linux_modules_match_the_library(self) -> None:
-        for name in ("لينكس.عين", "لينكس_arm64.عين", "لينكس_x64.عين"):
+        for name in ("لينكس.عين", "لينكس_arm64.عين", "لينكس_x64.عين", "نواة_لينكس.عين"):
             original = os.path.join(LIBRARY, "نظام", name)
             copy = os.path.join(OVERLAY, "مكتبة", "نظام", name)
             self.assertTrue(filecmp.cmp(original, copy, shallow=False),
                             "نسخة التراكب من %s اتفرقت عن المكتبة" % name)
+
+    @staticmethod
+    def _surface_elements(path: str) -> "list[str]":
+        """سطور العناصر (`عام …` و`@…` قبلها) من غير سطور `@على … هات` والتعليقات."""
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().split("\n")
+        body = [ln.rstrip() for ln in lines
+                if ln.strip() and not ln.lstrip().startswith("//") and "هات" not in ln]
+        return body
+
+    def test_the_overlay_surface_has_the_shipped_elements(self) -> None:
+        shipped = self._surface_elements(os.path.join(LIBRARY, "نظام", "مضيف.عين"))
+        overlay = self._surface_elements(os.path.join(OVERLAY, "مكتبة", "نظام", "مضيف.عين"))
+        self.assertEqual(overlay, shipped)
+        with open(os.path.join(OVERLAY, "مكتبة", "نظام", "مضيف.عين"), encoding="utf-8") as handle:
+            lines = [ln for ln in handle.read().split("\n") if ln.startswith("@على")]
+        self.assertEqual(lines, ["@على(لينكس) هات نظام.لينكس"])
+
+    def test_a_replaced_file_is_neither_surface_nor_alternative(self) -> None:
+        """ملف التراكب اللي بيبدّل ملف في `مكتبة٠` ما ينفعش يبقى سطح ولا بديل في `مكتبة/`."""
+        replaced = []
+        for dirpath, _, filenames in os.walk(os.path.join(OVERLAY, "مكتبة")):
+            for name in filenames:
+                rel = os.path.relpath(os.path.join(dirpath, name), os.path.join(OVERLAY, "مكتبة"))
+                if os.path.exists(os.path.join(LIBRARY0, rel)):
+                    replaced.append(rel)
+        self.assertEqual(sorted(replaced), sorted(["نظام.عين", "ذاكرة.عين", os.path.join("نظام", "ملفات.عين")]))
+        targets = set()
+        for dirpath, _, filenames in os.walk(LIBRARY):
+            for name in filenames:
+                if name.endswith(".عين"):
+                    with open(os.path.join(dirpath, name), encoding="utf-8") as handle:
+                        for ln in handle:
+                            if ln.startswith("@على") and " هات " in ln:
+                                targets.add(ln.split(" هات ", 1)[1].strip())
+        for rel in replaced:
+            module = rel[: -len(".عين")].replace(os.sep, ".")
+            self.assertNotIn(module, targets)
+            with open(os.path.join(OVERLAY, "مكتبة", rel), encoding="utf-8") as handle:
+                self.assertNotIn("@على", handle.read())
+
+
+@unittest.skipUnless(sys.platform == "win32", "بيبني بمترجم ويندوز")
+class OverlayMutation(unittest.TestCase):
+    """اختبار الطفرة على نسخة التراكب: توقيع مختلف في بديل التراكب بيوقع بناء الإقلاع."""
+
+    def test_a_changed_overlay_signature_breaks_the_bootstrap_build(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ain-overlay-mutation-", ignore_cleanup_errors=True) as d:
+            native = os.path.join(d, "عين.exe")
+            ok, text = stage0_build(ENTRY, native)
+            self.assertTrue(ok, text[:4000])
+            overlay = os.path.join(d, "تراكب")
+            shutil.copytree(OVERLAY, overlay)
+            path = os.path.join(overlay, "مكتبة", "نظام", "لينكس.عين")
+            with open(path, encoding="utf-8") as handle:
+                source = handle.read()
+            self.assertEqual(source.count("عام دالة مضيف_اقفل(مقبض: مقاس) {"), 1)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(source.replace("عام دالة مضيف_اقفل(مقبض: مقاس) {", "عام دالة مضيف_اقفل(مقبض: ط٦٤) {"))
+            done = subprocess.run([native, "ابني", ENTRY, "--مكتبة", LIBRARY0, "--تراكب", overlay,
+                                   "--هدف", "لينكس-arm64", "--ناتج", os.path.join(d, "ain")],
+                                  capture_output=True, timeout=TIMEOUT)
+            err = done.stderr.decode("utf-8", "replace")
+            self.assertNotEqual(done.returncode, 0, err[-2000:])
+            self.assertIn("«مضيف_اقفل» في «نظام.لينكس» مش زي تصريحها في السطح «نظام.مضيف»", err)
 
 
 @unittest.skipUnless(sys.platform == "win32", "بيبني من ويندوز وبيشغّل تحت WSL")

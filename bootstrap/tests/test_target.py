@@ -627,6 +627,78 @@ class TargetBodies(_Compiler):
         self.assertEqual(done.returncode, 1, err)
         self.assertIn("معرّف مرتين", err)
 
+class LibrarySurfaces(_Compiler):
+    """W-10: المكتبة على السطوح — `نظام.مضيف` و`نظام.نواة_لينكس` والطبقات."""
+
+    def _library_copy(self, name: str) -> str:
+        import shutil
+        assert self._tmp
+        root = os.path.join(self._tmp.name, name)
+        if os.path.isdir(root):
+            shutil.rmtree(root)
+        shutil.copytree(LIBRARY, root)
+        return root
+
+    def test_a_changed_linux_signature_breaks_the_windows_build(self) -> None:
+        """اختبار الطفرة (W-7): توقيع واحد مختلف في بديل لينكس بيوقع بناء **ويندوز**."""
+        root = self._library_copy("مكتبة_طفرة")
+        path = os.path.join(root, "نظام", "لينكس.عين")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertEqual(text.count("عام دالة مضيف_اقفل(مقبض: مقاس) {"), 1)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("عام دالة مضيف_اقفل(مقبض: مقاس) {", "عام دالة مضيف_اقفل(مقبض: ط٣٢) {"))
+        done = self.ain("ابني", HELLO, "--مكتبة", root, "--هدف", "arm64",
+                        "--ناتج", os.path.join(self._tmp.name, "طفرة.exe"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("«مضيف_اقفل» في «نظام.لينكس» مش زي تصريحها في السطح «نظام.مضيف»", err)
+
+    def test_a_missing_syscall_number_breaks_the_other_machine(self) -> None:
+        root = self._library_copy("مكتبة_ناقصة")
+        path = os.path.join(root, "نظام", "لينكس_x64.عين")
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().split("\n")
+        kept = [ln for ln in lines if not ln.startswith("عام ثابت ن_getpid:")]
+        self.assertEqual(len(kept), len(lines) - 1)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(kept))
+        done = self.ain("ابني", HELLO, "--مكتبة", root, "--هدف", "لينكس-arm64",
+                        "--ناتج", os.path.join(self._tmp.name, "ناقصة"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("البديل «نظام.لينكس_x64» ناقصه «ن_getpid»", err)
+
+    def test_no_library_module_outside_the_system_layer_names_an_os(self) -> None:
+        """§٣٫٧: بره `مكتبة/نظام/` مفيش وحدة بتستورد وحدة نظام بعينها ولا فيها «بره»."""
+        import re
+        banned = re.compile(r"^\s*(?:@\S+\s+)*هات\s+(?:من\s+)?نظام\.(?:ويندوز|لينكس|لينكس_\w+)\b", re.M)
+        offenders = []
+        for dirpath, dirnames, filenames in os.walk(LIBRARY):
+            if os.path.relpath(dirpath, LIBRARY).split(os.sep)[0] == "نظام":
+                continue
+            for name in filenames:
+                if not name.endswith(".عين"):
+                    continue
+                path = os.path.join(dirpath, name)
+                with open(path, encoding="utf-8") as handle:
+                    code = "\n".join(ln for ln in handle.read().split("\n") if not ln.lstrip().startswith("//"))
+                if banned.search(code) or re.search(r"^\s*(?:عام\s+)?بره\s+\"", code, re.M):
+                    offenders.append(os.path.relpath(path, LIBRARY))
+        self.assertEqual(offenders, [])
+
+    def test_no_os_build_refuses_the_host_by_name(self) -> None:
+        """من غير نظام «نظام.مضيف» مالوش بديل: الاستعمال الموصول بيترفض بالاسم."""
+        path = os.path.join(self._tmp.name, "مضيف_من_غير_نظام.عين")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write('هات نظام.مضيف\n\n@تصدير @اسم("_start")\nدالة ابدأ_النواة() {\n'
+                         '    مضيف.مضيف_اطلع(٠)\n}\n')
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--من_غير_نظام",
+                        "--ناتج", os.path.join(self._tmp.name, "مضيف.img"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("«مضيف_اطلع» مش متاحة على الهدف ده (من_غير_نظام-arm64): السطح «نظام.مضيف» مالوش بديل عليه", err)
+
 class CBackendMachine(_Compiler):
     """W-6: سي المطلّعة فيها كعوب وأرقام نداءات آلة الوصف بس، وتحت ``#error`` لغيرها."""
 
