@@ -69,7 +69,7 @@ AGREED_AT_LEAST = 62
 #: refuses by design (its text is arm64 assembly).
 STAGE1_LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITES = os.path.join(PROJECT, "مترجم", "اختبارات")
-SUITES_AGREED_AT_LEAST = 66
+SUITES_AGREED_AT_LEAST = 76
 
 
 def suite_programs() -> "list[tuple[str, str]]":

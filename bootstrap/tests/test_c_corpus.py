@@ -157,7 +157,7 @@ AGREED_AT_LEAST = 62
 #: arrived with no golden program touching it -- this is what holds them.
 STAGE1_LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITES = os.path.join(PROJECT, "مترجم", "اختبارات")
-SUITES_AGREED_AT_LEAST = 65
+SUITES_AGREED_AT_LEAST = 71
 
 
 def suite_programs() -> "list[tuple[str, str]]":
