@@ -3,9 +3,9 @@
 ``test_elf_smoke.py`` proves the ELF writer with hand-assembled instructions.
 This one goes the rest of the way: a real عين program in
 ``مترجم/اختبارات/بدون_نظام/22_لينكس_تحية.عين`` calls ``نظام.لينكس.اكتب_كله``
-and ``نظام.لينكس.اطلع``, both of which are ``@تجميع`` wrappers around ``svc #0``
-in the stage-1 standard library, and the whole thing is put in front of WSL's
-arm64 kernel.
+and ``نظام.لينكس.اطلع``, both of which end in ``نظام.نواة_لينكس.نداء_نظام`` -- an
+``@مدمج`` whose body the generator writes (``svc #0``) -- in the stage-1
+standard library, and the whole thing is put in front of WSL's arm64 kernel.
 
 **How it gets there, since nothing selects a target yet.**  The driver emits PE
 and only PE; teaching it to emit ELF is a separate piece of work.  What already
@@ -19,8 +19,8 @@ single ``PT_LOAD`` wants::
 So this is a bridge, not the M9 path: one read-write-execute segment, because
 the raw image is one block and the writer cannot see where the code stops.  The
 point is not the packaging.  The point is that **the syscall numbers, the
-register convention, the ``يبوظ`` reasoning and the compiler's own code
-generation are all being judged by a kernel** instead of by a disassembler that
+register convention and the compiler's own code generation are all being
+judged by a kernel** instead of by a disassembler that
 agrees with whoever wrote it.
 
 The mutation at the end is what stops this from being a test that cannot fail:
@@ -188,8 +188,8 @@ class AinOnLinux(unittest.TestCase):
         """Building anything with ``مكتبة/`` type-checks ``نظام/لينكس.عين`` too.
 
         The library walk parses and checks every file under the library root,
-        so the assembler has already had to accept every ``svc`` sequence in
-        there before the raw image below could exist at all.
+        so every syscall wrapper in there has already been checked before the
+        raw image below could exist at all.
         """
         self.assertTrue(self.elf())
 
@@ -227,12 +227,11 @@ class AinOnLinux(unittest.TestCase):
     def test_ain_code_runs_on_linux(self) -> None:
         """The whole chain, judged by a kernel.
 
-        عين source → the عين compiler → ``@تجميع`` ``svc`` wrappers from
+        عين source → the عين compiler → the ``نداء_نظام`` builtin under
         ``مكتبة/نظام/لينكس.عين`` → the عين ELF writer → Linux.  A wrong syscall
         number gives ``ENOSYS``, a wrong argument register writes the wrong
-        thing or nothing, a wrong ``يبوظ`` list lets an operand land in a
-        register the sequence overwrites, and a wrong load address makes every
-        absolute pointer in ``.data`` point at nothing.
+        thing or nothing, and a wrong load address makes every absolute
+        pointer in ``.data`` point at nothing.
         """
         done = self.run_elf(self.elf(), "تحية")
         self.assertEqual(
@@ -263,7 +262,8 @@ class AinOnLinux(unittest.TestCase):
             if struct.unpack_from("<I", data, offset)[0] == SVC_0:
                 struct.pack_into("<I", data, offset, NOP)
                 patched += 1
-        self.assertGreaterEqual(patched, 2, "مفيش «svc #0» في الصورة أصلا")
+        # المدمجة جسمها واحد: `svc` واحدة في الصورة كلها بتشيل كل النداءات.
+        self.assertGreaterEqual(patched, 1, "مفيش «svc #0» في الصورة أصلا")
         target = self.linux().put(bytes(data), "تحية-من-غير-svc")
         done = wsl("timeout -s KILL 10 '%s'" % target)
         self.assertEqual(

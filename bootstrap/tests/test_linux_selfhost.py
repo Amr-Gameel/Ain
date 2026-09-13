@@ -23,6 +23,17 @@ What is checked
 3. ``ع٢ == ع٣ == ع٤`` byte for byte.  (``ع١`` differs from them only because a
    Windows host embedded Windows source paths in its trap messages.)
 
+The same compiler through C
+---------------------------
+``--هدف سي-لينكس-arm64`` emits the compiler as one C file whose runtime talks to
+the kernel (a small ``__asm__`` stub per architecture for ``ain_sys`` and
+``_start``; no libc, D-8).  clang cross-compiles it for ``aarch64-linux-gnu``
+on this Windows host, and under WSL that binary builds the compiler for
+``لينكس-arm64``.  The result must be **byte-identical** to what the native
+Linux compiler builds from the same source at the same paths -- every
+function of the compiler ran through clang's code instead of ours to get
+there.
+
 And, because the overlay carries *copies* of ``مكتبة/نظام/لينكس*.عين`` (a
 library root cannot see another root's files), a test that the copies still
 match their originals.
@@ -32,6 +43,7 @@ from __future__ import annotations
 
 import filecmp
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,6 +66,8 @@ OVERLAY = os.path.join(PROJECT, "bootstrap", "تراكب_لينكس")
 TIMEOUT = 1800.0
 
 HELLO = 'دالة ابدأ() {\n    اطبع("أهلا من مترجم عين شغال على لينكس")\n}\n'
+CLANG_LINUX = ["-O2", "-nostdlib", "-static", "-ffreestanding", "-fno-builtin",
+               "-fno-sanitize=undefined", "-fuse-ld=lld", "-w"]
 
 
 class OverlayCopies(unittest.TestCase):
@@ -78,6 +92,29 @@ class LinuxArm64SelfHost(unittest.TestCase):
         ok, text = stage0_build(ENTRY, cls.native)
         if not ok:
             raise AssertionError("المترجم مش بيتبني:\n%s" % text[:4000])
+        cls.cross = os.path.join(cls._tmp.name, "ain1")
+        done = subprocess.run([cls.native, "ابني", ENTRY, "--مكتبة", LIBRARY0, "--تراكب", OVERLAY,
+                               "--هدف", "لينكس-arm64", "--ناتج", cls.cross],
+                              capture_output=True, timeout=TIMEOUT)
+        if not os.path.exists(cls.cross):
+            raise AssertionError(done.stderr.decode("utf-8", "replace")[-3000:])
+        with open(os.path.join(cls._tmp.name, "h.عين"), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(HELLO)
+
+    def _wsl_script(self, name: str, lines: "list[str]") -> str:
+        script_path = os.path.join(self._tmp.name, name)
+        with open(script_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(lines) + "\n")
+        done = subprocess.run(["wsl.exe", "-e", "sh", wsl_path(script_path)],
+                              capture_output=True, timeout=TIMEOUT)
+        out = done.stdout.decode("utf-8", "replace")
+        self._report = out + done.stderr.decode("utf-8", "replace")[-2000:]
+        return out
+
+    def _build_line(self, compiler: str, out: str) -> str:
+        entry, lib0, overlay = (wsl_path(p) for p in (ENTRY, LIBRARY0, OVERLAY))
+        return ("./%s ابني '%s' --مكتبة '%s' --تراكب '%s' --هدف لينكس-arm64 --ناتج %s"
+                % (compiler, entry, lib0, overlay, out))
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -85,42 +122,54 @@ class LinuxArm64SelfHost(unittest.TestCase):
             cls._tmp.cleanup()
 
     def test_the_linux_compiler_runs_and_reaches_a_fixpoint(self) -> None:
-        d = self._tmp.name
-        cross = os.path.join(d, "ain1")
-        done = subprocess.run([self.native, "ابني", ENTRY, "--مكتبة", LIBRARY0, "--تراكب", OVERLAY,
-                               "--هدف", "لينكس-arm64", "--ناتج", cross],
-                              capture_output=True, timeout=TIMEOUT)
-        self.assertTrue(os.path.exists(cross), done.stderr.decode("utf-8", "replace")[-3000:])
-        with open(os.path.join(d, "h.عين"), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(HELLO)
-
-        entry, lib0, lib, overlay = (wsl_path(p) for p in (ENTRY, LIBRARY0, LIBRARY, OVERLAY))
-        here = wsl_path(d)
-        build = ("./%%s ابني '%s' --مكتبة '%s' --تراكب '%s' --هدف لينكس-arm64 --ناتج %%s"
-                 % (entry, lib0, overlay))
-        script = "\n".join([
+        here, lib = wsl_path(self._tmp.name), wsl_path(LIBRARY)
+        out = self._wsl_script("selfhost.sh", [
             "set -u",
             'w=$(mktemp -d) && cd "$w"',
             "cp '%s/ain1' ./ain1 && chmod +x ./ain1" % here,
             "./ain1 ابني '%s/h.عين' --مكتبة '%s' --هدف لينكس-arm64 --ناتج h; echo \"build-hello=$?\"" % (here, lib),
             "./h; echo \"run-hello=$?\"",
-            build % ("ain1", "ain2") + '; echo "build2=$?"',
-            build % ("ain2", "ain3") + '; echo "build3=$?"',
-            build % ("ain3", "ain4") + '; echo "build4=$?"',
+            self._build_line("ain1", "ain2") + '; echo "build2=$?"',
+            self._build_line("ain2", "ain3") + '; echo "build3=$?"',
+            self._build_line("ain3", "ain4") + '; echo "build4=$?"',
             'cmp -s ain2 ain3 && echo "same23"',
             'cmp -s ain3 ain4 && echo "same34"',
             'cd / && rm -rf "$w"',
-        ]) + "\n"
-        script_path = os.path.join(d, "selfhost.sh")
-        with open(script_path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(script)
-        done = subprocess.run(["wsl.exe", "-e", "sh", wsl_path(script_path)],
-                              capture_output=True, timeout=TIMEOUT)
-        out = done.stdout.decode("utf-8", "replace")
-        report = out + done.stderr.decode("utf-8", "replace")[-2000:]
+        ])
         for line in ("build-hello=0", "أهلا من مترجم عين شغال على لينكس", "run-hello=0",
                      "build2=0", "build3=0", "build4=0", "same23", "same34"):
-            self.assertIn(line, out, report)
+            self.assertIn(line, out, self._report)
+
+    def test_the_compiler_through_c_builds_the_same_linux_compiler(self) -> None:
+        clang = shutil.which("clang")
+        if clang is None:
+            self.skipTest("مفيش clang يعدّي سي للينكس")
+        d = self._tmp.name
+        source = os.path.join(d, "ain.c")
+        done = subprocess.run([self.native, "ابني", ENTRY, "--مكتبة", LIBRARY0, "--تراكب", OVERLAY,
+                               "--هدف", "سي-لينكس-arm64", "--ناتج", source],
+                              capture_output=True, timeout=TIMEOUT)
+        self.assertTrue(os.path.exists(source), done.stderr.decode("utf-8", "replace")[-3000:])
+        image = os.path.join(d, "ainc")
+        done = subprocess.run([clang, "--target=aarch64-linux-gnu", *CLANG_LINUX, source, "-o", image],
+                              capture_output=True, timeout=TIMEOUT)
+        self.assertTrue(os.path.exists(image), done.stderr.decode("utf-8", "replace")[-3000:])
+
+        here, lib = wsl_path(d), wsl_path(LIBRARY)
+        out = self._wsl_script("through_c.sh", [
+            "set -u",
+            'w=$(mktemp -d) && cd "$w"',
+            "cp '%s/ain1' ./ain1 && cp '%s/ainc' ./ainc && chmod +x ./ain1 ./ainc" % (here, here),
+            "./ainc ابني '%s/h.عين' --مكتبة '%s' --هدف لينكس-arm64 --ناتج h; echo \"build-hello=$?\"" % (here, lib),
+            "./h; echo \"run-hello=$?\"",
+            self._build_line("ainc", "by_c") + '; echo "build-c=$?"',
+            self._build_line("ain1", "by_native") + '; echo "build-native=$?"',
+            'cmp -s by_c by_native && echo "same"',
+            'cd / && rm -rf "$w"',
+        ])
+        for line in ("build-hello=0", "أهلا من مترجم عين شغال على لينكس", "run-hello=0",
+                     "build-c=0", "build-native=0", "same"):
+            self.assertIn(line, out, self._report)
 
 
 if __name__ == "__main__":
