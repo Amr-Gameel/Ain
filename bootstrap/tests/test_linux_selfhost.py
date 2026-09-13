@@ -36,12 +36,18 @@ there.
 
 On x86-64
 ---------
-``ainbox`` has 512 MB of RAM and the compiler peaks at 1.15 GB, so the
-compiler cannot rebuild itself there (the first attempt swapped the container
-until it stopped answering SSH).  What fits: the Linux x64 compiler generated
-natively and the one clang built from ``--هدف سي-لينكس-x64`` build every golden
-program on the box, and the images must be byte-identical -- both fail the
-same way on the programs written for ``مكتبة٠``'s allocator interface.
+``ainbox`` (an LXC container, 512 MB of RAM) runs the same fixpoint: the
+Windows compiler cross-builds the compiler for ``لينكس-x64``, and on the box it
+builds a program and then itself three times, ``ع٢ == ع٣ == ع٤``.  That did not
+fit at first -- the compiler ran on one arena whose ``سيب`` did nothing, peaked
+at 1.2 GB, and the first attempt swapped the container until SSH stopped
+answering.  On the general allocator the peak is about 310 MB, same bytes, same
+time.
+
+And the C route there too: the Linux x64 compiler generated natively and the
+one clang built from ``--هدف سي-لينكس-x64`` build every golden program on the
+box to byte-identical images -- both fail the same way on the programs written
+for ``مكتبة٠``'s allocator interface.
 
 And, because the overlay carries *copies* of ``مكتبة/نظام/لينكس*.عين`` (a
 library root cannot see another root's files), a test that the copies still
@@ -183,6 +189,71 @@ class LinuxArm64SelfHost(unittest.TestCase):
         for line in ("build-hello=0", "أهلا من مترجم عين شغال على لينكس", "run-hello=0",
                      "build-c=0", "build-native=0", "same"):
             self.assertIn(line, out, self._report)
+
+
+@unittest.skipUnless(sys.platform == "win32", "بيبني من ويندوز وبيشغّل على ainbox")
+class LinuxX64SelfHost(unittest.TestCase):
+    """The compiler on a real x86-64 Linux kernel, rebuilding itself to a fixpoint."""
+
+    def test_the_x64_linux_compiler_reaches_a_fixpoint_on_the_box(self) -> None:
+        if not ssh_available(X64_HOST):
+            self.skipTest("مفيش لينكس x86-64 على «%s»" % X64_HOST)
+        with tempfile.TemporaryDirectory(prefix="ain-linux-x64-self-", ignore_cleanup_errors=True) as d:
+            native = os.path.join(d, "عين.exe")
+            ok, text = stage0_build(ENTRY, native)
+            self.assertTrue(ok, text[:4000])
+            ainx = os.path.join(d, "ainx")
+            done = subprocess.run([native, "ابني", ENTRY, "--مكتبة", LIBRARY0, "--تراكب", OVERLAY,
+                                   "--هدف", "لينكس-x64", "--ناتج", ainx],
+                                  capture_output=True, timeout=TIMEOUT)
+            self.assertTrue(os.path.exists(ainx), done.stderr.decode("utf-8", "replace")[-3000:])
+
+            # المصادر بمسارات نسبية تحت `src/`: نفس الشجرة، فالبنيات التلاتة على
+            # الصندوق بتشوف نفس المسارات وتطلع بنفس البايتات.
+            build = ('./%s ابني "$S/مترجم/عين.عين" --مكتبة "$S/bootstrap/مكتبة٠" '
+                     '--تراكب "$S/bootstrap/تراكب_لينكس" --هدف لينكس-x64 --ناتج %s')
+            lines = [
+                "set -u",
+                "chmod +x ./ainx",
+                'S="$(pwd)/src"',
+                "cp ./ainx ./ain1",
+                './ain1 ابني h.عين --مكتبة "$S/مكتبة" --هدف لينكس-x64 --ناتج h; echo "build-hello=$?"',
+                './h; echo "run-hello=$?"',
+                build % ("ain1", "ain2") + '; echo "build2=$?"',
+                build % ("ain2", "ain3") + '; echo "build3=$?"',
+                build % ("ain3", "ain4") + '; echo "build4=$?"',
+                'cmp -s ain2 ain3 && echo "same23"',
+                'cmp -s ain3 ain4 && echo "same34"',
+            ]
+            bundle = io.BytesIO()
+            with tarfile.open(fileobj=bundle, mode="w", format=tarfile.PAX_FORMAT) as tar:
+                tar.add(ainx, "ainx")
+                compiler_dir = os.path.dirname(ENTRY)
+                for root, dirs, files in os.walk(compiler_dir):
+                    dirs[:] = [x for x in dirs if x != "اختبارات"]
+                    for name in files:
+                        if name.endswith(".عين") or name.endswith(".حزمة"):
+                            full = os.path.join(root, name)
+                            rel = os.path.relpath(full, PROJECT).replace(os.sep, "/")
+                            tar.add(full, "src/" + rel)
+                for folder in (LIBRARY0, OVERLAY, LIBRARY):
+                    rel = os.path.relpath(folder, PROJECT).replace(os.sep, "/")
+                    tar.add(folder, "src/" + rel, filter=lambda i: None if "__pycache__" in i.name else i)
+                hello = HELLO.encode("utf-8")
+                info = tarfile.TarInfo("h.عين")
+                info.size = len(hello)
+                tar.addfile(info, io.BytesIO(hello))
+                data = ("\n".join(lines) + "\n").encode("utf-8")
+                info = tarfile.TarInfo("run.sh")
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            done = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", X64_HOST,
+                                   'd=$(mktemp -d) && cd "$d" && tar -x && sh run.sh 2>&1; cd / && rm -rf "$d"'],
+                                  input=bundle.getvalue(), capture_output=True, timeout=TIMEOUT)
+            out = done.stdout.decode("utf-8", "replace")
+            for line in ("build-hello=0", "أهلا من مترجم عين شغال على لينكس", "run-hello=0",
+                         "build2=0", "build3=0", "build4=0", "same23", "same34"):
+                self.assertIn(line, out, out[-3000:])
 
 
 @unittest.skipUnless(sys.platform == "win32", "بيبني من ويندوز وبيشغّل على ainbox")

@@ -489,6 +489,20 @@ three-way test is two pairwise ones with a shared reference, comparing stderr an
 harness above, and both backends carrying the compiler itself byte-identically. SysV moved to M9 and is
 reasoned out there.
 
+**And past the golden corpus.** That corpus was written for عين-٠: it never formats a float, pads a field,
+derives `مقارن`, or calls through a trait object. A wider comparison — every program in the compiler's own
+feature suites (`مترجم/اختبارات/<suite>/`), against the stage-1 library, arm64 against each backend — found
+**zero differences** but many refusals, and they are closed. In the C backend: trait objects and their
+vtables, the whole format specification (bases 2/8, Arabic digits, width and alignment, shortest and
+fixed-precision floats — the float routines checked against Python on 25,000 doubles × 7 formats and
+20,000 floats before they went in — and user `مطبوع`), trait and union comparison, `جاي_من` widening, tuple
+patterns, composite constants, interpolated `ضيف`, memory barriers and volatile access. In the x64 backend:
+bases 2/8 and Arabic digits, padding, a float formatter (`كسور/فرق_الكسور`, about 40,000 formatted values,
+matches arm64 byte for byte), union and trait comparison, and `lfence`/`sfence`/`mfence` for `@حاجز`. Both
+backends now build **76 of the 92** runnable suite programs identically to arm64; the other 16 are
+`@تجميع` and naked-function programs whose text *is* arm64 assembly, and they refuse by name. A second
+ratchet in `test_c_corpus` and `test_x64_corpus` holds it.
+
 **Dependencies.** M6; the C backend also depends on O-1 (a C toolchain is needed to *test* its output,
 though not to produce it). **Effort. 35–45 days** — x64 encoder and ABI 25–30, C backend 10–15 (much
 easier than a native backend precisely because it delegates the ABI). **Risks.** Two ABIs are two chances
@@ -519,7 +533,10 @@ named, is `مترجم/خطة-لينكس.md`.
 - **The compiler runs on Linux and reaches a fixpoint** (`test_linux_selfhost.py`). It is built with the
   frozen `مكتبة٠` (D-13), so its OS needs live in one package module, `مترجم/منصة.عين`, and the Linux build
   swaps that and three library modules in with `--تراكب bootstrap/تراكب_لينكس` — stage 0 and `مكتبة٠` are
-  untouched. Under WSL: `عين٢ == عين٣ == عين٤`, byte for byte.
+  untouched. Under WSL: `عين٢ == عين٣ == عين٤`, byte for byte — **and on `ainbox` too**, on a real x86-64
+  kernel in a 512 MB container. That second fixpoint first failed for memory, not code: the compiler ran on
+  one arena whose `سيب` did nothing and peaked at 1.2 GB, which swapped the box until SSH stopped
+  answering. On the general allocator the peak is 311 MB, with the same bytes and the same time.
 - **The C bootstrap route works on Linux.** `--هدف سي-لينكس-arm64|x64` emits a runtime with a small
   `__asm__` stub per architecture (`ain_sys`, `_start`; no libc). clang cross-compiles the compiler's C on
   the Windows host; under WSL that binary builds the Linux compiler **byte-identical** to the native one's
@@ -535,8 +552,6 @@ named, is `مترجم/خطة-لينكس.md`.
   and there is no dynamic loader and no object linking, so no C code exists for an عين function to disagree
   with about a struct. SysV becomes testable — and necessary — with `ET_DYN` or object output, where a
   clang-built caller is the oracle exactly as `test_abi.py` is on Windows. Writing it before then is D-18.
-- **The x64 compiler rebuilding itself on `ainbox`:** the compiler peaks at 1.15 GB; the container has 512 MB
-  and 512 MB of swap, and the first attempt swapped it until SSH stopped answering. A limit of the box.
 - **`bootstrap-c/` and CI from a gcc-only container:** no release to regenerate it for, and no CI — the work
   is local. The route itself is proven with clang above.
 - **Mach-O, code signing, `libSystem`:** the Mac mini is due on 22 September 2026.
@@ -569,7 +584,7 @@ acceptance targets therefore have an oracle.
 That box's role is **execution only**: building is expensive and judging is nearly free, and our Linux
 output is a static ELF with no libc at all (Part 4 §19), so nothing needs to be installed on it — no C
 compiler, no Python. Build on the laptop, copy the image over, run it there. (512 MB and two slow cores
-are irrelevant to that job — but not to running the compiler there, which peaks at 1.15 GB; see Status.)
+are irrelevant to that job — and, since the allocator change in Status, the compiler rebuilds itself there too.)
 
 **macOS is coming.** An M6 `Mac mini` is **expected to arrive on 22 September 2026** — the oracle Mach-O and
 code signing have been waiting for. Until it is actually here, that half stays deferred for the D-18 reason.
