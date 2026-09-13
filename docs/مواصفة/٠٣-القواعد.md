@@ -26,7 +26,7 @@ gparam      = IDENT [ ":" bounds ] ;
 bounds      = type { "+" type } ;
 params      = param { "،" param } [ "،" ] ;
 param       = receiver | [ "حط" ] IDENT ":" type [ "=" expr ] ;
-receiver    = "ده" | "&" "ده" | "حط" "ده" ;
+receiver    = "ده" | "&" "ده" | "&" "ثابت" "ده" | "حط" "ده" ;
 
 type_decl   = "نوع" IDENT [ generics ] ( "=" type | "{" type_body "}" ) ;
 type_body   = [ field { ( SEP | "،" ) field } [ SEP | "،" ] ]    (* struct *)
