@@ -403,10 +403,18 @@ subsystem, string/hash/UTF-8/panic runtime routines, checked and saturating arit
 intrinsics, aggregates by value and by pointer, and the result-entry wrappers with error printing. **The
 whole golden corpus — 58 of 58 programs — builds for x64, runs, and produces byte-for-byte the same stdout
 and exit code as the arm64 build, with zero differ, and arm64 images stayed byte-identical throughout.**
-The "zero differ" invariant in `test_x64_corpus.py` caught every miscompile before it landed.
+The "zero differ" invariant in `test_x64_corpus.py` caught every miscompile before it landed. The corpus has
+since grown to **62**, still zero differ.
 
-**The C backend is now under way.** **55 of 60** golden-corpus programs build through it and produce
-byte-for-byte the same stdout as the `arm64` build; **5 refuse by name, and zero differ.**
+**And the x64 backend carries the whole compiler** (`test_x64_selfhost.py`): the compiler built for x64 and
+run under Windows' x86-64 emulation builds the compiler for `arm64` **byte-identical** to the one the `arm64`
+compiler builds. Every function of the compiler ran as x64 code to produce it. Getting there closed
+arm64-only corners in the tree-path emitters some builtins still delegate to — `@فسّر` between a float and
+its bits, `أكيد`'s argument evaluated a second time through the tree path — that no corpus program reached;
+a stray arm64 instruction on x64 is now refused with the operation and the function named.
+
+**The C backend has caught up: all 62 golden-corpus programs** build through it and produce byte-for-byte
+the same stdout, stderr and exit code as the `arm64` build — **zero refuse, zero differ.**
 
 **And the compiler itself goes through it** (`test_c_selfhost.py`): it emits itself as C with no refusal
 (171,891 lines), `clang -O2` compiles that into a working compiler, that compiler builds the compiler for
@@ -426,8 +434,19 @@ arithmetic, comparison, and conversion with its trap). Since `97698f2` the **tra
 to stderr exactly as `arm64` writes it, and the corpora compare stderr too** — they compared only stdout
 and the exit code before, so four trap programs "agreed" while writing zero bytes.
 
-Still refused: value formatting, `@ضيّق`, and `رياضيات.جذر` (reasoned out in `خطة-خلفية-سي.md`: a
-correctly-rounded sqrt needs its own slice, and an approximate one would corrupt the oracle).
+The last refusals closed in `9feb885`: value formatting, `@ضيّق`, and `رياضيات.جذر` — the square root as a
+correctly rounded software routine in the emitted runtime, checked **bit for bit** against clang's `fsqrt`
+on edge cases and random doubles (`test_sqrt_matches_fsqrt_bit_for_bit`), because an approximate one would
+have corrupted the oracle (`خطة-خلفية-سي.md`).
+
+**The ABI harness exists** (`bootstrap/tests/test_abi.py`, a generator instead of the `tests/abi/` directory
+named below). It writes **144 signature shapes** — scalars of every width, byte structs from 1 to 40 bytes,
+aligned and mixed aggregates, HFAs of 1–5 members, nested and array HFAs, unions, stack spill, varargs, and
+dirty upper bits — and checks each in three directions against clang on both machines: C calling an
+`@تصدير` function, عين calling C through `بره`, and عين calling C through a function pointer. Its first run
+found two real defects, both in variadic calls: on Windows arm64 the *named* float arguments of a variadic
+function go in `x` registers too, and on Windows x64 a variadic float must also be copied into its GPR home
+slot. A mutation test proves the harness can fail.
 
 **Deliverables.** **x64 encoder and backend** — `مترجم/خلفية/مشفر_س٦٤.عين` and `مترجم/خلفية/س٦٤.عين`, with
 an independent x64 decoder in the test harness mirroring `tests/arm64_decoder.py`; Windows x64 ABI first
@@ -465,6 +484,11 @@ and again through the C backend with whatever C compiler is available. A three-w
 asserts arm64, x64 and C-backend builds produce identical stdout for every program. `tests/abi/` gains a C
 harness calling *into* `@تصدير` functions of every signature shape.
 
+**Met on this machine:** x64 62/62 and C 62/62 against the `arm64` reference with zero differ (the
+three-way test is two pairwise ones with a shared reference, comparing stderr and exit codes too), the ABI
+harness above, and both backends carrying the compiler itself byte-identically. SysV moved to M9 and is
+reasoned out there.
+
 **Dependencies.** M6; the C backend also depends on O-1 (a C toolchain is needed to *test* its output,
 though not to produce it). **Effort. 35–45 days** — x64 encoder and ABI 25–30, C backend 10–15 (much
 easier than a native backend precisely because it delegates the ABI). **Risks.** Two ABIs are two chances
@@ -476,6 +500,46 @@ harness is the oracle — if a C caller and an عين callee disagree about a st
 ### M9 — Linux ELF and macOS Mach-O
 
 **Goal.** Leave Windows. **Portable path first, native second** — this ordering is the whole strategy.
+
+**Status — Linux is done wherever there is an oracle; macOS waits for its hardware.** In practice the native
+path came first, because the kernel under WSL could judge it the same day. The full record, with every check
+named, is `مترجم/خطة-لينكس.md`.
+
+- **Targets.** `--هدف لينكس-arm64` and `--هدف لينكس-x64` write a static `ET_EXEC` directly
+  (`مترجم/ملف_إلف.عين`): one `PT_LOAD` per section with its own permissions — never writable and
+  executable — plus `PT_GNU_STACK`. The runtimes speak `svc #0` / `syscall`.
+- **No conditional compilation.** The checker binds two module names by target: `نظام.مضيف` to
+  `نظام.ويندوز` or `نظام.لينكس`, and `نظام.نواة_لينكس` to the machine's syscall numbers and `stat` layout.
+  `نظام`, `ذاكرة` and `نظام.ملفات` talk only to `نظام.مضيف`, so the same library source is Windows or Linux
+  by target. The raw syscall is one `@مدمج نداء_نظام` whose body each backend writes.
+- **The corpus, judged by kernels** (`test_linux_corpus.py`): built for Windows arm64 (the reference) and for
+  Linux, run under WSL's aarch64 kernel and on `ainbox` (x86-64), compared on stdout, stderr and exit code:
+  **55 agree, 1 refuses by name, 0 differ** on each. The refusal calls `kernel32` directly; `بره` has no
+  meaning in a static image and the build says so.
+- **The compiler runs on Linux and reaches a fixpoint** (`test_linux_selfhost.py`). It is built with the
+  frozen `مكتبة٠` (D-13), so its OS needs live in one package module, `مترجم/منصة.عين`, and the Linux build
+  swaps that and three library modules in with `--تراكب bootstrap/تراكب_لينكس` — stage 0 and `مكتبة٠` are
+  untouched. Under WSL: `عين٢ == عين٣ == عين٤`, byte for byte.
+- **The C bootstrap route works on Linux.** `--هدف سي-لينكس-arm64|x64` emits a runtime with a small
+  `__asm__` stub per architecture (`ain_sys`, `_start`; no libc). clang cross-compiles the compiler's C on
+  the Windows host; under WSL that binary builds the Linux compiler **byte-identical** to the native one's
+  output, and on `ainbox` the native and clang-built x64 compilers build all 54 golden programs written
+  against `مكتبة` to identical images.
+- **DWARF** (`--معلومات_تصحيح`, `مترجم/دوارف.عين`): DWARF 4 line tables, subprograms and ranges, judged by
+  readelf, gdb and addr2line under WSL (`test_dwarf_linux.py`) — including gdb stopped inside the compiler,
+  where every frame's reported source line contains the call to the frame inside it.
+
+**Not done, and why.**
+
+- **SysV / AAPCS64 at a foreign boundary.** A static Linux image *has* no foreign boundary: `بره` is refused,
+  and there is no dynamic loader and no object linking, so no C code exists for an عين function to disagree
+  with about a struct. SysV becomes testable — and necessary — with `ET_DYN` or object output, where a
+  clang-built caller is the oracle exactly as `test_abi.py` is on Windows. Writing it before then is D-18.
+- **The x64 compiler rebuilding itself on `ainbox`:** the compiler peaks at 1.15 GB; the container has 512 MB
+  and 512 MB of swap, and the first attempt swapped it until SSH stopped answering. A limit of the box.
+- **`bootstrap-c/` and CI from a gcc-only container:** no release to regenerate it for, and no CI — the work
+  is local. The route itself is proven with clang above.
+- **Mach-O, code signing, `libSystem`:** the Mac mini is due on 22 September 2026.
 
 1. **Bootstrap through C.** On a fresh Linux or macOS box, `cc عين.c -o عين`, where `عين.c` is the C
    backend's output for the whole compiler, checked into `bootstrap-c/` (regenerated per release, not per
@@ -505,16 +569,15 @@ acceptance targets therefore have an oracle.
 That box's role is **execution only**: building is expensive and judging is nearly free, and our Linux
 output is a static ELF with no libc at all (Part 4 §19), so nothing needs to be installed on it — no C
 compiler, no Python. Build on the laptop, copy the image over, run it there. (512 MB and two slow cores
-are irrelevant to that job.)
+are irrelevant to that job — but not to running the compiler there, which peaks at 1.15 GB; see Status.)
 
 **macOS is coming.** An M6 `Mac mini` is **expected to arrive on 22 September 2026** — the oracle Mach-O and
 code signing have been waiting for. Until it is actually here, that half stays deferred for the D-18 reason.
 
-**And the C bootstrap route has a wall to know about first:** the generated C's runtime is **Windows-bound** —
-its header declares `GetStdHandle`, `WriteFile` and `ExitProcess` from `kernel32` directly. So `عين.c` will
-not build on Linux or macOS even though the compiler now fits through the backend, until that runtime has a
-`POSIX`/`libSystem` flavour. On Linux that is not free under D-8: raw syscalls from freestanding C need a
-small assembly stub.
+**The C bootstrap route's wall is gone.** The generated C's runtime used to declare `GetStdHandle`,
+`WriteFile` and `ExitProcess` from `kernel32` directly, so `عين.c` could not build on Linux. The Linux
+flavour keeps the same names — `ExitProcess` became a small function over `exit_group` — and adds the
+assembly stub D-8 made necessary. (macOS will need a `libSystem` flavour instead.)
 
 **A measured trap in the transport:** the corpora compare stdout **byte for byte**, and `ssh -t` turns
 `LF` into `CRLF` — so every program that prints a line looks like a differ when it is correct. No tty,
@@ -603,7 +666,7 @@ three-month project has not written one.
 | `أدوات/تثبيت.ps1` fixpoint check | `عين٢ == عين٣`, nightly | M5 | PowerShell + Python |
 | `ذاكرة.مراقب` debug allocator | Quarantine, poison, leak report | M6 | عين |
 | Language server (LSP) | Diagnostics, hover, go-to-definition | M6 | عين |
-| DWARF emitter | Line tables, function ranges | M7 | عين |
+| DWARF emitter (`مترجم/دوارف.عين`) | Line tables, function ranges — done for Linux, judged by gdb | M7 → M9 | عين |
 | `مترجم/خلفية/سي.عين` C backend | Portability and host bootstrap | M8 | عين |
 | `مترجم/خلفية/{إلف,ماخ}.عين` | ELF and Mach-O writers | M9 | عين |
 | SSA IR + optimizer + register allocator | Performance | M10 | عين |
