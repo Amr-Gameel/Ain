@@ -223,7 +223,7 @@ from test_linux_corpus import X64_HOST, shell_quote, ssh_available  # noqa: E402
 
 GOLDENS = os.path.join(PROJECT, "مترجم", "اختبارات", "هدف")
 DEFAULT_TARGETS = ["arm64", "x64", "لينكس-arm64", "لينكس-x64"]
-MARK = re.compile(r"^// (يطلع|غلط)\[([^\]]+)\]: ?(.*)$")
+MARK = re.compile(r"^// (يطلع|غلط|يبني)\[([^\]]+)\]:? ?(.*)$")
 TARGETS_LINE = re.compile(r"^// أهداف: (.+)$")
 
 
@@ -303,7 +303,9 @@ class TargetGoldens(_Compiler):
             self.assertTrue(marks, "%s: مفيش علامات «يطلع» ولا «غلط»" % name)
             for target in targets:
                 with self.subTest(name, target=target):
-                    out = os.path.join(self._tmp.name, "برنامج")
+                    # اسم لكل تشغيلة: ويندوز ممكن يفضل ماسك الصورة اللي لسه اشتغلت.
+                    out = os.path.join(self._tmp.name, "برنامج_%s" % hashlib.sha1(
+                        (name + target).encode("utf-8")).hexdigest()[:10])
                     if target in ("arm64", "x64"):
                         out += ".exe"
                     elif target.startswith("سي"):
@@ -311,7 +313,13 @@ class TargetGoldens(_Compiler):
                     for leftover in (out,):
                         if os.path.exists(leftover):
                             os.remove(leftover)
-                    done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", target, "--ناتج", out)
+                    # الهدف اسم صف مدمج، أو اسم ملف مشحون في «مترجم/أهداف/» (زي
+                    # «من_غير_نظام-arm64»، اللي مالوش اسم مدمج).
+                    spelled = target
+                    shipped = os.path.join(TARGETS, target + ".هدف")
+                    if target not in BUILT_IN and os.path.isfile(shipped):
+                        spelled = shipped
+                    done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", spelled, "--ناتج", out)
                     err = done.stderr.decode("utf-8", "replace")
                     errors = [text for kind, tag, text in marks if kind == "غلط" and tag in ("*", target)]
                     if errors:
@@ -330,6 +338,13 @@ class TargetGoldens(_Compiler):
                         continue
                     if target.startswith("سي"):
                         continue
+                    if target.startswith("من_غير_نظام"):
+                        # مفيش نظام يشغّله؛ الحَكَم إن الصورة اتبنت ومن غير ولا استيراد.
+                        import pe_inspect
+                        with open(out, "rb") as handle:
+                            image = pe_inspect.parse_pe(handle.read())
+                        self.assertEqual([d.dll for d in image.imports], [])
+                        continue
                     if target in ("arm64", "x64"):
                         ran = subprocess.run([out], capture_output=True, timeout=60)
                         got: "tuple[int, str] | None" = (ran.returncode, ran.stdout.decode("utf-8", "replace"))
@@ -341,6 +356,29 @@ class TargetGoldens(_Compiler):
                         self.skipTest("مفيش مكان يشغّل %s" % target)
                     self.assertEqual(got[0], 0, got[1])
                     self.assertEqual(got[1].replace("\r\n", "\n").splitlines(), expected)
+
+
+class TargetBranchLowering(_Compiler):
+    """E-3: الفرع المش مختار ما بيوصلش التمثيل — مفيش «لو» ولا نداء ويندوز في بناء لينكس."""
+
+    def _ir(self, target: str) -> str:
+        path = os.path.join(GOLDENS, "05_نداء_ويندوز_من_فرع_مش_متاخد.عين")
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", target, "--اطبع_التمثيل")
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        return done.stdout.decode("utf-8")
+
+    def test_linux_ir_has_one_arm(self) -> None:
+        text = self._ir("لينكس-arm64")
+        self.assertNotIn("(لو", text)
+        self.assertNotIn("(نداء #", text)
+        self.assertIn("(نداء_مدمج", text)
+
+    def test_windows_ir_keeps_the_windows_arm_only(self) -> None:
+        text = self._ir("arm64")
+        self.assertIn("(نداء #", text)
+        # «لو ر ≠ ٠» اللي جوه الذراع بتفضل؛ «لو» الهدف نفسها مش موجودة: ذراع
+        # «والا» (طباعة «لينكس») مش في التمثيل.
+        self.assertEqual(text.count("(نداء_مدمج"), 2)  # عالي ومتوسط، طباعة «ويندوز» بس
 
 
 class LibraryContract(_Compiler):
