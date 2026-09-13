@@ -7,6 +7,16 @@ development machine contradicts the specification, it says that too, and the spe
 erratum. There was exactly one such place — §5.1 of Part 6, Decision D-1 — and it has been filed: the
 specification now says stage 0 emits ASLR-capable images with a `.reloc` section.
 
+> **Status update (2026-09-13) — the portability plan: targets, threads, boards.** Six new milestones
+> (M11–M16) were added after research, a design panel and an adversarial review of three questions: how
+> one source runs on every target without text-skipping conditional compilation, how threads can be
+> expressive and safe with no runtime, and how to reach the hobbyist, robotics and production
+> microcontroller boards actually in use, plus WebAssembly, without turning عين into an interpreted
+> language. The detailed plans are `مترجم/خطة-الهدف.md` (M11), `مترجم/خطة-الخيوط.md` (M12) and
+> `مترجم/خطة-اللوحات.md` (M13–M16); the evidence is in `docs/بحث/٢٠٢٦-٠٩-١٣-المنصات/`. Decisions D-20…D-31
+> and an amendment to D-8; open items O-6…O-16; M10 is split into M10-A/M10-B with four conditions. **The
+> Arabic roadmap is normative. These plans await the owner's go — no code has been written for them.**
+
 ---
 
 ## 1. Vision and acceptance criteria
@@ -522,7 +532,9 @@ named, is `مترجم/خطة-لينكس.md`.
 - **Targets.** `--هدف لينكس-arm64` and `--هدف لينكس-x64` write a static `ET_EXEC` directly
   (`مترجم/ملف_إلف.عين`): one `PT_LOAD` per section with its own permissions — never writable and
   executable — plus `PT_GNU_STACK`. The runtimes speak `svc #0` / `syscall`.
-- **No conditional compilation.** The checker binds two module names by target: `نظام.مضيف` to
+- **No text-skipping conditional compilation.** (Refined, not reversed, on 2026-09-13 by D-20: these two
+  bindings become `@على(…) هات` lines in a surface module, checked against every alternative in every
+  build — M11.) The checker binds two module names by target: `نظام.مضيف` to
   `نظام.ويندوز` or `نظام.لينكس`, and `نظام.نواة_لينكس` to the machine's syscall numbers and `stat` layout.
   `نظام`, `ذاكرة` and `نظام.ملفات` talk only to `نظام.مضيف`, so the same library source is Windows or Linux
   by target. The raw syscall is one `@مدمج نداء_نظام` whose body each backend writes.
@@ -602,6 +614,16 @@ and prefer `base64` on the far side.
 
 ### M10 — Optimizer, and "replace C++" credibility
 
+> **Amendment 2026-09-13 — M10 is now two steps.** **M10-A "IR, selector split, allocator"**: SSA, the
+> selector split and linear scan — after M15 and before the native 32-bit backends (M16), under four
+> conditions from the boards plan: (1) SSA lives **below** `ت_متوسط` (in `ت_منخفض`/`ت_واطي`) and the high and
+> middle levels stay as they are, so the C and wasm32 backends are not written twice — otherwise
+> re-pointing them is budgeted inside M10-A; (2) a reducible CFG with loop nesting kept, or Ramsey's
+> relooper in scope; (3) a width-neutral `ت_واطي` with a `خفض_العرض` legalisation pass before selection;
+> (4) an allocator that knows register classes, pairs and a 16-register file (`rv32ec`). **M10-B**: passes,
+> build system, package manager and `عين وثّق` — can interleave anywhere after M14. **`عين اربط` moves to
+> M15** and reads preprocessed C. Effort: M10-A ≈ 30–45 of the 60–90.
+
 **Goal.** Stop being a toy compiler; start being a tool someone would choose.
 
 **Deliverables.** **SSA IR** between the typed AST and the backends — small, printable, with a round-trip
@@ -634,6 +656,106 @@ on and off, and a differential fuzzer comparing `-O0` and `-O2` output on genera
 
 ---
 
+### Target tiers and the order of the new milestones (D-21, D-25)
+
+**Three tiers, one rule.** **Supported** = a native عين backend **and** an independent oracle **and** `عين ابني`
+producing the image with no C compiler installed (O-1). **Reachable through C** = `عين ابني --بالسي` writes
+`X.c` (and `X.ld` for a board) and stops; the user's C compiler finishes — the on-ramp before a native
+backend and the permanent route for tier two (radio ESP32s, Xtensa, armv7/RV64 Linux). **Out of scope**: AVR,
+MSP430, PIC (`مقاس ≥ 32` forever, D-22); JVM and .NET are never targets — they consume عين through
+`.so`/`.dll` plus the exported header, and عين inside their sandbox is wasm32 (D-24). A row is "supported"
+only after its native acceptance passes.
+
+**Order.** M11 first (descriptor, target branches, surfaces). M12-A after M11's first item (atomics and
+metal; the kernel on two cores). M13 (32-bit and boards through C) alongside M12-B (the threads library).
+Then M14 (native wasm32) → M15 (neighbours: dynamic ELF, `.so`, `.o`, SysV, `عين صدّر`/`اربط`) → M10-A → M16
+(RV32 → Thumb-2 → v6-M). M10-B anywhere after M14. Every step is judged on this laptop before the next,
+and every target has an oracle on the desk before its first line (D-27).
+
+---
+
+### M11 — "The target is one value": conditional compilation without skipping
+
+**Goal.** One source for Windows, Linux, macOS, freestanding, boards and the C backend, with no `#ifdef` and
+no construct that skips text. Plan: `مترجم/خطة-الهدف.md`.
+
+**Deliverables.** One `وصف_الهدف` record replacing four flags, built from a built-in row or a `.هدف` file;
+`مكتبة/هدف.عين` with `@مدمج` constants the checker fills by name (machine, OS, backend, positive capabilities
+`فيه_…`); target branches — ordinary `لو`/`شوف` on a target constant, both arms checked, only the selected
+arm lowered; surfaces and alternatives — `@على(…) هات` in a surface module, every alternative compared with
+the surface by exact nominal type in every build on any host (replacing `اربط_المضيف`), and per-target
+bodies; `@مش_مدعوم("…")` and refusal by name (`not-on-target`) when selected code reaches it, a note in dead
+code; imports emitted only when reached; `--كل_الأهداف`; the C backend refuses by name the three attributes it
+used to drop silently. No new keyword (41).
+
+**Acceptance.** arm64 fixpoint and x64 byte reproduction unchanged; Linux corpus 55/1/0 on both kernels;
+Linux self-host through the overlay (with its own surface copy) and the C route; the surface mutation test
+fails a Windows build; an unselected alternative's `بره` leaves no PE import; `--كل_الأهداف` reports exactly
+the expected refusal and coverage sets; `Stage0StillRefuses` refuses every new form.
+
+**Dependencies.** M9. **Effort.** ≈ 65–80 measured hours (≈ 3–3.5 wall-clock days); **24–34 focused days**.
+
+---
+
+### M12 — Threads: five atomic operations, two traits and a rule; the rest is library
+
+**M12-A — atomics and metal.** Five atomic intrinsics with bare ordering names and one strategy per binary
+(`ذرّيات = عتاد|مقاطعات|قفل_عتاد`); `@محلي_للخيط`; `&ثابت ده` in year one (D-30); structural `مبعوت`/`مشترك`/`مستقل`
+and crew capture rules; `@بيستنى` and "handlers never wait"; the `معدن` module (interrupt masking, spinlock).
+*Acceptance:* intrinsics agree on Windows arm64/x64, WSL, `ainbox` and the C route; the kernel on
+`virt -smp 2` prints the exact spinlock-protected count and the lock-free twin prints a wrong one; a
+thread-local prints four values; negatives refuse by form; the three fixpoints stay byte-identical.
+**≈ 6.25 measured days, 30–35 focused days.**
+
+**M12-B — `خيوط`.** `شغّل`/`شغّل_على`/`حضّر` returning a value handle; `طاقم`, a function that joins all its
+children; `إلغاء`; an owning `قفل[ت]`, `منبّه`, `قناة` and `اختار`, `مرة_واحدة`, `كسول`; the host substrate (futex and
+clone on Linux, `WaitOnAddress` from `KernelBase` on Windows); the general allocator's lock word, measured
+(D-31). *Acceptance:* the `خيوط/` and stress corpora green on five targets at 1/2/64 threads with the broken
+twin failing; TSan through the C route clean after catching its seeded race; compiler self-build within 2%;
+the spec's §22 sample runs. **≈ 4.55 measured days, 23–28 focused days.** Depends on M12-A and M11's surface
+linker.
+
+---
+
+### M13 — "32-bit through C"
+
+32-bit model in the checker and IR; board descriptor v0 with `أصل` chains and a placement engine that writes
+`X.ld`; `--لوحة`/`--بالسي`/`--صيغة`; `نظام.معدن`, `عند_الطباعة`/`عند_الوقف`; `@متجه`, a generated vector table and
+hand-written board modules with `جهّز()`; node and QEMU harnesses. *Acceptance:* the golden corpus agrees
+between native arm64 and `--بالسي` under node, `lm3s6965evb`/`mps2-an385` and `virt`; the board program prints
+and exits 3 on three QEMU machines; `readelf` shows `.data` in flash; `picotool` accepts the Pico 2 image;
+`عين ابني` still needs no C compiler; the 32-bit literal audit is recorded (byte identity proves no
+regression only). **6–11.5 measured, 23–45 focused days.** Depends on M11 and M12-A's `معدن` intrinsics.
+
+### M14 — "wasm32"
+
+Native wasm32 from `ت_عالي`; wasm64 is a later flag. *Acceptance:* the corpus agrees under node against arm64
+and against a C→wasm build; `WebAssembly.validate` never fails; `عين.wasm` compiles `مترجم/` to the native
+compiler's bytes under wasmtime/node; a browser page runs the compiler. **8–13 measured, 25–45 focused.**
+Depends on M13, not M10.
+
+### M15 — "The neighbours": robotics Linux and interop
+
+**15-A:** dynamic ELF for programs that name a library in `بره` (D-8 amendment), SysV on Linux x64 (flipping
+every internal call there) and variadic floats on Linux arm64, `.so`/`.dll` with writable relocation targets,
+`.o`, `عين صدّر`. **15-B:** `عين اربط` over preprocessed C (moved from M10), `عتاد` traits and `عتاد.لينكس` (raw
+ioctls, no libc), `خيوط.لينكس` and `وقت.نام_لحد`. *Acceptance:* an عين ROS 2 node publishing through
+`librcl.so`; a `.so` plus header consumed identically by `ctypes`, `jextract`, `ClangSharp` and `koffi`; `.o`
+linked by `ld.lld` and GNU `ld`; the SysV harness both ways, the Linux x64 corpus and fixpoint after the
+flip, Windows x64 byte-identical; a program without `بره` still has no `PT_INTERP`; an I²C sensor on a Pi 5
+with no libc. **15–23 measured, 55–100 focused.** Depends on M13 (and M12 for `خيوط.لينكس`).
+
+### M16 — "On the board": native 32-bit backends
+
+**16-A RV32** first (D-28): `خفض_العرض`, one word-width-parameterised selector, the RV32 encoder, 64-bit
+helpers and soft float in عين, the ELF32 writer, UF2/HEX writers, the SVD generator, `عين احرق`. **16-B
+Thumb-2** with its text assembler; Pico 2 (M33), Nucleo-F401RE, micro-ROS on a Pico 2 through `.o`, blinky
+under 4 KB of flash. **16-C v6-M**: Pico (RP2040). The compiler writes the image; no user linker script and
+no C compiler (D-26). **40–68 measured, 150–265 focused.** Depends on M10-A, M13 and M15's `.o` writer.
+*Risk:* M10-A slips — D-25 names the fallback (RV32 on the current selector after six months).
+
+---
+
 ### Totals
 
 | Milestone | Effort (focused days) | Cumulative |
@@ -648,11 +770,22 @@ on and off, and a differential fuzzer comparing `-O0` and `-O2` output on genera
 | M7 Windows quality | 20–30 | 215–295 |
 | M8 x64 + C backend | 35–45 | 250–340 |
 | M9 Linux + macOS | 30–40 | 280–380 |
-| M10 optimizer + ecosystem | 60–90 | 340–470 |
+| M10-A IR, selector split, allocator | 30–45 | 310–425 |
+| M10-B passes + ecosystem | 30–45 | 340–470 |
+| M11 the target is one value | 24–34 | 364–504 |
+| M12-A atomics and metal | 30–35 | 394–539 |
+| M12-B threads library | 23–28 | 417–567 |
+| M13 32-bit through C | 23–45 | 440–612 |
+| M14 wasm32 | 25–45 | 465–657 |
+| M15 neighbours | 55–100 | 520–757 |
+| M16 on the board | 150–265 | 670–1022 |
 
-**340–470 focused days.** At three genuinely focused days a week — a realistic figure for someone with
-another job — that is **two to three calendar years**, with the self-hosting proof (M5) landing somewhere
-around month **twelve to eighteen**. Anyone who tells you a self-hosting systems language is a
+**340–470 focused days through M10, ≈ 670–1020 with M11–M16.** At three genuinely focused days a week — a
+realistic figure for someone with another job — the original scope (M0–M10) is **two to three calendar
+years**, and everything including the new milestones roughly **four to seven** at that conventional pace.
+The cadence measured in M8/M9 (a whole backend in two wall-clock days) is far faster; plan with each
+plan's "measured" column and treat the conventional figure as the cautious ceiling. The original plan put the self-hosting proof (M5) around month **twelve to
+eighteen**. Anyone who tells you a self-hosting systems language is a
 three-month project has not written one.
 
 ---
@@ -749,6 +882,37 @@ proves to matter.
 and breaks them across releases; Linux's syscall ABI is stable by policy. The `بره "…"` mechanism already
 handles dynamic libraries, so the macOS exception costs nothing structurally.
 
+**D-20 — Conditional compilation without skipping: the target is one value** (M11). One descriptor,
+`@مدمج` constants in `مكتبة/هدف.عين` filled by name, target branches in ordinary `لو`/`شوف`, `@على(…) هات`
+surfaces whose alternatives are compared by exact type in every build, per-target bodies, `@مش_مدعوم`, and
+refusal by name when selected code reaches it. **Every alternative is checked in every build; only the
+selected one is lowered.** Stated limit: assembling `@تجميع` text and the `بره`/`اطبع` refusals are deferred in
+unselected code, width rules are checked under their own descriptor by `--كل_الأهداف`, generic bodies at
+instantiation. *Rejected:* text-skipping `#ifdef`/`cfg` (code nobody builds rots); build tags on file names;
+negated `version(!X)`; boolean algebra in selectors; a new keyword. *Reopens if* checking bodies under the
+wrong width produces false errors on the first 32-bit descriptor.
+
+**D-21 — Three target tiers; no C compiler on tier one** (M13–M16). *Rejected:* "C for bare metal is
+settled" (D-16's sentence was about our kernel), "C forever for boards" (violates O-1), "native only" (delays
+the first board a year). **D-22 — `مقاس ≥ 32` and little-endian forever; AVR, MSP430, PIC out.**
+**D-23 — Xtensa never gets a native backend; radio ESP32s are ESP-IDF components.** **D-24 — wasm32 is a
+native target, wasm64 a flag; JVM and .NET are never targets** (no addresses on the JVM; CIL runs in a GC'd
+VM). **D-25 — Order:** descriptor → C route → native wasm32 → neighbours → M10-A → RV32 → Thumb-2 → v6-M;
+reopens if M10-A slips six months past M15. **D-26 — The compiler writes the image on tier one; foreign
+linkers enter only through `.o`; `عين ابني` never invokes a C compiler or `ld`, not even behind a flag.**
+**D-27 — No target without an oracle on the desk before its first line.** **D-28 — First QEMU machine
+`lm3s6965evb`, first board Pico 2, RV32 before Thumb-2.**
+
+**D-8 amended (2026-09-13) — static and libc-free by default, not by force** (M15). A Linux program that
+names a library in `بره` gets `PT_INTERP`, `DT_NEEDED` and a GOT; the compiler, the kernel and the corpus stay
+static, and "no `PT_INTERP` without `بره`" is D-8's guard.
+
+**D-29 — Threads: five atomic operations, two traits and one rule in the language; the rest is library in
+three modules; the kernel first** (M12). No `select` statement, no async, no detach, no lock poisoning; the
+crew is a function that joins, not a value whose cleanup waits. **D-30 — `&ثابت ده` moves to year one.**
+**D-31 — `مخصص: مشترك`; the general allocator's lock word is measured, with a written fallback** (a
+`خيوط.مخصص_مشترك` wrapper) if self-build slows by more than 2%.
+
 ### Open
 
 **O-1 — Install a C toolchain? (recommended: yes, Zig — but this is the owner's call, not a done deal.)**
@@ -786,6 +950,14 @@ runs inside an LTR paragraph, (b) a custom editor webview inside VS Code, (c) co
 upstream, (d) a standalone editor. Recommendation: (a) through M6, then evaluate (b) with real usage
 data. This is Risk R-1 and it deserves a real decision once there is a real user — the owner — who has
 written ten thousand lines and can say what actually hurts.
+
+**Open items from the 2026-09-13 plans** (details in the plans): **O-6** RP2350 RISC-V `ENTRY_POINT` required
+or default; **O-7** `probe-rs` on RP2350 vs OpenOCD/`picotool`; **O-8** float-literal default on FPU-less
+targets; **O-9** default stack placement once a SoftDevice board exists; **O-10** passing `@تجميع` through the
+C route; **O-11** Wokwi as a second CI witness; **O-12** `منصة.عين` and the overlay once D-15 reopens; **O-13**
+closed (the vector table is generated); **O-14** a `layer-leak` checker warning once external packages exist;
+**O-15** `اختار` as a statement — no, until async; **O-16** `_بترتيب` twins with an ordering argument, after the
+optimizer folds `شوف` on a constant, with the x64 `xchg` cost measured.
 
 ---
 
@@ -943,3 +1115,9 @@ Arabic terms used in this roadmap, with Egyptian-pronunciation transliterations.
 | نظام · ملفات · اطبع · اكتب | nezām · malaffāt · eṭbaʿ · ektob | "system" · "files" · "print" · "write" |
 | وقّف · اتأكد · أكيد | waʾʾaf · etʾakked · akīd | "stop it" (panic) · "make sure" (assert) · "surely" (unwrap) |
 | مشكلة_ذاكرة · مشكلة_ملف · ناقصك | — | the two core error types · "you are missing" (the exhaustiveness diagnostic) |
+| هدف · وصف_الهدف · فرع هدف | hadaf · waṣf il-hadaf · farʿ hadaf | target · the target descriptor record · an `لو`/`شوف` on a target constant |
+| سطح · بديل · @على · @مش_مدعوم | saṭḥ · badīl · ʿala · mish madʿūm | surface module · alternative module · "on" (target selector) · "not supported" (refusal by name) |
+| مدعوم · بيوصل من سي · بره النطاق | madʿūm · biyewṣal men sī · barra in-neṭāʾ | the three tiers: supported · reachable through C · out of scope |
+| لوحة · أصل · احرق · معدن · عتاد | lōḥa · aṣl · eḥraʾ · maʿdan · ʿetād | board · "origin" (descriptor inheritance) · "burn" (flash) · "metal" · hardware traits |
+| ذرّيات · مبعوت · مشترك · مستقل | zarriyyāt · mabʿūt · moshtarak · mostaqill | atomics · Send · Sync · capture-free closure |
+| خيوط · طاقم · منبّه · قناة · اختار | khoyūṭ · ṭāʾim · monabbeh · ʾanāh · ekhtār | threads · crew (structured scope) · condition variable · channel · select-by-index |
