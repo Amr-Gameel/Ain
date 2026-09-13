@@ -76,6 +76,7 @@ for path in (BOOTSTRAP, HERE):
         sys.path.insert(0, path)
 
 from test_spec_samples import stage0_build  # noqa: E402
+from target_refusal import refusal_reasons  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 PROGRAMS = os.path.join(PROJECT, "bootstrap", "tests", "programs")
@@ -362,10 +363,11 @@ class CCorpus(unittest.TestCase):
                 continue  # fixture for a compile error, or no «ابدأ»
             c_src, c_err = self._build(entry, "سي", name, "c", STAGE1_LIBRARY)
             if c_src is None:
-                lines = [ln for ln in c_err.splitlines() if "سي:" in ln]
+                # «سي: …» من الخلفية، أو «… (سي): …» من المدقق (M11 W-5).
+                lines = refusal_reasons(c_err, "سي:", "سي")
                 self.assertTrue(lines, "%s: خلفية سي فشلت من غير سطر رفض (كراش؟):\n%s"
                                 % (name, c_err[:600]))
-                why = lines[0].split("سي:", 1)[1].strip()
+                why = lines[0]
                 reasons[why] = reasons.get(why, 0) + 1
                 refused.append(name)
                 continue
@@ -411,16 +413,12 @@ class CCorpus(unittest.TestCase):
                 # scored as refusals, because the assertion matched a
                 # filename.  A crash is neither an agreement nor a refusal:
                 # it is the one outcome this backend must never produce.
-                refusal_lines = [ln for ln in c_err.splitlines()
-                                 if "سي:" in ln]
+                refusal_lines = refusal_reasons(c_err, "سي:", "سي")
                 self.assertTrue(
                     refusal_lines,
                     "%s: خلفية سي فشلت من غير أي سطر رفض «سي:» (كراش؟):\n%s"
                     % (name, c_err[:600]))
-                for line in c_err.splitlines():
-                    if "سي:" not in line:
-                        continue
-                    why = line.split("سي:", 1)[1].strip()
+                for why in refusal_lines:
                     reasons[why] = reasons.get(why, 0) + 1
                 refused.append(name)
                 continue

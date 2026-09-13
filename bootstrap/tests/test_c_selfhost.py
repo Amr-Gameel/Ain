@@ -52,6 +52,7 @@ for path in (BOOTSTRAP, HERE):
         sys.path.insert(0, path)
 
 from test_spec_samples import stage0_build  # noqa: E402
+from target_refusal import refusal_reasons  # noqa: E402
 from test_c_corpus import LIBRARY, golden  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
@@ -87,9 +88,7 @@ class CSelfHost(unittest.TestCase):
         done = subprocess.run([cls.native, "ابني", ENTRY, "--مكتبة", LIBRARY,
                                "--هدف", "سي", "--ناتج", cls.self_c],
                               capture_output=True, timeout=TIMEOUT)
-        cls.refusals = [ln.split("سي:", 1)[1].strip()
-                        for ln in done.stderr.decode("utf-8", "replace").splitlines()
-                        if "سي:" in ln]
+        cls.refusals = refusal_reasons(done.stderr.decode("utf-8", "replace"), "سي:", "سي")
         cls.c_built = os.path.join(d, "عين_من_سي.exe")
         cls.clang_log = ""
         if os.path.exists(cls.self_c):

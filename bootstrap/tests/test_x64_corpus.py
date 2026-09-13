@@ -49,6 +49,7 @@ for path in (BOOTSTRAP, HERE):
         sys.path.insert(0, path)
 
 from test_spec_samples import stage0_build  # noqa: E402
+from target_refusal import refusal_reasons  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 PROGRAMS = os.path.join(PROJECT, "bootstrap", "tests", "programs")
@@ -155,9 +156,10 @@ class X64Corpus(unittest.TestCase):
                 continue
             x_img, x_err = self._build(entry, "x64", name, STAGE1_LIBRARY)
             if x_img is None:
-                lines = [ln for ln in x_err.splitlines() if "x64:" in ln]
+                # «x64: …» من الخلفية، أو «… (x64): …» من المدقق (M11 W-5).
+                lines = refusal_reasons(x_err, "x64:", "x64")
                 self.assertTrue(lines, "%s: x64 فشل من غير سطر رفض (كراش؟):\n%s" % (name, x_err[:600]))
-                why = lines[0].split("x64:", 1)[1].strip()
+                why = lines[0]
                 reasons[why] = reasons.get(why, 0) + 1
                 refused.append(name)
                 continue

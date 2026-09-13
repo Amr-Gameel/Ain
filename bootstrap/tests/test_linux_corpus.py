@@ -61,6 +61,7 @@ for path in (BOOTSTRAP, HERE):
         sys.path.insert(0, path)
 
 from test_spec_samples import stage0_build  # noqa: E402
+from target_refusal import refusal_reasons  # noqa: E402
 from test_c_corpus import golden  # noqa: E402
 from test_elf_smoke import wsl, wsl_available, wsl_path  # noqa: E402
 
@@ -193,11 +194,11 @@ class _LinuxBase:
             lx_img = os.path.join(root, tag)
             ok, err = self._build(entry, self.TARGET, lx_img)
             if not ok:
-                lines = [ln for ln in err.splitlines() if "لينكس:" in ln]
-                self.assertTrue(lines, "%s: بناء لينكس فشل من غير سطر «لينكس:» (كراش؟):\n%s"
+                # «لينكس: …» من المولّد، أو «… (لينكس-…)» من المدقق (M11 W-5).
+                lines = refusal_reasons(err, "لينكس:", self.TARGET)
+                self.assertTrue(lines, "%s: بناء لينكس فشل من غير سطر رفض (كراش؟):\n%s"
                                 % (name, err[:800]))
-                for line in lines:
-                    why = line.split("لينكس:", 1)[1].strip()
+                for why in lines:
                     reasons[why] = reasons.get(why, 0) + 1
                 refused.append(name)
                 continue

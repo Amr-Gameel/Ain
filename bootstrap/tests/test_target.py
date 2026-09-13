@@ -426,5 +426,119 @@ class LibraryContract(_Compiler):
                 self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
 
 
+# ─────────────────────────── W-5: الرفض بالإمكانية والوصول ───────────────────────────
+
+SUITES = os.path.join(PROJECT, "مترجم", "اختبارات")
+
+
+def asm_programs() -> "list[str]":
+    """كل ملف في الحزم فيه «@تجميع(» في الكود نفسه (مش في تعليق)، بره حزمة «هدف»."""
+    found = []
+    for root, _, names in os.walk(SUITES):
+        if os.path.basename(root) == "هدف":
+            continue
+        for name in sorted(names):
+            if not name.endswith(".عين"):
+                continue
+            path = os.path.join(root, name)
+            with open(path, encoding="utf-8") as handle:
+                code = [ln for ln in handle if not ln.lstrip().startswith("//")]
+            if any("@تجميع(" in ln for ln in code):
+                found.append(path)
+    return sorted(found)
+
+
+class TargetRefusals(_Compiler):
+    """R-1/R-2: الرفض بالهدف وقت الفحص بشكل واحد، وساكت في الكود اللي محدش بيوصله."""
+
+    def _write(self, name: str, text: str) -> str:
+        assert self._tmp
+        path = os.path.join(self._tmp.name, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return path
+
+    def test_every_asm_program_refuses_at_check_time(self) -> None:
+        """الـ٥٦ برنامج تجميع: اللي بيتبني على arm64 بيترفض على x64 وسي من المدقق، مش من الخلفية."""
+        from target_refusal import refusal_reasons
+        programs = asm_programs()
+        self.assertGreaterEqual(len(programs), 50)
+        built = 0
+        for path in programs:
+            out = os.path.join(self._tmp.name, "تجميع.exe")
+            flags = ["--من_غير_نظام"] if os.path.basename(os.path.dirname(path)) == "بدون_نظام" else []
+            if self.ain("ابني", path, "--مكتبة", LIBRARY, "--ناتج", out, *flags).returncode != 0:
+                continue  # مرجعي لغلط عن قصد
+            built += 1
+            for target in ("x64", "سي"):
+                with self.subTest(os.path.basename(path), target=target):
+                    done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", target,
+                                    "--ناتج", os.path.join(self._tmp.name, "تجميع.out"))
+                    err = done.stderr.decode("utf-8", "replace")
+                    self.assertNotEqual(done.returncode, 0, err[:1500])
+                    self.assertIn("مش متاحة على الهدف ده (%s)" % target, err)
+                    self.assertTrue(refusal_reasons(err, target + ":", target), err[:1500])
+                    backend = [ln for ln in err.splitlines() if ln.startswith("خطأ: %s:" % target)]
+                    self.assertEqual(backend, [], "الخلفية رفضت، والمدقق كان المفروض يرفض قبلها")
+        self.assertGreater(built, 10)
+
+    def test_check_summarises_refusals_in_dead_code(self) -> None:
+        path = os.path.join(GOLDENS, "13_مش_مدعوم_مكنوسة.عين")
+        done = self.ain("افحص", path, "--مكتبة", LIBRARY, "--هدف", "x64")
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 0, err)
+        self.assertEqual(err.strip().splitlines(),
+                         ["ملحوظة[unsupported-unreached]: 1 حتة مش متاحة على الهدف ده (x64) في كود محدش بيوصله"])
+        built = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", "x64",
+                         "--ناتج", os.path.join(self._tmp.name, "ميت.exe"))
+        self.assertEqual(built.returncode, 0)
+        self.assertEqual(built.stderr, b"")
+
+    def test_the_library_alternatives_stay_silent(self) -> None:
+        """بناء لينكس بيفحص أجسام «نظام.ويندوز» اللي محدش بيوصلها، ومفيش ملحوظة منها."""
+        done = self.ain("افحص", HELLO, "--مكتبة", LIBRARY, "--هدف", "لينكس-x64")
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(done.stderr, b"")
+
+    def test_a_naked_branch_must_be_a_target_branch(self) -> None:
+        path = self._write("عارية_بشرط.عين", (
+            "@بدون_مقدمة\n"
+            "على مسؤوليتي دالة ع() {\n"
+            "    لو صح { @تجميع(\"ret\") } والا { @تجميع(\"ret\") }\n"
+            "}\n"
+            "دالة ابدأ() { على مسؤوليتي { ع() } }\n"))
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--ناتج", os.path.join(self._tmp.name, "ع.exe"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("دالة «@بدون_مقدمة» فيها «لو»/«شوف» شرطها مش ثابت هدف", err)
+
+    def test_no_os_refusals_name_the_target(self) -> None:
+        cases = [("02_اطبع_ممنوعة.عين", "«اطبع» مش موجودة في البناء من غير نظام تحتك (من_غير_نظام-arm64)"),
+                 ("19_بره_من_غير_نظام.عين", "ومفيش استيراد في البناء من غير نظام (من_غير_نظام-arm64)")]
+        for name, expected in cases:
+            with self.subTest(name):
+                path = os.path.join(SUITES, "بدون_نظام", name)
+                done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--من_غير_نظام",
+                                "--ناتج", os.path.join(self._tmp.name, "ن.exe"))
+                self.assertEqual(done.returncode, 1)
+                self.assertIn(expected, done.stderr.decode("utf-8", "replace"))
+
+    def test_linux_refuses_an_import_at_check_time(self) -> None:
+        path = self._write("استيراد_على_لينكس.عين", (
+            "بره \"kernel32\" {\n"
+            "    @اسم(\"GetCurrentProcessId\")\n"
+            "    دالة رقم_العملية(): ط٣٢\n"
+            "}\n"
+            "دالة ابدأ() { _ = على مسؤوليتي { رقم_العملية() } }\n"))
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", "لينكس-x64",
+                        "--ناتج", os.path.join(self._tmp.name, "لينكس"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("«رقم_العملية» جاية من «kernel32»، ومفيش استيراد في الصورة الثابتة (لينكس-x64)", err)
+        self.assertNotIn("لينكس:", err)
+        # من غير أغلاط أنواع ورا الرفض: «بره» بتتسجّل برضه.
+        self.assertEqual(err.count("خطأ"), 1, err)
+
+
 if __name__ == "__main__":
     unittest.main()
