@@ -582,6 +582,51 @@ class Surfaces(_Compiler):
         self.assertEqual(rc, 1, err)
         self.assertIn("بديلي", err)
 
+class TargetBodies(_Compiler):
+    """W-8: الأجسام بالهدف (B-1..B-4) — اللي مش باين في خرج المراجع."""
+
+    def _ir(self, target: str) -> str:
+        path = os.path.join(GOLDENS, "16_أجسام_بالهدف.عين")
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", target, "--اطبع_التمثيل")
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        return done.stdout.decode("utf-8")
+
+    def test_one_body_reaches_the_program(self) -> None:
+        linux = self._ir("لينكس-arm64")
+        windows = self._ir("arm64")
+        # «ابدأ» والجسم المختار بس، في المستويين.
+        self.assertEqual(linux.count("؛ دالة "), 4)
+        self.assertEqual(windows.count("؛ دالة "), 4)
+        self.assertNotEqual(linux, windows)
+
+    def test_the_vector_table_lands_in_its_own_section(self) -> None:
+        import pe_inspect
+        out = os.path.join(self._tmp.name, "متجهات.exe")
+        path = os.path.join(GOLDENS, "19_جدول_متجهات_بتموضعين.عين")
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--ناتج", out)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        with open(out, "rb") as handle:
+            image = pe_inspect.parse_pe(handle.read())
+        self.assertIn(".vect", [section.name for section in image.sections])
+
+    def test_at_on_a_constant_is_refused(self) -> None:
+        path = os.path.join(self._tmp.name, "على_ثابت.عين")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("@على(ويندوز)\nثابت س: ص٣٢ = ١\ndالة ابدأ() { اطبع(\"{س}\") }\n".replace("dالة", "دالة"))
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--ناتج", os.path.join(self._tmp.name, "ع.exe"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("«@على» على تعريف دالة بس", err)
+
+    def test_a_plain_definition_next_to_bodies_is_defined_twice(self) -> None:
+        path = os.path.join(self._tmp.name, "مرتين.عين")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("@على(ويندوز)\nدالة س(): ص٣٢ = ١\nدالة س(): ص٣٢ = ٢\nدالة ابدأ() { اطبع(\"{س()}\") }\n")
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--ناتج", os.path.join(self._tmp.name, "م.exe"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("معرّف مرتين", err)
+
 class CBackendMachine(_Compiler):
     """W-6: سي المطلّعة فيها كعوب وأرقام نداءات آلة الوصف بس، وتحت ``#error`` لغيرها."""
 
