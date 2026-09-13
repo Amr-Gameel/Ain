@@ -63,6 +63,27 @@ RUN_TIMEOUT = 60.0
 #: aggregate returns/args, floats and trait objects.
 AGREED_AT_LEAST = 62
 
+#: The compiler's feature suites (``مترجم/اختبارات/<suite>/``) against the
+#: **stage-1** library: formatting, derived traits, trait objects and trait
+#: comparisons live there and nowhere in the golden corpus.  The ``تجميع`` suite
+#: refuses by design (its text is arm64 assembly).
+STAGE1_LIBRARY = os.path.join(PROJECT, "مكتبة")
+SUITES = os.path.join(PROJECT, "مترجم", "اختبارات")
+SUITES_AGREED_AT_LEAST = 66
+
+
+def suite_programs() -> "list[tuple[str, str]]":
+    found = []
+    if os.path.isdir(SUITES):
+        for suite in sorted(os.listdir(SUITES)):
+            root = os.path.join(SUITES, suite)
+            if not os.path.isdir(root):
+                continue
+            for name in sorted(os.listdir(root)):
+                if name.endswith(".عين"):
+                    found.append((suite + "/" + name[: -len(".عين")], os.path.join(root, name)))
+    return found
+
 
 def golden() -> "list[tuple[str, str]]":
     """``(name, entry)`` for every behavioural program under ``programs/``."""
@@ -104,13 +125,13 @@ class X64Corpus(unittest.TestCase):
             cls._tmp.cleanup()
             cls._tmp = None
 
-    def _build(self, entry: str, target: str, name: str):
+    def _build(self, entry: str, target: str, name: str, library: str = LIBRARY):
         assert self._exe and self._tmp
-        out = os.path.join(self._tmp.name, "%s.%s.exe" % (name, target))
+        out = os.path.join(self._tmp.name, "%s.%s.exe" % (name.replace("/", "__"), target))
         if os.path.exists(out):
             os.remove(out)
         done = subprocess.run(
-            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--هدف", target,
+            [self._exe, "ابني", entry, "--مكتبة", library, "--هدف", target,
              "--ناتج", out], capture_output=True, timeout=BUILD_TIMEOUT)
         return (out if os.path.exists(out) else None,
                 done.stderr.decode("utf-8", "replace"))
@@ -120,6 +141,34 @@ class X64Corpus(unittest.TestCase):
         """``(exit code, stdout, stderr)`` -- all three are the comparison."""
         done = subprocess.run([image], capture_output=True, timeout=RUN_TIMEOUT)
         return done.returncode, done.stdout, done.stderr
+
+    def test_the_feature_suites_never_differ(self) -> None:
+        agreed, refused, differed = [], [], []
+        reasons: "dict[str, int]" = {}
+        for name, entry in suite_programs():
+            arm_img, _ = self._build(entry, "arm64", name, STAGE1_LIBRARY)
+            if arm_img is None:
+                continue
+            x_img, x_err = self._build(entry, "x64", name, STAGE1_LIBRARY)
+            if x_img is None:
+                lines = [ln for ln in x_err.splitlines() if "x64:" in ln]
+                self.assertTrue(lines, "%s: x64 فشل من غير سطر رفض (كراش؟):\n%s" % (name, x_err[:600]))
+                why = lines[0].split("x64:", 1)[1].strip()
+                reasons[why] = reasons.get(why, 0) + 1
+                refused.append(name)
+                continue
+            arm_out = self._run(arm_img)
+            x_out = self._run(x_img)
+            if x_out == arm_out:
+                agreed.append(name)
+            else:
+                differed.append("%s (x64=%r arm64=%r)" % (name, x_out[:3], arm_out[:3]))
+        print("\nx64 على الحزم: اتفق %d، اترفض %d، اختلف %d" % (len(agreed), len(refused), len(differed)))
+        for why, count in sorted(reasons.items(), key=lambda kv: -kv[1])[:15]:
+            print("  %4d  %s" % (count, why))
+        self.assertEqual(differed, [], "برامج بتتصرّف غلط على x64:\n" + "\n".join(differed))
+        self.assertGreaterEqual(len(agreed), SUITES_AGREED_AT_LEAST,
+                                "التغطية نزلت: %d اتفقوا، والحد %d" % (len(agreed), SUITES_AGREED_AT_LEAST))
 
     def test_no_program_differs_and_the_ratchet_holds(self) -> None:
         programs = golden()

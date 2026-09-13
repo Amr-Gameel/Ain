@@ -149,6 +149,30 @@ RUN_TIMEOUT = 60.0
 #: distinct blockers *per program* and work the short lists.
 AGREED_AT_LEAST = 62
 
+#: The compiler's own feature suites (``مترجم/اختبارات/<suite>/``), built against
+#: the **stage-1** library.  The golden corpus above was written for عين-٠ and
+#: never formats a float, pads a field, compares a derived ``ترتيب`` or calls
+#: through a trait object; these do little else.  Every one of the C backend's
+#: formatting routines, trait objects, trait comparisons and ``جاي_من`` widening
+#: arrived with no golden program touching it -- this is what holds them.
+STAGE1_LIBRARY = os.path.join(PROJECT, "مكتبة")
+SUITES = os.path.join(PROJECT, "مترجم", "اختبارات")
+SUITES_AGREED_AT_LEAST = 65
+
+
+def suite_programs() -> "list[tuple[str, str]]":
+    """``(suite/name, entry)`` for every file in every suite directory."""
+    found = []
+    if os.path.isdir(SUITES):
+        for suite in sorted(os.listdir(SUITES)):
+            root = os.path.join(SUITES, suite)
+            if not os.path.isdir(root):
+                continue
+            for name in sorted(os.listdir(root)):
+                if name.endswith(".عين"):
+                    found.append((suite + "/" + name[: -len(".عين")], os.path.join(root, name)))
+    return found
+
 #: ``/stack:reserve,commit`` for a C build: the whole stack committed up front.
 #:
 #: A function with more than a page of locals makes clang emit a call to
@@ -245,14 +269,14 @@ class CCorpus(unittest.TestCase):
             cls._tmp.cleanup()
             cls._tmp = None
 
-    def _build(self, entry: str, target: str, name: str, suffix: str):
+    def _build(self, entry: str, target: str, name: str, suffix: str, library: str = LIBRARY):
         """Build ``entry`` for ``target``; returns (path or None, stderr)."""
         assert self._exe and self._tmp
-        out = os.path.join(self._tmp.name, "%s.%s" % (name, suffix))
+        out = os.path.join(self._tmp.name, "%s.%s" % (name.replace("/", "__"), suffix))
         if os.path.exists(out):
             os.remove(out)
         done = subprocess.run(
-            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--هدف", target,
+            [self._exe, "ابني", entry, "--مكتبة", library, "--هدف", target,
              "--ناتج", out], capture_output=True, timeout=BUILD_TIMEOUT)
         return (out if os.path.exists(out) else None,
                 done.stderr.decode("utf-8", "replace"))
@@ -323,6 +347,39 @@ class CCorpus(unittest.TestCase):
         """``(exit code, stdout, stderr)`` -- all three are the comparison."""
         done = subprocess.run([image], capture_output=True, timeout=RUN_TIMEOUT)
         return done.returncode, done.stdout, done.stderr
+
+    def test_the_feature_suites_never_differ(self) -> None:
+        """Same three outcomes over ``مترجم/اختبارات``, against ``مكتبة``."""
+        agreed, refused, differed = [], [], []
+        reasons: "dict[str, int]" = {}
+        for name, entry in suite_programs():
+            arm_img, _ = self._build(entry, "arm64", name, "arm64.exe", STAGE1_LIBRARY)
+            if arm_img is None:
+                continue  # fixture for a compile error, or no «ابدأ»
+            c_src, c_err = self._build(entry, "سي", name, "c", STAGE1_LIBRARY)
+            if c_src is None:
+                lines = [ln for ln in c_err.splitlines() if "سي:" in ln]
+                self.assertTrue(lines, "%s: خلفية سي فشلت من غير سطر رفض (كراش؟):\n%s"
+                                % (name, c_err[:600]))
+                why = lines[0].split("سي:", 1)[1].strip()
+                reasons[why] = reasons.get(why, 0) + 1
+                refused.append(name)
+                continue
+            c_img = self._zig_cc(c_src, os.path.join(self._tmp.name, "%s.c.exe" % name.replace("/", "__")))
+            if c_img is None:
+                self.fail("%s: خلفية سي طلّعت C ما بيترجمش" % name)
+            arm_out = self._run(arm_img)
+            c_out = self._run(c_img)
+            if c_out == arm_out:
+                agreed.append(name)
+            else:
+                differed.append("%s (سي=%r arm64=%r)" % (name, c_out[:3], arm_out[:3]))
+        print("\nسي على الحزم: اتفق %d، اترفض %d، اختلف %d" % (len(agreed), len(refused), len(differed)))
+        for why, count in sorted(reasons.items(), key=lambda kv: -kv[1])[:15]:
+            print("  %4d  %s" % (count, why))
+        self.assertEqual(differed, [], "برامج بتتصرّف غلط من خلال سي:\n" + "\n".join(differed))
+        self.assertGreaterEqual(len(agreed), SUITES_AGREED_AT_LEAST,
+                                "التغطية نزلت: %d اتفقوا، والحد %d" % (len(agreed), SUITES_AGREED_AT_LEAST))
 
     def test_no_program_differs_and_the_ratchet_holds(self) -> None:
         programs = golden()
