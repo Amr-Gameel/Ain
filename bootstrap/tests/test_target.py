@@ -203,5 +203,190 @@ class RunCarriesTheTarget(_Compiler):
         self.assertEqual(done.stdout.decode("utf-8").strip(), "أهلا يا دنيا")
 
 
+# ─────────────────────────── W-3 وW-4: البرامج المرجعية ───────────────────────────
+#
+# كل ملف في ``مترجم/اختبارات/هدف/`` بيقول هو إيه بعلامات:
+#
+#   // يطلع[<هدف>]: سطر       — السطر ده في خرج البناء لـ<هدف>، بالترتيب
+#   // يطلع[*]: سطر           — في خرج كل هدف
+#   // غلط[<هدف>|*]: نص       — البناء لـ<هدف> لازم يقع والرسالة فيها النص
+#   // أهداف: arm64 x64 …     — الأهداف اللي الملف بيتبني لها (الافتراضي الأربعة الأصلية)
+#
+# الأصلي على ويندوز بيشتغل هنا (x64 بالمحاكاة)، ولينكس arm64 تحت WSL، ولينكس x64 على
+# ``ainbox`` بـssh بمفتاح ومن غير pty. أهداف سي بتتبني وبس: الكود المطلّع مالوش مترجم
+# C هنا بيحكم عليه، ومسخّر ``test_c_corpus`` هو اللي بيحكم على طريق سي.
+
+import re  # noqa: E402
+
+from test_elf_smoke import wsl, wsl_available, wsl_path  # noqa: E402
+from test_linux_corpus import X64_HOST, shell_quote, ssh_available  # noqa: E402
+
+GOLDENS = os.path.join(PROJECT, "مترجم", "اختبارات", "هدف")
+DEFAULT_TARGETS = ["arm64", "x64", "لينكس-arm64", "لينكس-x64"]
+MARK = re.compile(r"^// (يطلع|غلط)\[([^\]]+)\]: ?(.*)$")
+TARGETS_LINE = re.compile(r"^// أهداف: (.+)$")
+
+
+def read_golden(path: str) -> "tuple[list[str], list[tuple[str, str, str]]]":
+    targets: "list[str]" = []
+    marks: "list[tuple[str, str, str]]" = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.rstrip("\r\n")
+            m = MARK.match(line)
+            if m:
+                marks.append((m.group(1), m.group(2), m.group(3)))
+                continue
+            t = TARGETS_LINE.match(line)
+            if t:
+                targets = t.group(1).split()
+    if not targets:
+        named = [tag for _, tag, _ in marks if tag != "*"]
+        targets = list(dict.fromkeys(named)) or list(DEFAULT_TARGETS)
+    return targets, marks
+
+
+class TargetGoldens(_Compiler):
+    _wsl: "bool | None" = None
+    _ssh: "bool | None" = None
+
+    def _run_linux_arm64(self, image: str) -> "tuple[int, str] | None":
+        if TargetGoldens._wsl is None:
+            TargetGoldens._wsl = wsl_available()
+        if not TargetGoldens._wsl:
+            return None
+        done = wsl("d=$(mktemp -d) && cp '%s' \"$d/h\" && chmod +x \"$d/h\" && \"$d/h\"; rc=$?; rm -rf \"$d\"; exit $rc"
+                   % wsl_path(image))
+        return done.returncode, done.stdout.decode("utf-8", "replace")
+
+    def _run_linux_x64(self, image: str) -> "tuple[int, str] | None":
+        if TargetGoldens._ssh is None:
+            TargetGoldens._ssh = ssh_available(X64_HOST)
+        if not TargetGoldens._ssh:
+            return None
+        with open(image, "rb") as handle:
+            data = handle.read()
+        ssh = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", X64_HOST]
+        up = subprocess.run(ssh + ['d=$(mktemp -d) && cat > "$d/h" && chmod +x "$d/h" && echo "$d"'],
+                            input=data, capture_output=True, timeout=120)
+        self.assertEqual(up.returncode, 0, up.stderr.decode("utf-8", "replace"))
+        where = up.stdout.decode("utf-8").strip()
+        done = subprocess.run(ssh + ["cd %s && ./h; rc=$?; cd / && rm -rf %s; exit $rc"
+                                     % (shell_quote(where), shell_quote(where))],
+                              capture_output=True, timeout=120)
+        return done.returncode, done.stdout.decode("utf-8", "replace")
+
+    def _run_c_windows(self, source: str) -> "tuple[int, str] | None":
+        """سي لويندوز arm64 بـclang بنفس عقد ``test_c_corpus``، ولو مفيش clang ما بيتحكمش."""
+        import shutil
+        from test_c_corpus import STACK_COMMIT
+        clang = shutil.which("clang")
+        if not clang:
+            return None
+        exe = source + ".exe"
+        done = subprocess.run([clang, "--target=aarch64-pc-windows-msvc", "-nostdlib", "-fno-sanitize=undefined",
+                               "-mno-stack-arg-probe", "-fuse-ld=lld", "-Wl,/entry:ain_entry",
+                               "-Wl,/subsystem:console", "-Xlinker", STACK_COMMIT, source, "-lkernel32",
+                               "-o", exe], capture_output=True, timeout=300)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+        ran = subprocess.run([exe], capture_output=True, timeout=60)
+        os.remove(exe)
+        return ran.returncode, ran.stdout.decode("utf-8", "replace")
+
+    def test_every_golden_on_every_target(self) -> None:
+        assert self._tmp
+        files = sorted(n for n in os.listdir(GOLDENS) if n.endswith(".عين"))
+        self.assertGreater(len(files), 0)
+        for name in files:
+            path = os.path.join(GOLDENS, name)
+            targets, marks = read_golden(path)
+            self.assertTrue(marks, "%s: مفيش علامات «يطلع» ولا «غلط»" % name)
+            for target in targets:
+                with self.subTest(name, target=target):
+                    out = os.path.join(self._tmp.name, "برنامج")
+                    if target in ("arm64", "x64"):
+                        out += ".exe"
+                    elif target.startswith("سي"):
+                        out += ".c"
+                    for leftover in (out,):
+                        if os.path.exists(leftover):
+                            os.remove(leftover)
+                    done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", target, "--ناتج", out)
+                    err = done.stderr.decode("utf-8", "replace")
+                    errors = [text for kind, tag, text in marks if kind == "غلط" and tag in ("*", target)]
+                    if errors:
+                        self.assertNotEqual(done.returncode, 0, "كان لازم يقع:\n" + err)
+                        for text in errors:
+                            self.assertIn(text, err)
+                        continue
+                    self.assertEqual(done.returncode, 0, err[:3000])
+                    expected = [text for kind, tag, text in marks if kind == "يطلع" and tag in ("*", target)]
+                    if target == "سي":
+                        got = self._run_c_windows(out)
+                        if got is None:
+                            continue
+                        self.assertEqual(got[0], 0, got[1])
+                        self.assertEqual(got[1].replace("\r\n", "\n").splitlines(), expected)
+                        continue
+                    if target.startswith("سي"):
+                        continue
+                    if target in ("arm64", "x64"):
+                        ran = subprocess.run([out], capture_output=True, timeout=60)
+                        got: "tuple[int, str] | None" = (ran.returncode, ran.stdout.decode("utf-8", "replace"))
+                    elif target == "لينكس-arm64":
+                        got = self._run_linux_arm64(out)
+                    else:
+                        got = self._run_linux_x64(out)
+                    if got is None:
+                        self.skipTest("مفيش مكان يشغّل %s" % target)
+                    self.assertEqual(got[0], 0, got[1])
+                    self.assertEqual(got[1].replace("\r\n", "\n").splitlines(), expected)
+
+
+class LibraryContract(_Compiler):
+    """`مكتبة/هدف.عين` والمترجم لازم يتفقوا، والاختلاف بيقع عند التصريح في كل بناء."""
+
+    def _library_with(self, old: str, new: str) -> str:
+        import shutil
+        assert self._tmp
+        root = os.path.join(self._tmp.name, "مكتبة_متعدّلة")
+        if os.path.isdir(root):
+            shutil.rmtree(root)
+        shutil.copytree(LIBRARY, root)
+        target = os.path.join(root, "هدف.عين")
+        with open(target, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn(old, text)
+        with open(target, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text.replace(old, new, 1))
+        return root
+
+    def _fails(self, library: str, expected: str, *flags: str) -> None:
+        # البرنامج ما بيستعملش «هدف» خالص: التصريح الغلط لازم يقع برضه.
+        done = self.ain("ابني", HELLO, "--مكتبة", library, "--ناتج", os.path.join(self._tmp.name, "x.exe"), *flags)
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn(expected, err)
+
+    def test_a_missing_variant_fails_at_the_declaration(self) -> None:
+        library = self._library_with("يا أرم٦٤ ", "")
+        self._fails(library, "مفيهوش احتمال «أرم٦٤»")
+
+    def test_a_wrong_type_fails(self) -> None:
+        library = self._library_with("@مدمج عام ثابت فيه_نظام: منطقي", "@مدمج عام ثابت فيه_نظام: ص٣٢")
+        self._fails(library, "ثابت الهدف «فيه_نظام»: نوعه لازم يبقى «منطقي»")
+
+    def test_an_unknown_name_fails(self) -> None:
+        library = self._library_with("@مدمج عام ثابت الأنوية: مقاس", "@مدمج عام ثابت الأنوية: مقاس\n@مدمج عام ثابت فيه_طيران: منطقي")
+        self._fails(library, "ثابت الهدف «فيه_طيران»: المترجم ما يعرفش ثابت هدف بالاسم ده")
+
+    def test_the_shipped_library_builds_every_target(self) -> None:
+        for target in BUILT_IN:
+            with self.subTest(target):
+                done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY, "--هدف", target,
+                                "--ناتج", os.path.join(self._tmp.name, "ok"))
+                self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+
+
 if __name__ == "__main__":
     unittest.main()

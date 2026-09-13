@@ -164,10 +164,13 @@ def count_errors(stderr: str) -> int:
 #: stage 0 stops before it ever reaches ``@تجميع``.  ``حواجز/`` is *not* here:
 #: ``@حاجز(كامل)`` lexes and parses identically in both stages, and only the
 #: checker disagrees, so the two front-end comparisons still cover it.
+#: ``مترجم/اختبارات/هدف/`` are M11 target programs (``مكتبة/هدف.عين``, ``@مدمج``
+#: constants with no value, target branches): stage 0 has none of it.  Their runner
+#: is ``test_target.py``, which builds each one per target.
 SKIP_DIRS = {
     "صفات", "إغلاقات", "كائنات", "أزواج",
     "مخصص", "تنسيق", "نصوص", "ربط", "اشتقاق", "استنتاج",
-    "مكرّرات", "اختبر", "تجميع", "بدون_نظام",
+    "مكرّرات", "اختبر", "تجميع", "بدون_نظام", "هدف",
 }
 
 

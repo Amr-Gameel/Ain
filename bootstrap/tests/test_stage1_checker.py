@@ -79,11 +79,14 @@ SKIP_NAMES: set[str] = set()
 #: destructuring), none of which stage 0 parses.  Stage 1 owns them;
 #: ``test_stage1_objects_tuples.py`` is their runner, and it also asserts that
 #: stage 0 still refuses both -- so this skip stays justified.
+#: ``مترجم/اختبارات/هدف/`` are M11 target programs (``مكتبة/هدف.عين``, ``@مدمج``
+#: constants with no value, target branches): stage 0 has none of it.  Their runner
+#: is ``test_target.py``, which builds each one per target.
 SKIP_DIRS = {
     "لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج",
     "اتحادات", "تصدير", "وسائط",
     "مخصص", "تنسيق", "نصوص", "ربط", "اشتقاق", "استنتاج",
-    "مكرّرات", "اختبر", "حواجز", "تجميع", "بدون_نظام",
+    "مكرّرات", "اختبر", "حواجز", "تجميع", "بدون_نظام", "هدف",
 }
 #: ``مترجم/اختبارات/صفات/`` are stage-1 trait programs: they use `صفة`,
 #: `طبّق … على`, bounds and `أي صفة`, which stage 0 does not parse at all.

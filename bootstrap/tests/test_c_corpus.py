@@ -168,6 +168,10 @@ def suite_programs() -> "list[tuple[str, str]]":
             root = os.path.join(SUITES, suite)
             if not os.path.isdir(root):
                 continue
+            # «هدف» برامجها بتطبع هدفها، فبتختلف بين الأهداف عن قصد؛
+            # `test_target.py` بيحكم عليها بخرج لكل هدف.
+            if suite == "هدف":
+                continue
             for name in sorted(os.listdir(root)):
                 if name.endswith(".عين"):
                     found.append((suite + "/" + name[: -len(".عين")], os.path.join(root, name)))
