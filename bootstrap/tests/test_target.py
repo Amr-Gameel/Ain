@@ -540,5 +540,44 @@ class TargetRefusals(_Compiler):
         self.assertEqual(err.count("خطأ"), 1, err)
 
 
+class CBackendMachine(_Compiler):
+    """W-6: سي المطلّعة فيها كعوب وأرقام نداءات آلة الوصف بس، وتحت ``#error`` لغيرها."""
+
+    def _c(self, target: str) -> str:
+        out = os.path.join(self._tmp.name, "آلة.c")
+        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY, "--هدف", target, "--ناتج", out)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        with open(out, encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_linux_x64_has_no_arm64_stub(self) -> None:
+        text = self._c("سي-لينكس-x64")
+        self.assertIn('#if !defined(__x86_64__)\n#error "عين.c اتولّد لـx64"', text)
+        self.assertNotIn("__aarch64__", text)
+        self.assertNotIn("svc #0", text)
+        self.assertIn("#define AIN_NR_WRITE 1\n", text)
+        self.assertNotIn("#define AIN_NR_WRITE 64", text)
+
+    def test_linux_arm64_has_no_x64_stub(self) -> None:
+        text = self._c("سي-لينكس-arm64")
+        self.assertIn('#if !defined(__aarch64__)\n#error "عين.c اتولّد لـarm64"', text)
+        self.assertNotIn("__x86_64__", text)
+        self.assertNotIn("syscall", text)
+        self.assertIn("#define AIN_NR_WRITE 64\n", text)
+
+    def test_the_wrong_machine_stops_at_the_error_line(self) -> None:
+        import shutil
+        clang = shutil.which("clang")
+        if clang is None:
+            self.skipTest("مفيش clang")
+        source = os.path.join(self._tmp.name, "غلط_آلة.c")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write(self._c("سي-لينكس-arm64"))
+        done = subprocess.run([clang, "--target=x86_64-linux-gnu", "-fsyntax-only", source],
+                              capture_output=True, timeout=120)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("عين.c اتولّد لـarm64", done.stderr.decode("utf-8", "replace"))
+
+
 if __name__ == "__main__":
     unittest.main()

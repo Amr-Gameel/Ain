@@ -158,7 +158,14 @@ AGREED_AT_LEAST = 62
 #: arrived with no golden program touching it -- this is what holds them.
 STAGE1_LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITES = os.path.join(PROJECT, "مترجم", "اختبارات")
-SUITES_AGREED_AT_LEAST = 76
+#:
+#: 76 -> 73 (M11 W-6): ``تصدير/01``, ``تصدير/02`` and ``بدون_نظام/15_قسم_بمؤشرات``
+#: used to "agree" because the C backend dropped ``@تصدير`` and ``@قسم`` on the floor --
+#: no export directory, no named section, and the exported name ``ain_add`` even
+#: collided with the backend's own helper.  They now refuse by name at check time
+#: (``not-on-target``); agreeing on stdout while silently losing the attribute was
+#: never coverage.
+SUITES_AGREED_AT_LEAST = 73
 
 
 def suite_programs() -> "list[tuple[str, str]]":
