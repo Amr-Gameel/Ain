@@ -147,7 +147,7 @@ RUN_TIMEOUT = 60.0
 #: between `06_bitwise` and passing.  Counting occurrences answers "what is
 #: most common"; it does not answer "what finishes a program".  Rank the
 #: distinct blockers *per program* and work the short lists.
-AGREED_AT_LEAST = 55
+AGREED_AT_LEAST = 62
 
 #: ``/stack:reserve,commit`` for a C build: the whole stack committed up front.
 #:
@@ -398,6 +398,60 @@ class CCorpus(unittest.TestCase):
             "التغطية نزلت: %d اتفقوا، والحد الأدنى %d. لو ده مقصود، نزّل "
             "AGREED_AT_LEAST بسبب مكتوب. (اترفض %d)"
             % (len(agreed), AGREED_AT_LEAST, len(refused)))
+
+    def test_sqrt_matches_fsqrt_bit_for_bit(self) -> None:
+        """``رياضيات.جذر`` through C is software; on arm64 it is one ``fsqrt``.
+
+        ``43_floats`` needs four digits of ``sqrt(2)``, and an approximate root
+        would pass it and then differ in the last digit somewhere nobody looks.
+        So the C root is judged against the instruction itself: three million bit
+        patterns -- zeros, subnormals, normals near 1 and everywhere, infinities,
+        quiet and signalling NaNs, negatives -- each root folded into a checksum,
+        and the two checksums must match.  Mutation-checked when written: with
+        rounding disabled the checksum changes.
+        """
+        assert self._tmp
+        src = os.path.join(self._tmp.name, "جذر_كتير.عين")
+        with open(src, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(SQRT_PROGRAM)
+        arm_img, err = self._build(src, "arm64", "sqrt", "arm64.exe")
+        self.assertIsNotNone(arm_img, err[-2000:])
+        c_src, err = self._build(src, "سي", "sqrt", "c")
+        self.assertIsNotNone(c_src, err[-2000:])
+        c_img = self._zig_cc(c_src, os.path.join(self._tmp.name, "sqrt.c.exe"))
+        self.assertIsNotNone(c_img)
+        arm_out = self._run(arm_img)
+        self.assertEqual(arm_out[0], 0, arm_out)
+        self.assertEqual(self._run(c_img), arm_out)
+
+
+#: كل قيمة: ط٦٤ من مولّد خطّي، وبعدين قناع بيحطها في صنف (صفر وتحت-عادية،
+#: لانهاية و«ليس برقم»، موجبة، قريبة من ١، …)، وجذرها بيتلف في المجموع.
+SQRT_PROGRAM = """\
+هات رياضيات
+
+دالة ابدأ() {
+    حط س: ط٦٤ = 0x9E37_79B9_7F4A_7C15
+    حط مجموع: ط٦٤ = ٠
+    حط ي: ط٦٤ = ٠
+    طول ما ي < ٣٠٠٠٠٠٠ {
+        س = س *% 0x5851_F42D_4C95_7F2D +% 0x1405_7B7E_F767_814F
+        حط بتات = س
+        خلي صنف = ي % ٨
+        لو صنف == ٠ { بتات = بتات & 0x000F_FFFF_FFFF_FFFF }
+        والا لو صنف == ١ { بتات = بتات | 0x7FF0_0000_0000_0000 }
+        والا لو صنف == ٢ { بتات = بتات & 0x7FFF_FFFF_FFFF_FFFF }
+        والا لو صنف == ٣ { بتات = (بتات & 0x000F_FFFF_FFFF_FFFF) | 0x3FF0_0000_0000_0000 }
+        والا لو صنف == ٤ { بتات = بتات & 0x001F_FFFF_FFFF_FFFF }
+        والا لو صنف == ٥ { بتات = بتات & 0x0000_0000_0000_FFFF }
+        خلي ج = على مسؤوليتي { رياضيات.جذر(@فسّر(ع٦٤، بتات)) }
+        خلي ن = على مسؤوليتي { @فسّر(ط٦٤، ج) }
+        مجموع = @لف_شمال(مجموع، ٥) ^ ن
+        ي += ١
+    }
+    اطبع("{مجموع:x}")
+}
+"""
 
 
 if __name__ == "__main__":

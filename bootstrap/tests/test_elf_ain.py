@@ -58,7 +58,8 @@ STAGE1 = os.path.join(PROJECT, "مترجم")
 COMPILER = os.path.join(STAGE1, "عين.عين")
 TOOL = os.path.join(STAGE1, "أدوات", "اعمل_إلف.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
-SYSCALLS = os.path.join(LIBRARY, "نظام", "لينكس.عين")
+# الأرقام والـ`svc` في وحدة المعالج — `نظام.لينكس` بتستوردهم من `نظام.نواة_لينكس`.
+SYSCALLS = os.path.join(LIBRARY, "نظام", "لينكس_arm64.عين")
 PROGRAM = os.path.join(STAGE1, "اختبارات", "بدون_نظام", "22_لينكس_تحية.عين")
 TIMEOUT = 300.0
 
