@@ -738,5 +738,38 @@ class CBackendMachine(_Compiler):
         self.assertIn("عين.c اتولّد لـarm64", done.stderr.decode("utf-8", "replace"))
 
 
+class Stage0StillRefuses(unittest.TestCase):
+    """W-12: كل شكل جديد في M11 من المرحلة ١، والمرحلة صفر لازم تفضل رافضاه.
+
+    حزمة «هدف» متشالة من مقارنات المرحلة صفر («SKIP_DIRS»)، والتخطّي ده لازم يفضل
+    **مبرَّر**: لو المرحلة صفر اتعلمت شكل منهم، التخطّي يبقى اختلاف محدش بيفحصه.
+    والمترجم نفسه (D-15) ما بيستعملش ولا واحد منهم — بايتاته بيبنيها عين-٠.
+    """
+
+    def refuse(self, source: str) -> str:
+        with tempfile.TemporaryDirectory(prefix="ain-stage0-target-") as tmp:
+            entry = os.path.join(tmp, "ابدأ.عين")
+            with open(entry, "w", encoding="utf-8") as handle:
+                handle.write(source)
+            ok, text = stage0_build(entry, os.path.join(tmp, "out.exe"))
+        self.assertFalse(ok, "المرحلة صفر ترجمت اللي المفروض ترفضه:\n" + source)
+        return text
+
+    def test_a_surface_line(self) -> None:
+        self.assertIn("«هات»", self.refuse("@على(ويندوز) هات نظام\nدالة ابدأ() { }\n"))
+
+    def test_a_target_body(self) -> None:
+        self.assertIn("المرحلة ١", self.refuse("@على(ويندوز)\nدالة س(): ص٣٢ = ١\nدالة ابدأ() { }\n"))
+
+    def test_a_built_in_constant(self) -> None:
+        self.assertIn("«=»", self.refuse("@مدمج عام ثابت س: ص٣٢\nدالة ابدأ() { }\n"))
+
+    def test_not_supported(self) -> None:
+        self.assertIn("عين-٠", self.refuse('دالة ابدأ() { لو صح { @مش_مدعوم("لا") } }\n'))
+
+    def test_the_target_module(self) -> None:
+        # «مكتبة٠» متجمّدة ومفيهاش «هدف.عين».
+        self.assertIn("«هدف»", self.refuse("هات هدف\nدالة ابدأ() { }\n"))
+
 if __name__ == "__main__":
     unittest.main()
