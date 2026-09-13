@@ -296,6 +296,7 @@ One sigil. Before a declaration, a field or a `خلي`/`حط` statement `@اسم
 | `@اسم("WriteFile")` `@تصدير` `@آمن` `@قسم(".data.boot")` `@محلي_للخيط` | link name, PE export, safe-to-call extern, section, thread-local |
 | `@بدون_فحص` `@ضمّن` `@اختبار` `@اشتق(مطبوع، متساوي، نسخ)` `@نسخ` | wrapping arithmetic (function, block or statement), inline, test, derive, cheap-to-copy marker |
 | `@مش_بترجع` | the function never returns (`ExitProcess`, panic hooks); its call has the diverging type. Feminine, because it always describes a `دالة` |
+| `@على(ويندوز)` `@على(أرم٦٤، لينكس)` `@على(_)` | before an `هات` line in a surface module: the alternative for this target; on a function definition: a per-target body (part 4 §23). Arguments are target vocabulary names joined by "and"; `_` means "any other target". Gender-neutral, so it sits on both `هات` and `دالة` |
 
 | Intrinsic | Meaning |
 |---|---|
@@ -307,7 +308,10 @@ One sigil. Before a declaration, a field or a `خلي`/`حط` statement `@اسم
 | `@عدّ_أصفار_البداية(س)` `@عدّ_أصفار_النهاية(س)` `@عدّ_الواحدات(س)` | count leading zeros, count trailing zeros, popcount — all integer widths, one arm64 instruction each |
 | `@لف_شمال(س، ن)` `@لف_يمين(س، ن)` `@اقلب_بايتات(س)` `@ضرب_عالي(أ، ب)` | rotate left / right, byte swap, high half of the full product |
 | `@اقرا_متقلب(م)` `@اكتب_متقلب(م، ق)` `@اقرا_مش_محاذي(م)` `@اكتب_مش_محاذي(م، ق)` | volatile load/store; unaligned load/store |
+| `@مش_مدعوم("…")` | refusal by name: its type is `أبدا` and its argument a plain (non-interpolated) string literal; an error when selected code reaches it, silent otherwise (part 4 §23.3) |
 | `@تجميع("…"، مخرجات: […]، مدخلات: […]، يبوظ: […])` `@حاجز(نوع)` | inline assembly, memory fence (stage 1; Part 4 §15) |
 | `@ذرّي_اقرا(م، ترتيب)` `@ذرّي_اكتب(م، ق، ترتيب)` `@ذرّي_زوّد(م، ن، ترتيب)` `@ذرّي_بدّل_لو(م، قديم، جديد، ترتيب)` | atomics (stage 1; Part 4 §21) |
+
+`@مدمج` (part 6 §2.9) has a second use in the standard library: on an `عام ثابت` **without a value** and with its type written, whose value the compiler fills by name from the target descriptor (module `هدف`, part 7 §11). The keyword count is unchanged (41).
 
 **Type positions.** The first argument of `@حجم`, `@محاذاة`, `@إزاحة`, `@فسّر` and `@ضيّق` is a type (parsed by the type-or-expression routine of Part 3 §7.3, so `@حجم([٣][٣]ص٣٢)` and `@حجم(*ثابت بايت)` are fine); the second argument of `@إزاحة` is a field name; every other argument is an expression.

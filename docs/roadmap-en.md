@@ -674,7 +674,11 @@ and every target has an oracle on the desk before its first line (D-27).
 
 ---
 
-### M11 — "The target is one value": conditional compilation without skipping
+### M11 — "The target is one value": conditional compilation without skipping ✓ **done** (2026-09-13, W-1..W-13)
+
+> **Status.** All 13 items landed as local commits, each with its own oracle (`مترجم/خطة-الهدف.md` has the
+> detailed status). Deliberately left: the check-only rows (`ماك-arm64`, 32-bit) and `15_كل_الأهداف_عرض` wait for
+> M13; the corpora's "refused by marker" column is covered by `test_check_all_targets.py` instead.
 
 **Goal.** One source for Windows, Linux, macOS, freestanding, boards and the C backend, with no `#ifdef` and
 no construct that skips text. Plan: `مترجم/خطة-الهدف.md`.

@@ -323,6 +323,8 @@ Why: a sound borrow checker is the largest single piece of a Rust front end and 
 
 ## 14. Constants and globals
 
+(A constant's value may come from the compiler — `@مدمج` in module `هدف` — or from a surface alternative; §23.1, §23.4.)
+
 `ثابت` is evaluated at compile time by a small evaluator over integers, floats, bools, chars, strings, `@حجم`/`@محاذاة`/`@إزاحة`, and struct/array literals of those. Top-level `خلي` (immutable, has an address) and `حط` (mutable) globals must have constant initializers; there are no static constructors. Cycles between `ثابت` initializers are errors; cycles between types and functions are legal.
 
 ## 15. Unsafe: `على مسؤوليتي`
@@ -341,7 +343,7 @@ Outside `على مسؤوليتي` the language guarantees: no null dereference, 
 
 **`@فسّر(ت، س)`** requires `@حجم(ت) == @حجم(typeof س)` and `@محاذاة(ت) ≤ @محاذاة(typeof س)`; the target may not be `منطقي`, `حرف`, a tagged union, an optional, a reference or `&أي` unless the surrounding block is `على مسؤوليتي` (it is the programmer's promise that the bits are valid). `@ضيّق` is integer → integer only. `@مش_مهيأ` is an untyped value that adopts the context type. `@فخ()` has the diverging type.
 
-**Inline assembly** (stage 1): `@تجميع("mrs {٠}, cntvct_el0"، مخرجات: [س]، مدخلات: []، يبوظ: ["memory"])` — the string names operands by position `{٠}` `{١}` …, outputs first then inputs; `مخرجات` binds each to a `حط` local of integer, float or pointer type, `مدخلات` to any such value; `يبوظ` lists clobbered registers by name plus `"memory"`, which makes the statement a compiler barrier for memory. Without `"memory"` the compiler may move loads and stores across it. A `@بدون_مقدمة` (naked) function may contain only `@تجميع` statements and constants, has no locals and no prologue, and the compiler makes no assumption about registers at its entry. **Fences**: `@حاجز(قراءة)` (`dmb ishld`), `@حاجز(كتابة)` (`dmb ishst`), `@حاجز(كامل)` (`dmb ish`; `mfence` on x64), `@حاجز(مترجم)` (compiler-only, no instruction); device memory needs `@حاجز(كامل)` around volatile MMIO sequences.
+**Inline assembly** (stage 1; the text is assembled only when the code is selected and the target has `فيه_تجميع`, §23.2): `@تجميع("mrs {٠}, cntvct_el0"، مخرجات: [س]، مدخلات: []، يبوظ: ["memory"])` — the string names operands by position `{٠}` `{١}` …, outputs first then inputs; `مخرجات` binds each to a `حط` local of integer, float or pointer type, `مدخلات` to any such value; `يبوظ` lists clobbered registers by name plus `"memory"`, which makes the statement a compiler barrier for memory. Without `"memory"` the compiler may move loads and stores across it. A `@بدون_مقدمة` (naked) function may contain only `@تجميع` statements and constants, has no locals and no prologue, and the compiler makes no assumption about registers at its entry. **Fences**: `@حاجز(قراءة)` (`dmb ishld`), `@حاجز(كتابة)` (`dmb ishst`), `@حاجز(كامل)` (`dmb ish`; `mfence` on x64), `@حاجز(مترجم)` (compiler-only, no instruction); device memory needs `@حاجز(كامل)` around volatile MMIO sequences.
 
 Volatile access for MMIO is spelled with the builtins, never elided or reordered by the compiler (the hardware ordering is the fence's job): `@اكتب_متقلب(0x4000_0000 زي *ط٣٢، ١)`.
 
@@ -374,6 +376,8 @@ Explicitly **defined**: there is no type-based aliasing — any pointer may read
 
 ## 17. Calling conventions and FFI
 
+(`@نداء(مقاطعة)` is refused by name on a target without `فيه_مقاطعات`, and `بره` on a target without `فيه_استيراد` — §23.3.)
+
 - One convention per target in year one, and `@نداء(عين) == @نداء(سي)`, so every عين function is callable from C and the stage-0 backend has exactly one call sequence to get right.
 - **Windows arm64**: AAPCS64 as Microsoft ships it — `x0–x7`/`v0–v7` arguments, `x8` indirect result for aggregates > 16 bytes, aggregates ≤ 16 bytes in up to two `x` registers, HFAs ≤ 4 in `v` registers, larger aggregates copied by the caller and passed by pointer, `x18` reserved and never touched, `x29` frame pointer always set, `x30` link, 16-byte-aligned `sp`, no red zone, varargs always in `x` registers. **Windows x64**: `rcx rdx r8 r9`, `xmm0–3`, 32-byte shadow space, aggregates > 8 bytes by pointer. SysV on Linux/macOS later, Apple's arm64 variant (varargs on the stack) with the macOS port.
 - Slices are two words, `ت؟` and `ت والا غ` are ordinary C structs under these rules (`ص٣٢؟` is 8 bytes → one register on arm64). How the language's own types travel under each C ABI:
@@ -396,6 +400,8 @@ Explicitly **defined**: there is no type-based aliasing — any pointer may read
 - `@تصدير` functions may be called by C exactly like `بره` functions are called by عين; `نص` arguments must be split into pointer and length by hand.
 
 ## 18. Modules and visibility
+
+(`هات` of a surface module binds to its declarations, and uses resolve to the selected alternative — §23.4.)
 
 - One file = one module; the module path is the file path relative to the package root with `/` → `.` (`نظام/ملفات.عين` → `نظام.ملفات`). No module header, no header files. A directory `س/` that contains `س/س.عين` is also the module `س` (its siblings are `س.ي`), so a module can grow into a directory without renaming imports.
 - **Package root.** The root is the nearest ancestor directory of the root file (the file named on the `عين ابني` command line) that contains `عين.حزمة`; if there is none, the root file's own directory. `هات أ.ب` resolves to `أ/ب.عين` (or `أ/ب/ب.عين`) under the root, then under the standard library, then under each dependency directory listed in `عين.حزمة`, in that order. Stage 0 finds the standard library in `مكتبة٠/` next to `عين٠.py`, or in the directory named by the environment variable `عين_مكتبة`.
@@ -428,6 +434,8 @@ Explicitly **defined**: there is no type-based aliasing — any pointer may read
 
   This is not a defect — it is an architectural decision the language imposes, and it is better taken before the tool is written than after.
 
+(`اطبع` is an error when `فيه_جهاز_خرج` is false and selected code reaches it, a note otherwise — §23.3.)
+
 ## 20. Evaluation order
 
 - Operands, function arguments, struct-literal fields and array elements are evaluated in **source (logical) order** — first typed, first evaluated. In an RTL rendering that is right-to-left.
@@ -456,3 +464,56 @@ Part 1 §5.7 and the paragraphs above give examples of messages. Those examples 
 - **A name is printed as it was written, not as its folded key** (Part 2 §2.1). The consequence is that the internal representation must remember **the name's own span**, not the span of the declaration containing it: an implementation that keeps only the declaration's span cannot implement this line at all.
 - **Blame at the specialization boundary.** "an error inside a generic body is blamed on the instantiation site" (§8) has a limit: an error raised while **resolving the signature** or while **specializing a type** is *not* blamed on the instantiation site — it is the same at every instantiation, so it is blamed where it is defined. What is blamed on the instantiation site is an error inside the copied **body**. This distinction is what makes two implementations say the same thing about the same program.
 - **The remedy is part of the message** wherever there is one known remedy: the `زي` table in §3, `استعمل «س_»` for a name that folds to a keyword (Part 2 §2.1), and «قصدك `أ و ب`؟» for an attached `وX` (Part 2 §6).
+
+## 23. The target
+
+There is no text-skipping conditional compilation: **every alternative is checked in every build**, and only the selected one is built. The tools are target constants, target branches, surfaces, per-target bodies, and refusal by name. (Design and rationale: `مترجم/خطة-الهدف.md`, D-20.)
+
+### 23.1 The descriptor and module `هدف`
+
+A compilation runs under one **target descriptor**: name, machine (`أرم٦٤ س٦٤ أرم٣٢ ريسك٣٢ واسم٣٢`), system (`ويندوز لينكس ماك من_غير_نظام`), backend (`أصلية سي`), format, pointer width and capabilities. It is built from a built-in name (`--هدف لينكس-x64`) or a `.هدف` file (`key = value` lines; an unknown key is an error), and `عين أهداف` lists them. `--من_غير_نظام`/`--خام` set `النظام = من_غير_نظام`.
+
+`هات هدف` brings in the library module holding the closed unions (`آلة`, `نظام_تشغيل`, `خلفية`, `طرف`) and value-less `@مدمج` constants: `الآلة`, `النظام`, `الخلفية`, `الطرف`, the **positive** capabilities `فيه_نظام فيه_ملفات فيه_جهاز_خرج فيه_استيراد فيه_تجميع فيه_مقاطعات فيه_عشري…`, and `عرض_المؤشر = @حجم(مقاس)`. The compiler fills each value **by name**; when library and compiler disagree (a missing variant, a wrong type, an unknown name) the build fails **at the declaration**. Ask for the capability, not the name, unless the name is what you mean.
+
+### 23.2 Target branches
+
+An `لو`/`والا لو`/`والا` or `شوف` whose condition or scrutinee **folds to a constant derived from a target constant** is a target branch. Both arms are checked under the current descriptor like any code (a type error in the Linux arm is an error in a Windows build); only the selected arm is built. A condition mixing a target constant with a run-time value is an ordinary `لو`. `لو` and `شوف` fold as constant expressions: `ثابت ن: ص٦٤ = شوف هدف.الآلة { هدف.آلة.أرم٦٤ يبقى ٦٤ ؛ _ يبقى ١ }`.
+
+Inside the unselected arm: `@تجميع` text is not assembled, refusals by target are silent, and a function first specialized from there is **tentative** — if no selected code reaches it its body is not built, and `بره` functions only it reaches stay out of the import directory.
+
+### 23.3 Refusal by name
+
+A target refusal is any diagnostic meaning "this makes no sense on this target": `بره` without `فيه_استيراد`, `اطبع` without `فيه_جهاز_خرج`, `@تجميع` without `فيه_تجميع`, `@نداء(مقاطعة)` without `فيه_مقاطعات`, `@قسم`/`@تصدير` on the C backend, using a surface element with no alternative, calling a function with no body on the target, and `@مش_مدعوم("…")`. It has one shape (`not-on-target`): "`X` is not available on this target (name): reason", with a note carrying the fix.
+
+**The one rule:** a refusal is **an error when selected code reaches it**. Inside an unselected arm or body it is silent; in code nothing reaches (the diagnostics pass) it is never an error: `عين افحص` prints **one summary line** (`unsupported-unreached`) for dead code in the package and in library modules that are not alternatives, and an unselected alternative stays silent. Type errors are unaffected: errors everywhere.
+
+`@مش_مدعوم("…")` is a built-in of type `أبدا` in expression or statement position; in selected code it refuses with the enclosing function's name and the text as reason, and a "called from here" note at the first reached use.
+
+### 23.4 Surfaces and alternatives
+
+A module with at least one `@على(…) هات path` line is a **surface**; the named module is an **alternative** (an ordinary module). The line is a binding, not a use: it brings no name into the surface's scope. In a surface, a body-less `عام دالة` and a value-less `عام ثابت` are **surface elements**; anything with a body is shared as usual.
+
+- **Selection.** The descriptor matches a line when every argument equals its field (`@على(لينكس، أرم٦٤)`); at most one line may match (two is an error), `_` matches only when nothing else does, and zero lines is allowed — the surface is then "not available on this target". Arguments are the **compiler's vocabulary**; an unknown name is an error, and two names from one union are an error.
+- **Matching in every build.** Every alternative — selected or not, on any host — must provide every surface element with the same name, kind and **exactly** the same type (parameters, return, `@نداء`, `@مش_بترجع`). A missing element is an error at the `@على` line, a different one an error at the alternative; extra elements are allowed.
+- **Resolution.** Clients `هات` the surface and are checked against its declarations; calls, constants and taking a function's address resolve to the selected alternative's element of the same name. With no alternative the declaration is fine and a reached use is refused by name, with a note "the surface is implemented on: …".
+- **Prelude.** A public element of an unselected alternative whose name is a prelude name does not enter the universe scope.
+
+The library itself works this way: `نظام.مضيف` (`@على(ويندوز) هات نظام.ويندوز`, `@على(لينكس) هات نظام.لينكس`) and `نظام.نواة_لينكس` (by machine).
+
+### 23.5 Per-target bodies
+
+Function definitions with the same name in the same module, **each** carrying `@على(…)`, are bodies of one definition; a definition without `@على` beside them is "defined twice". At most one body matches (`_` when no other does); all bodies have exactly the same signature, `@نداء` and `@مش_بترجع`, while placement (`@قسم`, `@محاذاة`, `@تصدير @اسم`, `@بدون_مقدمة`) may differ. Only the selected body is built; the others are checked like an unselected arm. A reached call with no body on the target is refused by name, with a note "bodies are written for: …". Use bodies for what a target branch cannot express (placement that differs, a handler whose whole shape differs); otherwise a target branch inside one body. A naked function's body may be one target branch whose every arm is one `@تجميع` or one `@مش_مدعوم`.
+
+### 23.6 What is checked where, and `--كل_الأهداف`
+
+| Code | Single-target build | `--كل_الأهداف` |
+|---|---|---|
+| Ordinary code, selected arm, alternative or body | checked under the descriptor; `@تجميع` assembled for its machine; refusals active when reached; built | the same under every descriptor |
+| Unselected arm, alternative or body | names and types under the current descriptor; `@تجميع` not assembled; refusals silent; not built | selected under its own descriptor and fully checked there |
+| Dead code | type errors are errors; refusals are one summary line in `افحص` | the same under every descriptor |
+
+**The explicit limit:** checking a body under another descriptor catches names and types, not width rules — a literal that fits `مقاس` at 64 bits but not at 32 is caught when the body is checked under its own descriptor. Generic functions are checked when specialized.
+
+`عين افحص file --كل_الأهداف` checks once per descriptor in the `أهداف = "…"` of `عين.حزمة` (or every built-in row); each pass starts from scratch, diagnostics sit under `[name]` with a "surfaces not available here" line, a summary follows, and the exit status is non-zero when any pass failed. `عين ابني … --كل_الأهداف` checks everything and then builds the requested target.
+
+**The C backend is a fourth target that does not assemble:** `فيه_تجميع` is false on it, the attributes C has no shape for (`@نداء(مقاطعة)`, `@قسم`, `@تصدير`) are refused by name, and the emitted file carries stubs for its descriptor's machine only, under `#error` for any other.

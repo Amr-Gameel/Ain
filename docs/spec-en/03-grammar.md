@@ -7,18 +7,19 @@ Notation: `{x}` zero or more, `[x]` optional, `|` alternative, `( )` grouping, t
 ```ebnf
 file        = [ SEP ] { import SEP } [ decl { SEP decl } [ SEP ] ] ;
 
-import      = "هات" path [ "باسم" IDENT ]
+import      = { attr } "هات" path [ "باسم" IDENT ]    (* attr: «@على(…)» only, in a surface module *)
             | "هات" "من" path "{" IDENT { "،" IDENT } [ "،" ] "}" ;
 path        = IDENT { "." IDENT } ;
 
 decl        = { attr } [ vis ] decl_body ;
 vis         = "عام" [ "(" "قراءة" ")" ] ;        (* عام(قراءة): readable everywhere, writable only in this module — fields and حط globals *)
 attr        = "@" IDENT [ "(" [ attr_arg { "،" attr_arg } ] ")" ] [ NL ] ;
-attr_arg    = IDENT | literal ;                   (* a STRING, never an ISTRING *)
+attr_arg    = IDENT | "_" | literal ;             (* a STRING, never an ISTRING; "_" only in «@على» *)
 decl_body   = fn_decl | type_decl | union_decl | trait_decl | impl_decl
             | const_decl | global_decl | extern_block ;
 
 fn_decl     = [ UNSAFE ] "دالة" IDENT [ generics ] "(" [ params ] ")" [ ":" type ] fn_body ;
+                                                  (* no fn_body: a surface element (part 4 §23.4), «@مدمج», or «بره» *)
 fn_body     = block | "=" expr ;
 generics    = "[" gparam { "،" gparam } "]" ;
 gparam      = IDENT [ ":" bounds ] ;
@@ -44,7 +45,8 @@ impl_member = { attr } [ vis ] fn_decl
             | "نوع" IDENT "=" type
             | const_decl ;
 
-const_decl  = "ثابت" IDENT [ ":" type ] "=" expr ;
+const_decl  = "ثابت" IDENT [ ":" type ] "=" expr
+            | "ثابت" IDENT ":" type ;             (* top level only: «@مدمج» in the library, or a public surface element *)
 global_decl = ( "خلي" | "حط" ) IDENT [ ":" type ] "=" expr ;
 
 extern_block= "بره" [ STRING ] "{" [ extern_item { SEP extern_item } [ SEP ] ] "}" ;
@@ -258,6 +260,7 @@ The grammar is LL(2) with three documented context flags; a hand-written recursi
 | Potential ambiguity | Why it cannot arise |
 |---|---|
 | `أ < ب > (ج)` — generic call or two comparisons | generics use `[ ]`; `<`/`>` are only comparisons |
+| `@…` at the start of a file — an attribute on `هات` or on a definition | attributes are collected first and the next token decides: `هات` makes a surface line, anything else a definition (part 4 §23.4) |
 | `->` / `=>` rendering | no arrow tokens exist |
 | `!` as not / unwrap / error union | `!` appears only inside `!=`; not is `مش`, unwrap is `أكيد(س)`, results are `ت والا غ` |
 | `طول` as while vs `.طول` field | the lexer merges only `طول` + `ما` |

@@ -61,7 +61,7 @@ File = module, `هات`, `هات … باسم`, `هات من … { }`, `عام`,
 @مدمج عام دالة انسخ(هدف: *بايت، مصدر: *ثابت بايت، ن: مقاس)
 ```
 
-`@مدمج` ("built in") is the one attribute that is **not** part of the language: it is accepted only on a body-less declaration inside the shipped library directory (`مكتبة٠/`), it is an error anywhere else, and it never appears in user code. The alternative — a hard-coded list of names in the checker — would let the library and the compiler disagree about a signature silently, which the golden test on the library's own signatures (§6) is there to prevent.
+`@مدمج` ("built in") is the one attribute that is **not** part of the language: it is accepted only on a body-less declaration inside the standard library (`مكتبة٠/` or `مكتبة/`), and from stage 1 also on a value-less `ثابت` (module `هدف`, part 4 §23.1), it is an error anywhere else, and it never appears in user code. The alternative — a hard-coded list of names in the checker — would let the library and the compiler disagree about a signature silently, which the golden test on the library's own signatures (§6) is there to prevent.
 
 **An intrinsic's argument is an ordinary expression, except a range.** `@حجم`, `@محاذاة`, `@إزاحة`, `@فسّر`, `@ضيّق` and their siblings take an argument that goes through the type-or-expression routine (Part 3 §7.3) and accept every expression form — **except a range**, including a range inside a slice: `@فسّر(نص، ب[٠..٢])` gives «`Range`: لسه ما اتعملش» with the caret on `٠..٢`, even though the identical slice works perfectly once bound first (`خلي ش = ب[٠..٢]` then `@فسّر(نص، ش)`), and works as an argument to an ordinary function call. So the problem is specific to the intrinsic-argument path.
 
@@ -84,11 +84,13 @@ Indexing `ق[ي]` on `قايمة[ت]` (bounds-checked against `.طول`, an `ع�
 
 ## 3. What is deliberately NOT in عين-٠ (stage 1 and later)
 
-`صفة` and bounds, `طبّق صفة على`, default and associated methods, operator overloading, `@اشتق`, closures with captures and `ياخد`, `&أي` trait objects, `أي` opaque returns and `أي` parameters, `اتحاد`, tuples and destructuring, the `لفّاف` trait (`لكل` is hard-coded for ranges/arrays/slices/`قاموس` and structs with a `بعده` method), `جاي_من` error conversion, nested and slice patterns, `خام"…"` and `"""…"""`, format specifications, float formatting and parsing, named and default arguments, `@ضمّن`, `@اختبار`, `@مضغوط` (PE and file headers are naturally aligned), `@تصدير` (a compiler exports nothing), `@تجميع`, `@حاجز`, `@نداء(مقاطعة)`, `@بدون_مقدمة`, `@قسم`, `@محلي_للخيط`, threads and atomics, the optimizer, register allocation, debug information, `.pdata/.xdata`, x64, ELF/Mach-O, the export directory, `ص١٢٨`/`ط١٢٨`.
+`صفة` and bounds, `طبّق صفة على`, default and associated methods, operator overloading, `@اشتق`, closures with captures and `ياخد`, `&أي` trait objects, `أي` opaque returns and `أي` parameters, `اتحاد`, tuples and destructuring, the `لفّاف` trait (`لكل` is hard-coded for ranges/arrays/slices/`قاموس` and structs with a `بعده` method), `جاي_من` error conversion, nested and slice patterns, `خام"…"` and `"""…"""`, format specifications, float formatting and parsing, named and default arguments, `@ضمّن`, `@اختبار`, `@مضغوط` (PE and file headers are naturally aligned), `@تصدير` (a compiler exports nothing), `@تجميع`, `@حاجز`, `@نداء(مقاطعة)`, `@بدون_مقدمة`, `@قسم`, `@محلي_للخيط`, threads and atomics, every target tool (part 4 §23: `هات هدف` and `@مدمج` on `ثابت`, `@على` before `هات` and on a definition, surfaces and per-target bodies, `@مش_مدعوم`, `--كل_الأهداف`), the optimizer, register allocation, debug information, `.pdata/.xdata`, x64, ELF/Mach-O, the export directory, `ص١٢٨`/`ط١٢٨`.
 
 *Decision (stage 0):* `@تصدير` has exactly one exception — the entry function of a freestanding build (`عين ابني --بدون_نظام`), which Part 4 §19 requires to be written `@تصدير @اسم("_start")` because no entry stub is emitted for it. There the attribute only names the image's entry symbol; no export directory is produced. Everywhere else `@تصدير` is «ده من المرحلة ١», and so is `@مضغوط` in every position.
 
 Base relocations are **not** on this list any more: stage 0 emits ASLR-capable images with a `.reloc` section, because Windows on arm64 refuses to load anything else (§5.1).
+
+*Decision (M11, D-15):* the compiler itself uses none of the target tools — its bytes are built by عين-٠, and the Linux bootstrap overlay's surface is a library file, not compiler source.
 
 ## 4. The عين-٠ standard library (~1500 lines, written in عين-٠ over `kernel32`)
 
