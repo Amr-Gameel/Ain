@@ -34,6 +34,15 @@ Linux compiler builds from the same source at the same paths -- every
 function of the compiler ran through clang's code instead of ours to get
 there.
 
+On x86-64
+---------
+``ainbox`` has 512 MB of RAM and the compiler peaks at 1.15 GB, so the
+compiler cannot rebuild itself there (the first attempt swapped the container
+until it stopped answering SSH).  What fits: the Linux x64 compiler generated
+natively and the one clang built from ``--هدف سي-لينكس-x64`` build every golden
+program on the box, and the images must be byte-identical -- both fail the
+same way on the programs written for ``مكتبة٠``'s allocator interface.
+
 And, because the overlay carries *copies* of ``مكتبة/نظام/لينكس*.عين`` (a
 library root cannot see another root's files), a test that the copies still
 match their originals.
@@ -42,10 +51,12 @@ match their originals.
 from __future__ import annotations
 
 import filecmp
+import io
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
@@ -58,6 +69,8 @@ for path in (BOOTSTRAP, HERE):
 
 from test_spec_samples import stage0_build  # noqa: E402
 from test_elf_smoke import wsl_available, wsl_path  # noqa: E402
+from test_c_corpus import golden  # noqa: E402
+from test_linux_corpus import X64_HOST, ssh_available  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIBRARY0 = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
@@ -170,6 +183,70 @@ class LinuxArm64SelfHost(unittest.TestCase):
         for line in ("build-hello=0", "أهلا من مترجم عين شغال على لينكس", "run-hello=0",
                      "build-c=0", "build-native=0", "same"):
             self.assertIn(line, out, self._report)
+
+
+@unittest.skipUnless(sys.platform == "win32", "بيبني من ويندوز وبيشغّل على ainbox")
+class LinuxX64ThroughC(unittest.TestCase):
+    """The native and the clang-built Linux x64 compilers, program by program."""
+
+    #: Golden programs both compilers build to the same image.  A ratchet.
+    AGREED_AT_LEAST = 54
+
+    def test_the_c_built_compiler_builds_the_same_images(self) -> None:
+        clang = shutil.which("clang")
+        if clang is None:
+            self.skipTest("مفيش clang يعدّي سي للينكس")
+        if not ssh_available(X64_HOST):
+            self.skipTest("مفيش لينكس x86-64 على «%s»" % X64_HOST)
+        with tempfile.TemporaryDirectory(prefix="ain-linux-x64-c-", ignore_cleanup_errors=True) as d:
+            native = os.path.join(d, "عين.exe")
+            ok, text = stage0_build(ENTRY, native)
+            self.assertTrue(ok, text[:4000])
+            ainx = os.path.join(d, "ainx")
+            source = os.path.join(d, "ain.c")
+            for target, out in (("لينكس-x64", ainx), ("سي-لينكس-x64", source)):
+                done = subprocess.run([native, "ابني", ENTRY, "--مكتبة", LIBRARY0, "--تراكب", OVERLAY,
+                                       "--هدف", target, "--ناتج", out],
+                                      capture_output=True, timeout=TIMEOUT)
+                self.assertTrue(os.path.exists(out), done.stderr.decode("utf-8", "replace")[-3000:])
+            ainc = os.path.join(d, "ainc")
+            done = subprocess.run([clang, "--target=x86_64-linux-gnu", *CLANG_LINUX, source, "-o", ainc],
+                                  capture_output=True, timeout=TIMEOUT)
+            self.assertTrue(os.path.exists(ainc), done.stderr.decode("utf-8", "replace")[-3000:])
+
+            names = [name for name, entry in golden() if entry.endswith(name + ".عين")]
+            lines = ["chmod +x ./ainx ./ainc", "mkdir -p a c"]
+            for name in names:
+                lines.append('./ainx ابني "p/%s.عين" --مكتبة "$(pwd)/lib" --هدف لينكس-x64 --ناتج "a/%s" '
+                             '>/dev/null 2>&1; ra=$?' % (name, name))
+                lines.append('./ainc ابني "p/%s.عين" --مكتبة "$(pwd)/lib" --هدف لينكس-x64 --ناتج "c/%s" '
+                             '>/dev/null 2>&1; rc=$?' % (name, name))
+                lines.append('if [ $ra -eq 0 ] && cmp -s "a/%s" "c/%s"; then echo "same %s"; '
+                             'else echo "result %s $ra $rc"; fi' % (name, name, name, name))
+            lines.append('./c/01_hello; echo "run-hello=$?"')
+            bundle = io.BytesIO()
+            with tarfile.open(fileobj=bundle, mode="w", format=tarfile.PAX_FORMAT) as tar:
+                tar.add(ainx, "ainx")
+                tar.add(ainc, "ainc")
+                tar.add(LIBRARY, "lib", filter=lambda i: None if "__pycache__" in i.name else i)
+                for name in names:
+                    tar.add(os.path.join(HERE, "programs", name + ".عين"), "p/%s.عين" % name)
+                data = ("\n".join(lines) + "\n").encode("utf-8")
+                info = tarfile.TarInfo("run.sh")
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            done = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", X64_HOST,
+                                   'd=$(mktemp -d) && cd "$d" && tar -x && sh run.sh 2>&1; cd / && rm -rf "$d"'],
+                                  input=bundle.getvalue(), capture_output=True, timeout=TIMEOUT)
+            out = done.stdout.decode("utf-8", "replace")
+            same = [l for l in out.split("\n") if l.startswith("same ")]
+            # كل برنامج مااتبناش لازم يكون فشل عند الاتنين بنفس الكود.
+            for line in out.split("\n"):
+                if line.startswith("result "):
+                    _, name, ra, rc = line.split(" ")
+                    self.assertTrue(ra == rc and ra != "0", "اختلاف في «%s»: %s" % (name, line))
+            self.assertIn("run-hello=0", out, out[-2000:])
+            self.assertGreaterEqual(len(same), self.AGREED_AT_LEAST, out[-3000:])
 
 
 if __name__ == "__main__":
