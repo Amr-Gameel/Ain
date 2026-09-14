@@ -293,7 +293,8 @@ One sigil. Before a declaration, a field or a `خلي`/`حط` statement `@اسم
 | `@تخطيط(سي)` `@تخطيط(عين)` `@تخطيط(شفاف)` | C layout (the default; on a tagged union forces `struct { tag; union }`), compiler-reordered layout, single-field newtype |
 | `@مضغوط` `@مضغوط(ن)` `@محاذاة(ن)` `@تمثيل(ط٨)` | packed (alignment 1) / packed to a maximum alignment of `ن`, alignment (types, fields, globals and locals), tag width of a payload-less union |
 | `@نداء(سي)` `@نداء(عين)` `@نداء(مقاطعة)` `@نداء(نواة)` `@بدون_مقدمة` | calling conventions (also on function-pointer types); interrupt handler; naked |
-| `@اسم("WriteFile")` `@تصدير` `@آمن` `@قسم(".data.boot")` `@محلي_للخيط` | link name, PE export, safe-to-call extern, section, thread-local |
+| `@اسم("WriteFile")` `@تصدير` `@آمن` `@قسم(".data.boot")` `@محلي_للخيط` | link name, PE export, safe-to-call extern, section, thread-local (Part 4 §17) |
+| `@بيستنى` | a library function that may sleep; no interrupt handler may reach it (Part 4 §21.2, library-only) |
 | `@بدون_فحص` `@ضمّن` `@اختبار` `@اشتق(مطبوع، متساوي، نسخ)` `@نسخ` | wrapping arithmetic (function, block or statement), inline, test, derive, cheap-to-copy marker |
 | `@مش_بترجع` | the function never returns (`ExitProcess`, panic hooks); its call has the diverging type. Feminine, because it always describes a `دالة` |
 | `@على(ويندوز)` `@على(أرم٦٤، لينكس)` `@على(_)` | before an `هات` line in a surface module: the alternative for this target; on a function definition: a per-target body (part 4 §23). Arguments are target vocabulary names joined by "and"; `_` means "any other target". Gender-neutral, so it sits on both `هات` and `دالة` |

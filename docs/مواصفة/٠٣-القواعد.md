@@ -40,7 +40,7 @@ trait_decl  = "صفة" IDENT [ generics ] [ ":" bounds ] "{" [ trait_member { SE
 trait_member= "نوع" IDENT [ ":" bounds ]
             | "دالة" IDENT [ generics ] "(" [ params ] ")" [ ":" type ] [ fn_body ] ;
 
-impl_decl   = "طبّق" [ generics ] ( type "على" type | "على" type ) "{" [ impl_member { SEP impl_member } [ SEP ] ] "}" ;
+impl_decl   = [ "على" "مسؤوليتي" ] "طبّق" [ generics ] ( type "على" type | "على" type ) "{" [ impl_member { SEP impl_member } [ SEP ] ] "}" ;
 impl_member = { attr } [ vis ] fn_decl
             | "نوع" IDENT "=" type
             | const_decl ;

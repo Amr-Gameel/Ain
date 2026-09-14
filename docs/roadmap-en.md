@@ -703,7 +703,20 @@ the expected refusal and coverage sets; `Stage0StillRefuses` refuses every new f
 
 ### M12 — Threads: five atomic operations, two traits and a rule; the rest is library
 
-**M12-A — atomics and metal.** Five atomic intrinsics with bare ordering names and one strategy per binary
+**M12-A — atomics and metal.** ✓ **done** (2026-09-14, W-0..W-4, W-7a..c and half of W-10).
+
+> **Status.** The five intrinsics agree on Windows arm64/x64, WSL, `ainbox` and the C route (independent
+> decoder, capstone, `clang -S`); the kernel on `virt -smp 2` starts the second core over PSCI, the lock-free
+> counter comes out wrong and the locked one is exactly 200000, and `@محلي_للخيط` is per core; `@محلي_للخيط`
+> works on all seven rows, with four `CreateThread` threads printing four values on Windows (native and C) and
+> a twin without the attribute printing wrong; `PT_TLS` and directory 9 are read back; markers, M1–M3, H1,
+> K-M4 and M3ب refuse by form; the fixpoints stayed identical throughout. Fixed along the way: C byte buffers
+> are `_Alignas(16)`, and field defaults resolve in the struct's module. **Left:** closure rules C2/C2ب/C3
+> with `طاقم` (W-6); the four-thread test on Linux with `خيوط.شغّل` (W-5/W-6); `mps2-an385` with
+> `--ذرّيات مقاطعات` on the first 32-bit row (M13); the `مؤشر_الخيط` key; M3ب for assignment and by-value
+> parameters; `مخصص: مشترك` (W-8).
+
+Five atomic intrinsics with bare ordering names and one strategy per binary
 (`ذرّيات = عتاد|مقاطعات|قفل_عتاد`); `@محلي_للخيط`; `&ثابت ده` in year one (D-30); structural `مبعوت`/`مشترك`/`مستقل`
 and crew capture rules; `@بيستنى` and "handlers never wait"; the `معدن` module (interrupt masking, spinlock).
 *Acceptance:* intrinsics agree on Windows arm64/x64, WSL, `ainbox` and the C route; the kernel on
