@@ -484,11 +484,11 @@ class TargetGoldens(_Compiler):
                         self.assertEqual(ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").splitlines(), expected)
                         continue
                     if target == "واسم٣٢":
-                        # M14: الوحدة من الخلفية الأصلية تحت node، بنفس الكعب.
+                        # M14: الوحدة من الخلفية الأصلية أمر WASI تحت node (`c32/wasi_host.mjs`).
                         import shutil
                         if not shutil.which("node"):
                             self.skipTest("مفيش node")
-                        ran = subprocess.run(["node", os.path.join(HERE, "c32", "wasm_host.mjs"), out],
+                        ran = subprocess.run(["node", os.path.join(HERE, "c32", "wasi_host.mjs"), out],
                                              capture_output=True, timeout=60)
                         self.assertEqual(ran.returncode, 0, ran.stderr.decode("utf-8", "replace"))
                         self.assertEqual(ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").splitlines(), expected)

@@ -2,10 +2,16 @@
 
 The golden corpus (``tests/programs/``) and the feature suites (``مترجم/اختبارات/``)
 are built for ``--هدف واسم٣٢`` -- the compiler writes the ``.wasm`` module itself,
-no C compiler and no linker -- and run under node with the same host shim the
-``سي-واسم٣٢`` row uses (``c32/wasm_host.mjs``: ``env.ain_host_write`` /
-``ain_host_exit`` / ``ain_host_alloc``).  Each run is compared with the native
-**arm64** build: same stdout, same stderr, same exit code (modulo 256).
+no C compiler and no linker -- and run as WASI preview 1 commands under
+``node:wasi`` (``c32/wasi_host.mjs``, the run directory preopened as ``.``), with
+the arm64 reference run in the same directory.  Each run is compared with the
+native **arm64** build: same stdout, same stderr, same exit code (modulo 256).
+Arguments and files are real here (``نظام.واسي``), so only the programs whose
+output is about the 32-bit layout keep an entry in ``EXPECTED_32``.
+
+``--من_غير_نظام`` on the same row gives the host-hook module of the ``سي-واسم٣٢``
+row (``نظام.معدن`` over ``env.ain_host_*``, ``c32/wasm_host.mjs``); one test keeps
+that mode honest.
 
 That makes three witnesses for one corpus: arm64 native, C→wasm through clang
 (``test_c32_corpus.py``), and this backend -- no code-generation line shared
@@ -45,7 +51,8 @@ from target_refusal import refusal_reasons  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
-HOST = os.path.join(HERE, "c32", "wasm_host.mjs")
+HOST = os.path.join(HERE, "c32", "wasi_host.mjs")
+HOOKS_HOST = os.path.join(HERE, "c32", "wasm_host.mjs")
 VALIDATE = os.path.join(HERE, "c32", "wasm_validate.mjs")
 ROW = "واسم٣٢"
 BUILD_TIMEOUT = 600.0
@@ -53,6 +60,8 @@ RUN_TIMEOUT = 60.0
 
 #: (programs, suites) that must agree; raise as slices land.
 FLOORS = (55, 93)
+#: EXPECTED_32 entries that are about the 32-bit layout (the rest were about having no OS).
+LAYOUT_ONLY = ("28_pointers", "صفات/05_تطبيق_عام")
 
 
 class NativeWasm32(unittest.TestCase):
@@ -100,13 +109,17 @@ class NativeWasm32(unittest.TestCase):
         valid = subprocess.run(["node", VALIDATE, base + ".wasm"], capture_output=True, timeout=RUN_TIMEOUT)
         if valid.returncode != 0:
             return "differs", "WebAssembly.validate رفضت الوحدة"
-        ref = subprocess.run([base + ".exe"], capture_output=True, timeout=RUN_TIMEOUT)
+        # مجلد لكل برنامج: الملفات النسبية بتاعته (41_file_io) ما تدوسش على حد.
+        workdir = base + ".d"
+        os.makedirs(workdir, exist_ok=True)
+        ref = subprocess.run([base + ".exe"], capture_output=True, timeout=RUN_TIMEOUT, cwd=workdir)
         try:
-            got = subprocess.run(["node", HOST, base + ".wasm"], capture_output=True, timeout=RUN_TIMEOUT)
+            got = subprocess.run(["node", "--no-warnings", HOST, base + ".wasm"], capture_output=True,
+                                 timeout=RUN_TIMEOUT, cwd=workdir)
         except subprocess.TimeoutExpired:
             return "differs", "مهلة (وقوع)"
         want_out = ref.stdout.replace(b"\r\n", b"\n")
-        if name in EXPECTED_32:
+        if name in EXPECTED_32 and name in LAYOUT_ONLY:
             want_out = EXPECTED_32[name][0]
         same = (got.stdout.replace(b"\r\n", b"\n") == want_out
                 and got.stderr.replace(b"\r\n", b"\n") == ref.stderr.replace(b"\r\n", b"\n")
@@ -152,8 +165,27 @@ class NativeWasm32(unittest.TestCase):
         with open(module, "rb") as handle:
             self.assertEqual(handle.read(8), b"\0asm\1\0\0\0")
         self.assertFalse(os.path.exists(os.path.join(self._tmp.name, "أهلا.c")))
-        ran = subprocess.run(["node", HOST, module], capture_output=True, timeout=RUN_TIMEOUT)
+        ran = subprocess.run(["node", "--no-warnings", HOST, module], capture_output=True, timeout=RUN_TIMEOUT)
         self.assertEqual((ran.returncode, ran.stdout), (0, "أهلا من واسم\n".encode("utf-8")))
+
+    def test_without_an_os_the_module_talks_to_host_hooks(self) -> None:
+        """«--من_غير_نظام»: استيرادات `env.ain_host_*` و`ain_entry` زي صف سي-واسم٣٢، ومفيش WASI."""
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "خطافات.عين")
+        module = os.path.join(self._tmp.name, "خطافات.wasm")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('دالة ابدأ() {\n    اطبع("من غير نظام {٦ * ٧}")\n    وقّف("خلاص")\n}\n')
+        done = subprocess.run([self._exe, "ابني", source, "--مكتبة", LIBRARY, "--هدف", ROW, "--من_غير_نظام",
+                               "--ناتج", module], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        with open(module, "rb") as handle:
+            data = handle.read()
+        self.assertIn(b"ain_host_write", data)
+        self.assertNotIn(b"wasi_snapshot_preview1", data)
+        ran = subprocess.run(["node", HOOKS_HOST, module], capture_output=True, timeout=RUN_TIMEOUT)
+        self.assertEqual(ran.returncode, 3, ran.stderr.decode("utf-8", "replace"))
+        self.assertEqual(ran.stdout, "من غير نظام 42\n".encode("utf-8"))
+        self.assertTrue(ran.stderr.decode("utf-8").endswith("خلاص\n"), ran.stderr)
 
     def test_an_unsupported_construct_is_refused_by_name(self) -> None:
         """«@تصدير» على دالة: رفض بسطر بيسمّيها، ومفيش ملف بيطلع."""
