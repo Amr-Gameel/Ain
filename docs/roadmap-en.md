@@ -766,7 +766,18 @@ and exits 3 on three QEMU machines; `readelf` shows `.data` in flash; `picotool`
 `عين ابني` still needs no C compiler; the 32-bit literal audit is recorded (byte identity proves no
 regression only). **6–11.5 measured, 23–45 focused days.** Depends on M11 and M12-A's `معدن` intrinsics.
 
-### M14 — "wasm32"
+### M14 — "wasm32" ✓ **done** (2026-09-14)
+
+> **Status.** The `واسم٣٢` row is a native backend: a WebAssembly module from the IR with no tool outside the
+> compiler, on WASI preview 1 (`النظام = واسي`, with `نظام.واسي`); `--من_غير_نظام` switches it to the `ain_host_*`
+> hooks. Corpus 55/1/0 and suites 95/34/0 against native arm64 under node, and `WebAssembly.validate` passes on
+> every module. The compiler itself is a WASI module that rebuilds itself to a fixpoint (`و٢ == و٣`, about 15 s a
+> build), and the wasm-built compiler builds the native compiler to its exact bytes. `@تصدير` exports functions to
+> JavaScript (wasm add-ons). A [browser page](https://claude.ai/code/artifact/e3476c5d-3a79-4231-be5f-c7addd4afaa4) builds and runs programs and has the compiler
+> rebuild itself in the tab to identical bytes. **Deviations:** the emitter reads `ت_متوسط` (chunks and
+> `br_table`), not `ت_عالي`; a small WASI host of our own instead of `node:wasi` (no `fd_readdir` on Windows) and
+> instead of wasmtime; the page uses an in-memory WASI stub instead of `browser_wasi_shim`. **Left:** the `wasm64`
+> flag, aggregate parameters/returns on `@تصدير`, threads and subprocesses under WASI (refused by name).
 
 Native wasm32 from `ت_عالي`; wasm64 is a later flag. *Acceptance:* the corpus agrees under node against arm64
 and against a C→wasm build; `WebAssembly.validate` never fails; `عين.wasm` compiles `مترجم/` to the native

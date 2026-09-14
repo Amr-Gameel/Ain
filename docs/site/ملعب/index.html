@@ -1,0 +1,475 @@
+<title>ملعب عين</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --paper:#EAEEF2; --surface:#FFFFFF; --surface-2:#F3F6F9;
+  --ink:#101623; --ink-2:#41505F; --ink-3:#6B7C8C;
+  --rule:#CFD8E1; --rule-soft:#DFE6EC;
+  --lapis:#1D4E9C; --lapis-soft:#E4EBF6; --on-lapis:#FFFFFF;
+  --gold:#8A5F0C; --gold-soft:#F5EDDC;
+  --verified:#0F7355; --verified-soft:#DFF0E9;
+  --danger:#A3302B; --danger-soft:#F6E3E1;
+  --code-bg:#11192A; --code-ink:#D9E2F0; --code-dim:#7F90AA; --code-err:#F2A38F; --code-rule:#25324A;
+  --shadow:0 1px 2px rgba(16,22,35,.05), 0 8px 24px -12px rgba(16,22,35,.18);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0B111A; --surface:#131C28; --surface-2:#18222F;
+    --ink:#E3EBF3; --ink-2:#A9B9C8; --ink-3:#7C8D9D;
+    --rule:#283646; --rule-soft:#1F2C3A;
+    --lapis:#79A8F0; --lapis-soft:#152538; --on-lapis:#0B111A;
+    --gold:#DCA845; --gold-soft:#2A2113;
+    --verified:#45C79C; --verified-soft:#10281F;
+    --danger:#F08A80; --danger-soft:#2E1614;
+    --code-bg:#0A1120; --code-ink:#D9E2F0; --code-dim:#7F90AA; --code-err:#F2A38F; --code-rule:#1E2A3E;
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 28px -14px rgba(0,0,0,.7);
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0B111A; --surface:#131C28; --surface-2:#18222F;
+  --ink:#E3EBF3; --ink-2:#A9B9C8; --ink-3:#7C8D9D;
+  --rule:#283646; --rule-soft:#1F2C3A;
+  --lapis:#79A8F0; --lapis-soft:#152538; --on-lapis:#0B111A;
+  --gold:#DCA845; --gold-soft:#2A2113;
+  --verified:#45C79C; --verified-soft:#10281F;
+  --danger:#F08A80; --danger-soft:#2E1614;
+  --code-bg:#0A1120; --code-ink:#D9E2F0; --code-dim:#7F90AA; --code-err:#F2A38F; --code-rule:#1E2A3E;
+  --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 28px -14px rgba(0,0,0,.7);
+}
+*{box-sizing:border-box}
+body{
+  direction:rtl; margin:0; background:var(--paper); color:var(--ink);
+  font-family:"IBM Plex Sans Arabic",system-ui,sans-serif; font-size:16px; line-height:1.8;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1120px; margin:0 auto; padding-inline:24px}
+@media (max-width:480px){.wrap{padding-inline:16px}}
+p{margin:0}
+:focus-visible{outline:2px solid var(--lapis); outline-offset:3px; border-radius:3px}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace; direction:ltr; unicode-bidi:isolate}
+.num{font-variant-numeric:tabular-nums; direction:ltr; unicode-bidi:isolate}
+.eyebrow{font-family:"IBM Plex Mono",monospace; font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); direction:ltr; unicode-bidi:isolate}
+
+header{padding-block:40px 28px; display:flex; flex-wrap:wrap; gap:14px 28px; align-items:flex-end; justify-content:space-between}
+.brand{display:flex; align-items:flex-end; gap:16px}
+.mark{font-family:"Aref Ruqaa",serif; font-size:clamp(3rem,9vw,4.6rem); line-height:.85}
+.brand h1{font-size:1.05rem; font-weight:600; margin:0 0 6px}
+.brand p{color:var(--ink-2); font-size:.95rem; max-width:52ch}
+.status{display:flex; gap:8px; flex-wrap:wrap}
+.chip{display:inline-flex; align-items:center; gap:7px; padding:3px 11px; border-radius:999px; font-size:.82rem; border:1px solid var(--rule); background:var(--surface); color:var(--ink-2); white-space:nowrap}
+.chip::before{content:""; width:7px; height:7px; border-radius:50%; background:var(--ink-3)}
+.chip.ok{border-color:transparent; background:var(--verified-soft); color:var(--verified)}
+.chip.ok::before{background:var(--verified)}
+.chip.busy{border-color:transparent; background:var(--gold-soft); color:var(--gold)}
+.chip.busy::before{background:var(--gold); animation:pulse 1s ease-in-out infinite}
+.chip.bad{border-color:transparent; background:var(--danger-soft); color:var(--danger)}
+.chip.bad::before{background:var(--danger)}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.chip.busy::before{animation:none}}
+
+.bench{display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:18px; align-items:stretch}
+@media (max-width:860px){.bench{grid-template-columns:1fr}}
+.pane{background:var(--code-bg); border-radius:10px; box-shadow:var(--shadow); display:flex; flex-direction:column; min-height:440px; overflow:hidden}
+.pane-head{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; border-bottom:1px solid var(--code-rule); color:var(--code-dim); font-size:.8rem}
+.pane-head .file{font-family:"IBM Plex Mono",monospace; color:var(--code-ink)}
+textarea#editor{
+  flex:1; width:100%; resize:none; border:0; outline:none; background:transparent; color:var(--code-ink);
+  font-family:"IBM Plex Sans Arabic",system-ui,sans-serif; font-size:.95rem; line-height:1.75;
+  padding:14px 16px; direction:rtl; tab-size:4; min-height:380px;
+}
+textarea#editor:focus-visible{box-shadow:inset 0 0 0 2px var(--lapis)}
+pre#out{flex:1; margin:0; padding:14px 16px; color:var(--code-ink); font-family:"IBM Plex Sans Arabic",system-ui,sans-serif; font-size:.92rem; line-height:1.7; white-space:pre-wrap; overflow:auto; direction:rtl}
+pre#out .dim{color:var(--code-dim)}
+pre#out .err{color:var(--code-err)}
+.actions{display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:12px 14px; border-top:1px solid var(--code-rule)}
+button{
+  font:inherit; font-size:.92rem; font-weight:600; cursor:pointer; border-radius:7px; padding:7px 16px;
+  border:1px solid var(--lapis); background:var(--lapis); color:var(--on-lapis);
+}
+button.quiet{background:transparent; color:var(--lapis)}
+.pane button.quiet{color:var(--code-ink); border-color:var(--code-rule)}
+button:disabled{opacity:.45; cursor:not-allowed}
+.meta{font-size:.8rem; color:var(--code-dim)}
+
+section.self{margin-block:34px 18px; padding:26px; background:var(--surface); border-radius:10px; border:1px solid var(--rule-soft)}
+.self-head{display:flex; flex-wrap:wrap; gap:12px 24px; align-items:baseline; justify-content:space-between; margin-bottom:18px}
+.self h2{font-family:"Aref Ruqaa",serif; font-weight:400; font-size:clamp(1.6rem,3.2vw,2.1rem); line-height:1.3; margin:0}
+.self p.lede{color:var(--ink-2); max-width:64ch; margin-top:6px}
+.chain{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; border:1px solid var(--rule); border-radius:8px; overflow:hidden}
+@media (max-width:760px){.chain{grid-template-columns:1fr}}
+.link{padding:14px 16px; display:flex; flex-direction:column; gap:6px; min-width:0}
+.link + .link{border-inline-start:1px solid var(--rule)}
+@media (max-width:760px){.link + .link{border-inline-start:0; border-top:1px solid var(--rule)}}
+.link .v{font-size:1.02rem; font-weight:600}
+.link .hash{font-family:"IBM Plex Mono",monospace; font-size:.78rem; color:var(--ink-2); direction:ltr; text-align:left; overflow-wrap:anywhere; line-height:1.5}
+.link .hash b{color:var(--ink); font-weight:500}
+.self .row{display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:16px}
+.verdict{font-weight:600}
+.verdict.ok{color:var(--verified)} .verdict.bad{color:var(--danger)}
+footer{padding-block:10px 40px; color:var(--ink-3); font-size:.85rem; max-width:80ch}
+footer p + p{margin-top:6px}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="mark" aria-hidden="true">عين</div>
+      <div>
+        <h1>ملعب عين</h1>
+        <p>المترجم نفسه متبني <span class="mono">wasm32</span> وشغّال جوه الصفحة دي: بيقرا الملف، ويبني وحدة WebAssembly، والصفحة بتشغّلها — من غير خادم ولا أداة تانية.</p>
+      </div>
+    </div>
+    <div class="status" aria-live="polite">
+      <span class="chip busy" id="load-chip">بيحمّل المترجم…</span>
+    </div>
+  </header>
+
+  <div class="bench">
+    <div class="pane">
+      <div class="pane-head"><span class="file">main.عين</span><span>الهدف <span class="mono">واسم٣٢</span></span></div>
+      <textarea id="editor" spellcheck="false" aria-label="كود عين"></textarea>
+      <div class="actions">
+        <button id="run" disabled>ابني وشغّل</button>
+        <button id="reset" class="quiet">رجّع المثال</button>
+        <span class="meta" id="run-meta"></span>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="pane-head"><span>الخرج</span><span id="exit"></span></div>
+      <pre id="out"><span class="dim">اضغط «ابني وشغّل». المترجم هيبني الملف اللي على اليمين لوحدة wasm، والخرج هيظهر هنا.</span></pre>
+    </div>
+  </div>
+
+  <section class="self" aria-labelledby="self-title">
+    <div class="self-head">
+      <div>
+        <h2 id="self-title">المترجم بيبني نفسه هنا</h2>
+        <p class="lede">المترجم اللي اتحمّل اتبنى بنفسه تحت node، ودي نقطة ثبات. الزرار بيخليه يبني نفسه تاني من مصادره جوه المتصفح (المترجم ومكتبة الإقلاع وتراكب واسي)، والمفروض الناتج يطلع نفس البايتات بالظبط.</p>
+      </div>
+      <span class="chip" id="self-chip">مستني</span>
+    </div>
+    <div class="chain">
+      <div class="link">
+        <span class="eyebrow">loaded compiler</span>
+        <span class="v">المترجم المتحمّل</span>
+        <span class="hash" id="h-in">—</span>
+      </div>
+      <div class="link">
+        <span class="eyebrow">inputs</span>
+        <span class="v" id="inputs">—</span>
+        <span class="hash mono" style="direction:rtl;text-align:right">ابني ain/مترجم/عين.عين --مكتبة ain/bootstrap/مكتبة٠ --تراكب ain/bootstrap/تراكب_واسي --هدف واسم٣٢</span>
+      </div>
+      <div class="link">
+        <span class="eyebrow">rebuilt in this tab</span>
+        <span class="v" id="rebuilt">لسه</span>
+        <span class="hash" id="h-out">—</span>
+      </div>
+    </div>
+    <div class="row">
+      <button id="self" disabled>ابنيه تاني هنا</button>
+      <span class="verdict" id="verdict"></span>
+    </div>
+  </section>
+
+  <footer>
+    <p>الوحدة بتكلّم الصفحة عن طريق WASI preview 1 مكتوب هنا فوق ملفات في الذاكرة (<span class="mono">fd_write</span> و<span class="mono">path_open</span> و<span class="mono">fd_readdir</span> …). البناء بيحصل في Worker لو المتصفح سمح، والا في الصفحة نفسها.</p>
+    <p>الخلفية دي (M14) بتتحاكم بنفس مدوّنة البرامج اللي بتحاكم arm64 وx64 وسي: ٥٥ برنامج ذهبي و٩٥ من حزم المزايا بيعدّوا تحت WASI.</p>
+  </footer>
+</div>
+
+<script>
+const PINNED = "dcc758e92e674dd9b31cdb5d56abf6e2b2477197ac174767a13691c2e55fc7b8";
+const SAMPLE = `// الزرار بيبني الملف ده لـ«واسم٣٢» بالمترجم اللي شغّال جوه الصفحة، وبعدين بيشغّل الناتج.
+
+نوع نقطة { س: ص٣٢، ص: ص٣٢ }
+
+نوع شكل {
+    يا دايرة(نق: ص٣٢)
+    يا مستطيل(عرض: ص٣٢، ارتفاع: ص٣٢)
+    يا عند(نقطة)
+}
+
+دالة مساحة(ش: شكل): ص٣٢ {
+    رجّع شوف ش {
+        دايرة(نق) يبقى ٣ * نق * نق
+        مستطيل(ع، ر) يبقى ع * ر
+        عند(_) يبقى ٠
+    }
+}
+
+دالة فيبوناتشي(ن: ط٦٤): ط٦٤ {
+    لو ن < ٢ { رجّع ن }
+    رجّع فيبوناتشي(ن - ١) + فيبوناتشي(ن - ٢)
+}
+
+دالة ابدأ() {
+    اطبع("أهلا من عين جوه المتصفح")
+    خلي أشكال = [شكل.دايرة(٥)، شكل.مستطيل(٤، ٦)، شكل.عند(نقطة { س: ١، ص: ٢ })]
+    لكل ش في أشكال {
+        اطبع("مساحة تقريبية: {مساحة(ش)}")
+    }
+    حط ي: ط٦٤ = ٠
+    طول ما ي ≤ ٣٠ {
+        اطبع("فيبوناتشي({ي}) = {فيبوناتشي(ي)}")
+        ي += ١٠
+    }
+    اطبع("٢٢ ÷ ٧ = {٢٢٫٠ / ٧٫٠}")
+}
+`;
+
+// ── WASI preview 1 فوق ملفات في الذاكرة. نفس العقد بتاع bootstrap/tests/c32/wasi_host.mjs. ──
+async function runWasi(moduleBytes, args, files) {
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const E = { OK: 0, BADF: 8, NOENT: 44, NOTDIR: 54, ISDIR: 31, IO: 29 };
+  class Exit { constructor(c) { this.code = c; } }
+  const argv = args.map((a) => enc.encode(a + "\0"));
+  const out = [], err = [];
+  const written = {};
+  let memory;
+  const u8 = () => new Uint8Array(memory.buffer);
+  const dv = () => new DataView(memory.buffer);
+  const norm = (base, p) => {
+    const parts = (base ? base.split("/") : []);
+    for (const seg of p.split("/")) {
+      if (!seg || seg === ".") continue;
+      if (seg === "..") parts.pop(); else parts.push(seg);
+    }
+    return parts.join("/");
+  };
+  const isDir = (p) => {
+    if (p === "") return true;
+    const pre = p + "/";
+    for (const k in files) if (k.startsWith(pre)) return true;
+    return false;
+  };
+  const fds = new Map([[3, { dir: true, path: "" }]]);
+  let next = 4;
+  const str = (ptr, len) => dec.decode(u8().subarray(ptr, ptr + len));
+  const stat = (buf, isdir, size) => {
+    const v = dv();
+    for (let i = 0; i < 64; i++) v.setUint8(buf + i, 0);
+    v.setUint8(buf + 16, isdir ? 3 : 4);
+    v.setBigUint64(buf + 24, 1n, true);
+    v.setBigUint64(buf + 32, BigInt(size), true);
+  };
+  const wasi = {
+    args_sizes_get(a, b) { dv().setUint32(a, argv.length, true); dv().setUint32(b, argv.reduce((s, x) => s + x.length, 0), true); return E.OK; },
+    args_get(p, b) { let o = b; argv.forEach((x, i) => { dv().setUint32(p + 4 * i, o, true); u8().set(x, o); o += x.length; }); return E.OK; },
+    environ_sizes_get(a, b) { dv().setUint32(a, 0, true); dv().setUint32(b, 0, true); return E.OK; },
+    environ_get() { return E.OK; },
+    fd_write(fd, iovs, n, nw) {
+      let total = 0;
+      for (let i = 0; i < n; i++) {
+        const ptr = dv().getUint32(iovs + 8 * i, true), len = dv().getUint32(iovs + 8 * i + 4, true);
+        const bytes = u8().slice(ptr, ptr + len);
+        if (fd === 1) out.push(bytes); else if (fd === 2) err.push(bytes);
+        else { const f = fds.get(fd); if (!f || f.dir) return E.BADF; f.chunks.push(bytes); }
+        total += len;
+      }
+      dv().setUint32(nw, total, true);
+      return E.OK;
+    },
+    fd_read(fd, iovs, n, nr) {
+      const f = fds.get(fd); if (!f || f.dir) return E.BADF;
+      let total = 0;
+      for (let i = 0; i < n; i++) {
+        const ptr = dv().getUint32(iovs + 8 * i, true), len = dv().getUint32(iovs + 8 * i + 4, true);
+        const take = f.data.subarray(f.pos, Math.min(f.data.length, f.pos + len));
+        u8().set(take, ptr); f.pos += take.length; total += take.length;
+        if (take.length < len) break;
+      }
+      dv().setUint32(nr, total, true);
+      return E.OK;
+    },
+    fd_close(fd) {
+      const f = fds.get(fd); if (!f) return E.BADF;
+      if (f.chunks) {
+        const size = f.chunks.reduce((s, c) => s + c.length, 0);
+        const all = new Uint8Array(size); let o = 0;
+        for (const c of f.chunks) { all.set(c, o); o += c.length; }
+        files[f.path] = all; written[f.path] = all;
+      }
+      fds.delete(fd); return E.OK;
+    },
+    fd_filestat_get(fd, buf) {
+      const f = fds.get(fd); if (!f) return E.BADF;
+      stat(buf, f.dir, f.dir ? 0 : (f.data ? f.data.length : 0)); return E.OK;
+    },
+    path_open(dirfd, df, pp, pl, oflags, rb, ri, ff, fdp) {
+      const base = fds.get(dirfd); if (!base || !base.dir) return E.BADF;
+      const p = norm(base.path, str(pp, pl));
+      if (oflags & 2) { if (!isDir(p)) return E.NOTDIR; fds.set(next, { dir: true, path: p }); }
+      else if (oflags & 1) { fds.set(next, { dir: false, path: p, chunks: [] }); }
+      else {
+        if (!(p in files)) return isDir(p) ? E.ISDIR : E.NOENT;
+        fds.set(next, { dir: false, path: p, data: files[p], pos: 0 });
+      }
+      dv().setUint32(fdp, next, true); next += 1; return E.OK;
+    },
+    fd_readdir(fd, buf, bufLen, cookie, used) {
+      const f = fds.get(fd); if (!f || !f.dir) return E.BADF;
+      if (!f.entries) {
+        const pre = f.path ? f.path + "/" : "", seen = new Map();
+        for (const k in files) if (k.startsWith(pre)) {
+          const rest = k.slice(pre.length), i = rest.indexOf("/");
+          const name = i < 0 ? rest : rest.slice(0, i);
+          if (!seen.has(name)) seen.set(name, i >= 0);
+        }
+        f.entries = [...seen.entries()];
+      }
+      let o = 0;
+      for (let i = Number(cookie); i < f.entries.length && o < bufLen; i++) {
+        const [name, dir] = f.entries[i], nb = enc.encode(name);
+        const rec = new Uint8Array(24 + nb.length), rv = new DataView(rec.buffer);
+        rv.setBigUint64(0, BigInt(i + 1), true); rv.setUint32(16, nb.length, true); rv.setUint8(20, dir ? 3 : 4);
+        rec.set(nb, 24);
+        const take = Math.min(rec.length, bufLen - o);
+        u8().set(rec.subarray(0, take), buf + o); o += take;
+      }
+      dv().setUint32(used, o, true); return E.OK;
+    },
+    path_filestat_get(dirfd, fl, pp, pl, buf) {
+      const base = fds.get(dirfd); if (!base || !base.dir) return E.BADF;
+      const p = norm(base.path, str(pp, pl));
+      if (p in files) { stat(buf, false, files[p].length); return E.OK; }
+      if (isDir(p)) { stat(buf, true, 0); return E.OK; }
+      return E.NOENT;
+    },
+    path_unlink_file(dirfd, pp, pl) {
+      const base = fds.get(dirfd); if (!base) return E.BADF;
+      const p = norm(base.path, str(pp, pl));
+      if (!(p in files)) return E.NOENT; delete files[p]; return E.OK;
+    },
+    proc_exit(c) { throw new Exit(c); },
+  };
+  const t0 = performance.now();
+  const { instance } = await WebAssembly.instantiate(moduleBytes, { wasi_snapshot_preview1: wasi });
+  memory = instance.exports.memory;
+  let code = 0;
+  try { instance.exports._start(); }
+  catch (e) { if (e instanceof Exit) code = e.code; else { err.push(enc.encode(String(e && e.message || e) + "\n")); code = 134; } }
+  const join = (chunks) => dec.decode(chunks.reduce((a, c) => { const m = new Uint8Array(a.length + c.length); m.set(a); m.set(c, a.length); return m; }, new Uint8Array()));
+  return { code, stdout: join(out), stderr: join(err), written, ms: performance.now() - t0 };
+}
+
+// ── Worker لو اتسمح بيه، والا في الصفحة ──
+let workerOk = true;
+function runIsolated(moduleBytes, args, files) {
+  if (!workerOk) return new Promise((res) => setTimeout(() => res(runWasi(moduleBytes, args, files)), 30));
+  return new Promise((resolve) => {
+    let w;
+    try {
+      const src = runWasi.toString() + "\nonmessage = async (m) => postMessage(await runWasi(m.data.b, m.data.a, m.data.f));";
+      w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    } catch (e) { workerOk = false; return resolve(runIsolated(moduleBytes, args, files)); }
+    let settled = false;
+    w.onmessage = (m) => { settled = true; w.terminate(); resolve(m.data); };
+    w.onerror = (e) => {
+      e.preventDefault(); w.terminate();
+      if (!settled) { workerOk = false; resolve(runIsolated(moduleBytes, args, files)); }
+    };
+    w.postMessage({ b: moduleBytes, a: args, f: files });
+  });
+}
+
+const $ = (id) => document.getElementById(id);
+const editor = $("editor"), out = $("out");
+let compiler = null, sources = null;
+const encText = new TextEncoder();
+
+function setChip(el, cls, text) { el.className = "chip " + cls; el.textContent = text; }
+async function sha256(bytes) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const kb = (n) => (n / 1024).toLocaleString("en-US", { maximumFractionDigits: 0 }) + " KB";
+function withBase(extra) {
+  const f = {};
+  for (const k in sources) f[k] = sources[k];
+  return Object.assign(f, extra);
+}
+
+try { editor.value = localStorage.getItem("ain-playground") || SAMPLE; } catch (e) { editor.value = SAMPLE; }
+editor.addEventListener("input", () => { try { localStorage.setItem("ain-playground", editor.value); } catch (e) {} });
+$("reset").addEventListener("click", () => { editor.value = SAMPLE; try { localStorage.removeItem("ain-playground"); } catch (e) {} });
+
+async function load() {
+  const chip = $("load-chip");
+  try {
+    const [w, s] = await Promise.all([fetch("ain.wasm"), fetch("sources.json")]);
+    if (!w.ok || !s.ok) throw new Error("الملفات ما اتحمّلتش");
+    compiler = new Uint8Array(await w.arrayBuffer());
+    const text = await s.json();
+    sources = {};
+    for (const k in text) sources[k] = encText.encode(text[k]);
+    const h = await sha256(compiler);
+    $("h-in").innerHTML = "<b>" + h.slice(0, 16) + "</b>" + h.slice(16);
+    const count = Object.keys(sources).length;
+    $("inputs").textContent = count + " ملف مصدر";
+    setChip(chip, h === PINNED ? "ok" : "bad", "المترجم جاهز · " + kb(compiler.length));
+    $("run").disabled = false; $("self").disabled = false;
+  } catch (e) {
+    setChip(chip, "bad", "المترجم ما اتحمّلش");
+    out.innerHTML = '<span class="err">' + String(e.message || e) + "</span>";
+  }
+}
+
+$("run").addEventListener("click", async () => {
+  $("run").disabled = true;
+  out.innerHTML = '<span class="dim">بيبني main.عين…</span>';
+  $("exit").textContent = ""; $("run-meta").textContent = "";
+  const built = await runIsolated(compiler,
+    ["ain.wasm", "ابني", "main.عين", "--مكتبة", "ain/مكتبة", "--هدف", "واسم٣٢", "--ناتج", "main.wasm"],
+    withBase({ "main.عين": encText.encode(editor.value) }));
+  const mod = built.written["main.wasm"];
+  if (built.code !== 0 || !mod) {
+    out.innerHTML = "";
+    const s = document.createElement("span"); s.className = "err";
+    s.textContent = "المترجم رفض البرنامج:\n\n" + built.stderr + built.stdout;
+    out.append(s);
+    $("exit").textContent = "ما اتبناش";
+    $("run").disabled = false;
+    return;
+  }
+  const ran = await runIsolated(mod, ["main.wasm"], {});
+  out.innerHTML = "";
+  out.append(document.createTextNode(ran.stdout));
+  if (ran.stderr) { const s = document.createElement("span"); s.className = "err"; s.textContent = ran.stderr; out.append(s); }
+  $("exit").innerHTML = 'خرج بـ<span class="num">' + ran.code + "</span>";
+  $("run-meta").innerHTML = 'اتبنى في <span class="num">' + Math.round(built.ms) + " ms</span> · وحدة " +
+    '<span class="num">' + kb(mod.length) + "</span> · اشتغلت في " + '<span class="num">' + Math.round(ran.ms) + " ms</span>";
+  $("run").disabled = false;
+});
+
+$("self").addEventListener("click", async () => {
+  $("self").disabled = true;
+  const chip = $("self-chip");
+  setChip(chip, "busy", "بيبني المترجم…");
+  $("verdict").textContent = ""; $("verdict").className = "verdict";
+  $("rebuilt").textContent = "شغّال";
+  const built = await runIsolated(compiler,
+    ["ain.wasm", "ابني", "ain/مترجم/عين.عين", "--مكتبة", "ain/bootstrap/مكتبة٠", "--تراكب", "ain/bootstrap/تراكب_واسي",
+     "--هدف", "واسم٣٢", "--ناتج", "عين_جديد.wasm"], withBase({}));
+  const mod = built.written["عين_جديد.wasm"];
+  if (built.code !== 0 || !mod) {
+    setChip(chip, "bad", "البناء وقع");
+    $("verdict").className = "verdict bad";
+    $("verdict").textContent = (built.stderr || "خرج بـ" + built.code).slice(0, 400);
+    $("rebuilt").textContent = "ما اتبناش";
+    $("self").disabled = false;
+    return;
+  }
+  const h = await sha256(mod), hin = await sha256(compiler);
+  $("h-out").innerHTML = "<b>" + h.slice(0, 16) + "</b>" + h.slice(16);
+  $("rebuilt").innerHTML = '<span class="num">' + kb(mod.length) + "</span> في " + '<span class="num">' + (built.ms / 1000).toFixed(1) + " s</span>";
+  const same = h === hin;
+  setChip(chip, same ? "ok" : "bad", same ? "نفس البايتات" : "البايتات اختلفت");
+  $("verdict").className = "verdict " + (same ? "ok" : "bad");
+  $("verdict").textContent = same ? "الناتج هو المترجم اللي بناه، بايت ببايت." : "الناتج مختلف عن المترجم المتحمّل.";
+  $("self").disabled = false;
+});
+
+load();
+</script>

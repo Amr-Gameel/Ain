@@ -195,7 +195,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
   <div class="hero-grid">
     <div class="hero-copy">
       <p class="lede">لغة برمجة للأنظمة، كلماتها مصري، بتتكتب من اليمين للشمال، وبتترجم لكود آلة أصلي على طول: من غير آلة افتراضية ومن غير تنضيف ذاكرة تلقائي.</p>
-      <p class="measure">اللغة معمولة عشان تعمل الشغل اللي بتعمله ‏<span class="lat">C++</span>‏: أنوية نظم التشغيل، والمشغّلات، وبيئات التشغيل، والمترجمات. والمترجم بتاعها مكتوب بـعين نفسها، وبيترجم نفسه. أول جهاز مستهدف كان لابتوب ويندوز على معالج <span class="lat">arm64</span>، ودلوقتي البرنامج اللي على الشمال بيتبني لويندوز ولينكس، على <span class="lat">arm64</span> و<span class="lat">x86-64</span>.</p>
+      <p class="measure">اللغة معمولة عشان تعمل الشغل اللي بتعمله ‏<span class="lat">C++</span>‏: أنوية نظم التشغيل، والمشغّلات، وبيئات التشغيل، والمترجمات. والمترجم بتاعها مكتوب بـعين نفسها، وبيترجم نفسه. أول جهاز مستهدف كان لابتوب ويندوز على معالج <span class="lat">arm64</span>، ودلوقتي البرنامج اللي على الشمال بيتبني لويندوز ولينكس، على <span class="lat">arm64</span> و<span class="lat">x86-64</span>، ولـ<span class="lat">WebAssembly</span> — والمترجم نفسه <a href="https://claude.ai/code/artifact/e3476c5d-3a79-4231-be5f-c7addd4afaa4">شغّال جوه المتصفح</a>.</p>
       <div class="badges">
         <span class="badge on">بتترجم نفسها</span>
         <span class="badge on">٢٢ من ٢٣ مثال في المواصفة</span>
@@ -203,6 +203,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
         <span class="badge on">x64: ٦٢/٦٢، والمترجم نفسه</span>
         <span class="badge on">سي: ٦٢/٦٢، والمترجم نفسه</span>
         <span class="badge on">لينكس: arm64 وx64، والمترجم بيبني نفسه</span>
+        <span class="badge on">wasm32: المترجم بيبني نفسه في المتصفح</span>
         <span class="badge">ماك: سبتمبر</span>
       </div>
     </div>
@@ -659,8 +660,8 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
     <div class="stage done"><div class="stage-i">محلل_نحوي.عين</div><div class="stage-n">المحلل النحوي</div><div class="stage-d">نزول تكراري، ومفيش سهام يفكّها</div></div>
     <div class="stage done"><div class="stage-i">مدقق.عين</div><div class="stage-n">المدقق</div><div class="stage-d">الأنواع، والشمول، والصفات، والأنواع العامة بالنسخ</div></div>
     <div class="stage done"><div class="stage-i">بناء_تمثيل.عين · خفض.عين</div><div class="stage-n">التمثيل الوسيط</div><div class="stage-d">شجرة واحدة بتنزل على خمس مستويات</div></div>
-    <div class="stage done"><div class="stage-i">مولّد.عين · خلفية/</div><div class="stage-n">تلات خلفيات</div><div class="stage-d"><span class="lat">arm64</span> و<span class="lat">x64</span> وسي، والتلاتة لازم يتفقوا</div></div>
-    <div class="stage done"><div class="stage-i">ملف_تنفيذي.عين · ملف_إلف.عين</div><div class="stage-n">كاتب الملف</div><div class="stage-d"><span class="lat">PE</span> و<span class="lat">ELF</span> ومعاه <span class="lat">DWARF</span>، من غير رابط</div></div>
+    <div class="stage done"><div class="stage-i">مولّد.عين · خلفية/</div><div class="stage-n">أربع خلفيات</div><div class="stage-d"><span class="lat">arm64</span> و<span class="lat">x64</span> و<span class="lat">wasm32</span> وسي، وكلهم لازم يتفقوا</div></div>
+    <div class="stage done"><div class="stage-i">ملف_تنفيذي.عين · ملف_إلف.عين</div><div class="stage-n">كاتب الملف</div><div class="stage-d"><span class="lat">PE</span> و<span class="lat">ELF</span> ومعاه <span class="lat">DWARF</span>، ووحدة <span class="lat">wasm</span>، من غير رابط</div></div>
   </div>
 
   <div class="snip" style="align-items:start">
@@ -815,27 +816,27 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
       <div class="mile-b"><div class="mile-t">لينكس وماك</div><div class="mile-d">لينكس خلص، و<b>الحَكَم نواة حقيقية</b>: المدوّنة بتتبني <span class="lat">ELF</span> ثابت على طول لـarm64 وx86-64 (مقطع لكل قسم، ونداءات نظام من غير <span class="lat">libc</span>)، وبتتشغّل تحت WSL وعلى صندوق x86-64 حقيقي، وبتطلّع نفس خرج ويندوز بالبايت. ومن غير ترجمة شرطية في اللغة: المدقق بيربط <span class="lat">نظام.مضيف</span> بويندوز أو لينكس حسب الهدف. و<b>المترجم نفسه شغال على لينكس</b> وبيبني نفسه لنقطة ثابتة — حتى في حاوية <span class="lat">x86-64</span> فيها ٥١٢ ميجا، بعد ما ذروة ذاكرته نزلت من ١٫٢ جيجا لـ٣١١ ميجا — وطريق الإقلاع من سي اتثبت هناك: clang بيبنيه، والناتج بيبني المترجم مطابق بالبايت. ومعلومات <span class="lat">DWARF</span> اتكتبت جنب قرّائها — <span class="lat">gdb</span> بيقف على سطر عين ويمشي على المكدس بالأسامي والسطور. وماك مستني عتاده (سبتمبر ٢٠٢٦): صيغة تتكتب من غير حاجة تقراها بتطلع غلط في سكات.</div></div>
       <div class="mile-e">لينكس خلص</div>
     </div>
-    <div class="road-div">اللي جاي — متخطّط ومتراجع، ومستني كلمة البداية</div>
-    <div class="mile is-planned">
+    <div class="mile is-done">
       <div class="mile-id">M11</div>
       <div class="mile-b"><div class="mile-t">الهدف قيمة واحدة</div><div class="mile-d">ترجمة شرطية من غير ما حاجة تتخطّى: وصف هدف واحد بدل أربع علامات، وثوابت <span class="lat">هدف</span> المترجم بيملاها، وفروع <b>لو</b>/<b>شوف</b> عادية الاتنين بيتفحصوا والمختار بس بيتخفّض، ووحدات سطح ببدايل بتتقارن بالنوع في كل بناء، ورفض بالاسم لما كود مختار يوصل لحاجة مش على الهدف، و<b>--كل_الأهداف</b>. ومفيش كلمة محجوزة جديدة.</div></div>
-      <div class="mile-e">٢٤–٣٤ يوم</div>
+      <div class="mile-e">خلص</div>
     </div>
-    <div class="mile is-planned">
+    <div class="mile is-done">
       <div class="mile-id">M12</div>
       <div class="mile-b"><div class="mile-t">الخيوط</div><div class="mile-d">خمس عمليات ذرّية وصفتين وقاعدة في اللغة، والباقي مكتبة: <b>مبعوت</b> و<b>مشترك</b> بيتحسبوا من التركيب، و<b>@محلي_للخيط</b>، و<b>طاقم</b> — دالة ما بترجعش غير لما كل عيالها يخلصوا — وقفل بيملك بياناته، وقناة، و<b>اختار</b>. من غير وقت تشغيل ولا حجز مستخبي، والنواة على معالجين أول شاهد.</div></div>
-      <div class="mile-e">٥٣–٦٣ يوم</div>
+      <div class="mile-e">ما عدا TSan</div>
     </div>
-    <div class="mile is-planned">
+    <div class="mile is-done">
       <div class="mile-id">M13</div>
-      <div class="mile-b"><div class="mile-t">٣٢ بت عن طريق سي</div><div class="mile-d">أول لوحة من غير خلفية جديدة: نموذج ٣٢ بت، وواصف لوحة بيورث من شريحته ومعالجه، وجدول متجهات متولّد، والمدوّنة على <span class="lat">QEMU</span> (Cortex-M وRV32 و<span class="lat">wasm32</span>)، وبلينكي على <span class="lat">Pico 2</span>.</div></div>
-      <div class="mile-e">٢٣–٤٥ يوم</div>
+      <div class="mile-b"><div class="mile-t">٣٢ بت عن طريق سي</div><div class="mile-d">أول لوحة من غير خلفية جديدة: نموذج ٣٢ بت، وواصف لوحة بيورث من شريحته ومعالجه، وجدول متجهات وإقلاع وسواق خرج و<span class="lat">X.ld</span> متولّدين. المدوّنة (<b>٥٥</b> برنامج) والحزم (<b>٩٣</b>) بتتفق مع arm64 على <span class="lat">wasm32</span> تحت node وعلى <span class="lat">QEMU</span> (Cortex-M وRV32)، وبرنامج اللوحة بيطبع وبيخرج على تلات لوحات متحاكية. الفاضل بلينكي على <span class="lat">Pico 2</span> — مستني العتاد.</div></div>
+      <div class="mile-e">ما عدا Pico 2</div>
     </div>
-    <div class="mile is-planned">
+    <div class="mile is-done">
       <div class="mile-id">M14</div>
-      <div class="mile-b"><div class="mile-t">واسم٣٢</div><div class="mile-d"><span class="lat">WebAssembly</span> خلفية أصلية، والاختبار إن المترجم نفسه يتبني <span class="lat">wasm</span> ويترجم نفسه جوه المتصفح لنفس البايتات.</div></div>
-      <div class="mile-e">٢٥–٤٥ يوم</div>
+      <div class="mile-b"><div class="mile-t">واسم٣٢</div><div class="mile-d"><span class="lat">WebAssembly</span> خلفية أصلية على <span class="lat">WASI</span>، من غير أي أداة بره المترجم: المدوّنة والحزم بتتفق مع arm64 تحت node، و<span class="lat">validate</span> بيعدّي على كل وحدة. والمترجم نفسه متبني <span class="lat">wasm</span> بيبني نفسه لنقطة ثابتة، وبيبني المترجم الأصلي مطابق بالبايت. و<a href="https://claude.ai/code/artifact/e3476c5d-3a79-4231-be5f-c7addd4afaa4">ملعب في المتصفح</a> بيبني برامجك ويشغّلها، وبيخلّي المترجم يبني نفسه جوه التاب ويطلع نفس البصمة.</div></div>
+      <div class="mile-e">خلصت</div>
     </div>
+    <div class="road-div">اللي جاي — متخطّط ومتراجع، ومستني كلمة البداية</div>
     <div class="mile is-planned">
       <div class="mile-id">M15</div>
       <div class="mile-b"><div class="mile-t">الجيران</div><div class="mile-d">لينكس الروبوتات: ملفات مشتركة وكائنية، و<span class="lat">SysV</span>، وعقدة <span class="lat">ROS 2</span> بـعين، وترويسات سي تتطلّع وتتقرا، و<span class="lat">I²C</span> وGPIO على <span class="lat">Raspberry Pi</span> من غير <span class="lat">libc</span>. وجافا وسي-شارب وبايثون بينادوا عين من <span class="lat">.so</span> — مستهلكين، مش أهداف.</div></div>
@@ -1011,6 +1012,7 @@ $ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين       
   <span class="d">خفض.عين</span>            أشواط الخفض
   <span class="d">مولّد.عين</span>           arm64 وx64 من التمثيل
   <span class="d">خلفية/سي.عين</span>       خلفية سي، الشاهد التالت
+  <span class="d">خلفية/واسم.عين</span>     وحدة WebAssembly من غير أدوات
   <span class="d">ملف_تنفيذي.عين</span>     PE لويندوز
   <span class="d">ملف_إلف.عين</span>        ELF للينكس
   <span class="d">دوارف.عين</span>          معلومات التصحيح
@@ -1029,7 +1031,7 @@ $ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين       
       <p>فبقى فيه شهود من بره، محدش هنا كاتبهم: <span class="lat">objdump</span> بيقرا صورنا على طول ويقارن كل تعليمة فيها، و<span class="lat">capstone</span> بيعمل نفس الحاجة لـ<span class="lat">x64</span>، والمعالج نفسه بيشغّل اللي بنطلّعه.</p>
       <p class="note">وحاجات كتير في المترجم بتعدّ اللي ما فهمتهوش وبتسمّيه بدل ما تسكت. أغلب العيوب اللي اتمسكت في المشروع ده كانت حاجات <b>ساكتة</b>، مش حاجات بتقع.</p>
       <p class="note">بس العدّاد ده بيمسك اللي الباني <b>ما فهمهوش</b> — ومبيمسكش اللي فهمه <b>غلط</b>. عشان كده كل برنامج في الحزمة بيتبني بالمسارين وبيتشغّل وبيتقارن خرجه. ده اللي مسك <span class="lat">'!'</span> وهي بتطلع بايت صفر، و<span class="lat">اسم == "موجود"</span> وهي بتقارن عنوانين، وتعبير بيتنفّذ مرتين — وكلهم كان عدّاد العقد بيقول عليهم تمام.</p>
-      <p class="note">ولما بقى فيه تلات خلفيات، القاعدة بقت إن التلاتة <b>يتفقوا</b> على كل برنامج. وعلى لينكس الحَكَم نواة حقيقية: تحت WSL وعلى صندوق <span class="lat">x86-64</span>.</p>
+      <p class="note">ولما بقى فيه أكتر من خلفية، القاعدة بقت إنهم كلهم <b>يتفقوا</b> على كل برنامج — ودلوقتي أربعة. وعلى لينكس الحَكَم نواة حقيقية: تحت WSL وعلى صندوق <span class="lat">x86-64</span>.</p>
     </div>
     <div>
       <div class="code">
@@ -1053,6 +1055,10 @@ arm64 = x64 = سي   اتفقوا: <span class="n">62</span>   اختلفوا: <
 <span class="c"># لينكس: WSL و ainbox</span>
 اتفقوا: <span class="n">55</span>   اترفض: <span class="n">1</span>   اختلفوا: <span class="n">0</span>
 DWARF: readelf و gdb و addr2line   <span class="s">✔</span>
+
+<span class="c"># واسم٣٢ تحت node مقابل arm64</span>
+اتفقوا: <span class="n">55</span>   اترفض: <span class="n">1</span>   اختلفوا: <span class="n">0</span>
+WebAssembly.validate   <span class="s">✔</span>
 
 <span class="c"># البوابة قبل كل كومِت</span>
 <span class="n">67</span> ملف، <span class="n">1553</span> اختبار، <span class="n">0</span> فشل</pre>
@@ -1080,7 +1086,8 @@ $ عين <span class="k">نسّق</span> أهلا.عين
 <span class="c"># نفس الملف، لآلات تانية</span>
 $ عين <span class="k">ابني</span> أهلا.عين --هدف x64 --ناتج أهلا-x64.exe
 $ عين <span class="k">ابني</span> أهلا.عين --هدف لينكس-arm64 --معلومات_تصحيح --ناتج أهلا
-$ عين <span class="k">ابني</span> أهلا.عين --هدف سي --ناتج أهلا.c</pre>
+$ عين <span class="k">ابني</span> أهلا.عين --هدف سي --ناتج أهلا.c
+$ عين <span class="k">ابني</span> أهلا.عين --هدف واسم٣٢ --ناتج أهلا.wasm</pre>
       </div>
     </div>
   </div>
@@ -1090,7 +1097,7 @@ $ عين <span class="k">ابني</span> أهلا.عين --هدف سي --نات�
   <div class="foot-grid">
     <div>
       <div style="font-family:'Aref Ruqaa',serif; font-size:2rem; line-height:1; margin-bottom:8px">عين</div>
-      <div>لغة أنظمة بالمصري، ومترجمها مكتوب بيها وبيبني نفسه على ويندوز ولينكس.</div>
+      <div>لغة أنظمة بالمصري، ومترجمها مكتوب بيها وبيبني نفسه على ويندوز ولينكس وجوه المتصفح.</div>
     </div>
     <div class="note" style="text-align:start">
       المواصفة في <span class="lat">docs/مواصفة/</span><br>
