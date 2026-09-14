@@ -749,7 +749,14 @@ linker.
 
 ---
 
-### M13 — "32-bit through C"
+### M13 — "32-bit through C" ✓ **done except Pico 2** (2026-09-14)
+
+> **Status.** The `سي-واسم٣٢`/`سي-أرم٣٢`/`سي-ريسك٣٢` rows agree with native arm64 on the corpus (55/1/0) and the
+> feature suites (93/36/0) under node, QEMU `virt` and QEMU `mps2-an500`; the board program prints its lines and
+> exits 3 on lm3s6965evb, netduinoplus2 and sifive_e from `--لوحة X --بالسي` (boot code, vector table, output
+> driver and `X.ld` generated from the descriptor), and `.data` loads from flash and is copied. Cortex-M in the
+> corpus is an M7 with a double FPU rather than an M3 (no compiler-rt for Thumb here). **Left:** Pico 2 (hardware),
+> `عند_الطباعة`/`عند_الوقف`, `--صيغة`, the written literal inventory.
 
 32-bit model in the checker and IR; board descriptor v0 with `أصل` chains and a placement engine that writes
 `X.ld`; `--لوحة`/`--بالسي`/`--صيغة`; `نظام.معدن`, `عند_الطباعة`/`عند_الوقف`; `@متجه`, a generated vector table and
