@@ -229,7 +229,7 @@ The three standard handles are the one place the Windows layer looks at *what* i
 | `قناة.ابعت(ع)` `قناة.استلم(): ت` `قناة.اقفل()` | blocking send / receive (`ابعت`/`استلم` is the everyday pair: "ابعتلي وأنا هستلم") | "send / receive" |
 | `خيوط.قفل.جديد()` `قفل.امسك(): ماسك` `ماسك.سيب()` | mutex | "lock / grab / let go" |
 | `خيوط.إشارة` | condition variable: `استنى`, `نبّه`, `نبّه_الكل` | |
-| `خيوط.ذرّي[ت].جديد(ق)` `.اقرا()` `.اكتب(ق)` `.زوّد(ن)` `.بدّل_لو(قديم، جديد)` | atomics with sequentially-consistent default over the stage-1 intrinsics (Part 4 §21); each takes an optional trailing ordering `مرتاح`/`اكتساب`/`إطلاق`/`متتابع` | |
+| `ذرّيات.ذرّي[ت].جديد(ق)` `.اقرا()` `.اكتب(ق)` `.زوّد(ن)` `.نقّص(ن)` `.بدّل(ق)` `.بدّل_لو(قديم، جديد)` `.و_بتّي(ن)` `.أو_بتّي(ن)` `.إما_بتّي(ن)` `.خام()` | atomics with a sequential default over the stage-1 intrinsics (Part 4 §21.1); there is no run-time ordering: other pairs are twins named by ordering (`اقرا_مرتاح`, `اكتب_إطلاق`, `بدّل_لو_اكتساب`…) and the rare rest go through `خام()`. Also `ذرّيات.علم` (`ارفع` `نزّل` `مرفوع` `ارفع_لو_نازل`) and `ذرّيات.حلقة[ت].جديدة(مخزن)` (`جرّب_ابعت` `جرّب_استلم` `عددها`, single producer and single consumer) | |
 | `خيوط.مجموعة(ف)` | structured scope: all spawned threads join before it returns | |
 
 Kernels get the same names over spinlocks and IRQ masking (`نواة.قفل_دوّار`, `نواة.امنع_المقاطعات`).

@@ -247,6 +247,8 @@ def read_golden(path: str) -> "tuple[list[str], list[tuple[str, str, str]]]":
 
 
 class TargetGoldens(_Compiler):
+    #: مجلد المرجعيات؛ ``test_atomics.py`` بيورث الفئة على مجلد «ذرّيات».
+    GOLDENS_DIR = GOLDENS
     _wsl: "bool | None" = None
     _ssh: "bool | None" = None
 
@@ -296,11 +298,12 @@ class TargetGoldens(_Compiler):
     def test_every_golden_on_every_target(self) -> None:
         assert self._tmp
         # الملف مرجعي لوحده؛ والمجلد اللي فيه «main.عين» حزمة مرجعية (سطح وبدايله، W-7).
-        files = sorted(n for n in os.listdir(GOLDENS)
-                       if n.endswith(".عين") or os.path.isfile(os.path.join(GOLDENS, n, "main.عين")))
+        root = self.GOLDENS_DIR
+        files = sorted(n for n in os.listdir(root)
+                       if n.endswith(".عين") or os.path.isfile(os.path.join(root, n, "main.عين")))
         self.assertGreater(len(files), 0)
         for name in files:
-            path = os.path.join(GOLDENS, name)
+            path = os.path.join(root, name)
             if os.path.isdir(path):
                 path = os.path.join(path, "main.عين")
             targets, marks = read_golden(path)

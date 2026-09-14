@@ -310,7 +310,7 @@ One sigil. Before a declaration, a field or a `خلي`/`حط` statement `@اسم
 | `@اقرا_متقلب(م)` `@اكتب_متقلب(م، ق)` `@اقرا_مش_محاذي(م)` `@اكتب_مش_محاذي(م، ق)` | volatile load/store; unaligned load/store |
 | `@مش_مدعوم("…")` | refusal by name: its type is `أبدا` and its argument a plain (non-interpolated) string literal; an error when selected code reaches it, silent otherwise (part 4 §23.3) |
 | `@تجميع("…"، مخرجات: […]، مدخلات: […]، يبوظ: […])` `@حاجز(نوع)` | inline assembly, memory fence (stage 1; Part 4 §15) |
-| `@ذرّي_اقرا(م، ترتيب)` `@ذرّي_اكتب(م، ق، ترتيب)` `@ذرّي_زوّد(م، ن، ترتيب)` `@ذرّي_بدّل_لو(م، قديم، جديد، ترتيب)` | atomics (stage 1; Part 4 §21) |
+| `@ذرّي_اقرا(م، ترتيب)` `@ذرّي_اكتب(م، ق، ترتيب)` `@ذرّي_زوّد(م، ن، ترتيب)` `@ذرّي_بدّل(م، ق، ترتيب)` `@ذرّي_بدّل_لو(م، قديم، جديد، ترتيب)` | atomics (stage 1; Part 4 §21.1) |
 
 `@مدمج` (part 6 §2.9) has a second use in the standard library: on an `عام ثابت` **without a value** and with its type written, whose value the compiler fills by name from the target descriptor (module `هدف`, part 7 §11). The keyword count is unchanged (41).
 

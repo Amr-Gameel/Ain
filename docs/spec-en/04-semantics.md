@@ -447,9 +447,29 @@ Explicitly **defined**: there is no type-based aliasing — any pointer may read
 - `شوف` arms are tested in order; the first match wins; guards are evaluated only when the pattern matches.
 - Integer traps, bounds traps and `وقّف` abort immediately without running `بعدين` (there is nothing to unwind into); the panic hook may choose to `نظام.اطلع`.
 
-## 21. Concurrency direction (not year one)
+## 21. Concurrency direction
 
-Nothing in the language. What a kernel needs to take a lock arrives in **stage 1**, as intrinsics: `@ذرّي_اقرا(م، ترتيب)`, `@ذرّي_اكتب(م، ق، ترتيب)`, `@ذرّي_زوّد(م، ن، ترتيب)` (fetch-add), `@ذرّي_بدّل_لو(م، قديم، جديد، ترتيب)` (compare-and-swap, returns the old value) on `*ت` of integer or pointer type, with the ordering argument one of `مرتاح` (relaxed), `اكتساب` (acquire), `إطلاق` (release), `متتابع` (sequentially consistent — the default in the library wrappers), lowered to `ldaxr/stlxr`/`ldadd` on arm64 and `lock`-prefixed operations on x64, plus the fences of §15. The memory model is C11's/LLVM's, no more and no less. The library (year two) wraps them in `ذرّي[ت]`, `قفل` (mutex), `إشارة` (condition variable), `قناة[ت]` (channel) and OS threads (`خيوط.شغّل` / `خيط.استنى` over `CreateThread`) — the same primitives over spinlocks and IRQ masking for kernels. Year two adds the `ابعت`/`شارك` marker traits checked at `خيوط.شغّل`. If `async` ever lands it is a pure compile-time state-machine transform with user-supplied executors, so a kernel can drive it from interrupts. No green threads, no runtime scheduler.
+Nothing in the language. What a kernel needs to take a lock arrives in **stage 1**, as intrinsics: `@ذرّي_اقرا(م، ترتيب)`, `@ذرّي_اكتب(م، ق، ترتيب)`, `@ذرّي_زوّد(م، ن، ترتيب)` (fetch-add), `@ذرّي_بدّل(م، ق، ترتيب)` (exchange), `@ذرّي_بدّل_لو(م، قديم، جديد، ترتيب)` (compare-and-swap, returns the old value) on `*ت` of integer, pointer or `منطقي` type, with the ordering argument one of `مرتاح` (relaxed), `اكتساب` (acquire), `إطلاق` (release), `اكتساب_إطلاق`, `متتابع` (sequentially consistent — the default in the library wrappers), lowered to `ldaxr/stlxr` on arm64 and `lock`-prefixed operations on x64, plus the fences of §15. The memory model is C11's/LLVM's, no more and no less. The library (year two) wraps them in `ذرّي[ت]`, `قفل` (mutex), `إشارة` (condition variable), `قناة[ت]` (channel) and OS threads (`خيوط.شغّل` / `خيط.استنى` over `CreateThread`) — the same primitives over spinlocks and IRQ masking for kernels. Year two adds the `ابعت`/`شارك` marker traits checked at `خيوط.شغّل`. If `async` ever lands it is a pure compile-time state-machine transform with user-supplied executors, so a kernel can drive it from interrupts. No green threads, no runtime scheduler.
+
+### 21.1 Atomics (stage 1, `مترجم/خطة-الخيوط.md` §1.1)
+
+```
+@ذرّي_اقرا(م: *ت، ترتيب): ت
+@ذرّي_اكتب(م: *ت، ق: ت، ترتيب)
+@ذرّي_زوّد(م: *ت، ن: ت، ترتيب): ت                 // fetch-add — returns the old value
+@ذرّي_بدّل(م: *ت، ق: ت، ترتيب): ت                 // exchange — returns the old value
+@ذرّي_بدّل_لو(م: *ت، قديم: ت، جديد: ت، ترتيب): ت  // compare-and-swap, strong
+```
+
+- All of them require `على مسؤوليتي` ("atomic access needs «على مسؤوليتي»").
+- **The ordering is a bare name** in the last argument, one of `مرتاح` `اكتساب` `إطلاق` `اكتساب_إطلاق` `متتابع`, matched by normalised key like the kind of `@حاجز`; the language has no ordering type and no run-time ordering. Any other name: "`x`: not an atomic ordering" (`bad-ordering`).
+- **A1:** `ت` is an integer up to 64 bits (`ط٨…ط٦٤ ص٨…ص٦٤ مقاس فرق`), `منطقي` or a pointer; not a float, `حرف` or a struct. `@ذرّي_زوّد` takes integers only. `م` may be `*ثابت ت` for `@ذرّي_اقرا` only. The error is "type mismatch".
+- **A3:** what C11 leaves undefined is a compile error: a read takes `مرتاح اكتساب متتابع`, a write `مرتاح إطلاق متتابع`, the other three all five.
+- **A4:** `@ذرّي_بدّل_لو` is strong: it succeeded when the result `==` `قديم`. A spurious LL/SC failure is retried inside the loop and never escapes.
+- **A5:** the cell is at its natural alignment (which is why the C backend aligns every byte buffer to 16).
+- The addition wraps (C11); there is no overflow trap.
+- **Lowering:** on arm64 read and write are one instruction (`ldr`/`ldar`, `str`/`stlr`), the rest an `ldxr|ldaxr` … `stxr|stlxr` … `cbnz` loop (acquire → `ldaxr`, release → `stlxr`), and a failed compare-and-swap ends in `clrex`. On x64: `mov`, `xchg` for a sequential write, `lock xadd`, `xchg`, `lock cmpxchg`. In C: `__sync_lock_test_and_set`, `__sync_fetch_and_add`, `__sync_val_compare_and_swap`, inlined with no helper symbols.
+- The library: `هات ذرّيات` — `ذرّي[ت]` (sequential default, twins named by ordering, `خام()`), `علم`, `حلقة[ت]` (part 7).
 
 ## 22. Gender policy
 
