@@ -188,6 +188,46 @@ class Stage1Markers(unittest.TestCase):
         self.assertEqual(failed, [], f"\n{report}")
 
 
+class WaitsInInterrupt(unittest.TestCase):
+    """H1 (خطة-الخيوط.md §2): an ``@نداء(مقاطعة)`` handler must not reach an ``@بيستنى``
+    function through resolved calls.  ``@بيستنى`` is library-only, so the test adds a
+    module to a copy of ``مكتبة/``."""
+
+    LIBRARY_MODULE = ("@بيستنى\nعام دالة نام_لحد_إشارة() { }\n\n"
+                      "عام دالة وسيط() { نام_لحد_إشارة() }\nعام دالة مش_بيستنى() { }\n")
+    PROGRAM = ("هات تجربة_استنى\n\n@نداء(مقاطعة)\nدالة معالج() {\n    تجربة_استنى.وسيط()\n}\n\n"
+               "@نداء(مقاطعة)\nدالة معالج_سليم() {\n    تجربة_استنى.مش_بيستنى()\n}\n\n"
+               "@تصدير @اسم(\"_start\")\nدالة ابدأ_النواة() {\n    على مسؤوليتي {\n"
+               "        خلي أ = معالج زي مقاس\n        خلي ب = معالج_سليم زي مقاس\n    }\n"
+               "    تجربة_استنى.نام_لحد_إشارة()\n    لف { }\n}\n")
+
+    def test_a_handler_reaching_a_waiting_function_is_refused(self) -> None:
+        import shutil
+        with tempfile.TemporaryDirectory(prefix="ain-h1-") as tmp:
+            exe = os.path.join(tmp, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            self.assertTrue(ok, text[:2000])
+            library = os.path.join(tmp, "مكتبة")
+            shutil.copytree(LIBRARY, library)
+            with open(os.path.join(library, "تجربة_استنى.عين"), "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(self.LIBRARY_MODULE)
+            entry = os.path.join(tmp, "ابدأ.عين")
+            with open(entry, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(self.PROGRAM)
+            done = subprocess.run([exe, "ابني", entry, "--مكتبة", library, "--من_غير_نظام",
+                                   "--ناتج", os.path.join(tmp, "o.exe")], capture_output=True, timeout=BUILD_TIMEOUT)
+            err = done.stderr.decode("utf-8", "replace")
+            self.assertEqual(done.returncode, 1, err)
+            errors = [ln for ln in err.splitlines() if ": خطأ: " in ln]
+            self.assertEqual(len(errors), 1, err)
+            self.assertIn(":4:6: خطأ: معالج المقاطعة ده بيوصل لـ«نام_لحد_إشارة» — وهي بتستنى", errors[0])
+            user = os.path.join(tmp, "مستخدم.عين")
+            with open(user, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("@بيستنى\nدالة س() { }\nدالة ابدأ() { س() }\n")
+            done = subprocess.run([exe, "افحص", user, "--مكتبة", library], capture_output=True, timeout=BUILD_TIMEOUT)
+            self.assertIn("«@بيستنى» مسموحة في المكتبة بس", done.stderr.decode("utf-8", "replace"))
+
+
 class Stage0StillRefuses(unittest.TestCase):
     """``علامات`` is excluded from the stage-0/stage-1 comparisons because stage 0
     cannot parse ``على مسؤوليتي طبّق``; the refusal is asserted, not assumed."""

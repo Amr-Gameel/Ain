@@ -489,6 +489,7 @@ Empty traits in the prelude, computed by the checker from a type's structure (me
 - **M2:** `صفة عداد: مشترك { … }` requires the marker of every implementor: its object is formed only from a type that satisfies it, and satisfies it itself.
 - **M3:** an unmet bound (`[ت: مبعوت]`) names what blocked it (`not-thread-safe`): "type «خلية» is not «مبعوت»: it contains «*ص٦٤»", and "this closure is not «مبعوت»: it captures «عدّاد» by mutable reference".
 - In the library: `ذرّيات.ذرّي[ت]` is always sendable and shareable, `حلقة[ت]` and `معدن.قفل_دوّار[ت]` when `ت: مبعوت`.
+- **H1:** a library function that may sleep carries `@بيستنى` (library-only), and an `@نداء(مقاطعة)` handler that reaches one through resolved calls is refused ("this interrupt handler reaches «…» — which waits", `waits-in-interrupt`). Calls through function pointers are not seen.
 
 ## 22. Gender policy
 
