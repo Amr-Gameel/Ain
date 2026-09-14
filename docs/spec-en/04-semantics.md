@@ -466,7 +466,7 @@ Nothing in the language. What a kernel needs to take a lock arrives in **stage 1
 - **A1:** `ت` is an integer up to 64 bits (`ط٨…ط٦٤ ص٨…ص٦٤ مقاس فرق`), `منطقي` or a pointer; not a float, `حرف` or a struct. `@ذرّي_زوّد` takes integers only. `م` may be `*ثابت ت` for `@ذرّي_اقرا` only. The error is "type mismatch".
 - **A3:** what C11 leaves undefined is a compile error: a read takes `مرتاح اكتساب متتابع`, a write `مرتاح إطلاق متتابع`, the other three all five.
 - **A4:** `@ذرّي_بدّل_لو` is strong: it succeeded when the result `==` `قديم`. A spurious LL/SC failure is retried inside the loop and never escapes.
-- **A5:** the cell is at its natural alignment (which is why the C backend aligns every byte buffer to 16).
+- **A5:** the cell is at its natural alignment (which is why the C backend aligns every byte buffer to 16), and under `عتاد` `@حجم(ت)` does not exceed the descriptor's `أكبر_ذرّية` ("the cell is wider than `أكبر_ذرّية`", `not-on-target`). The `مقاطعات` and `قفل_عتاد` methods refuse by name at every reached atomic until the first board.
 - The addition wraps (C11); there is no overflow trap.
 - **Lowering:** on arm64 read and write are one instruction (`ldr`/`ldar`, `str`/`stlr`), the rest an `ldxr|ldaxr` … `stxr|stlxr` … `cbnz` loop (acquire → `ldaxr`, release → `stlxr`), and a failed compare-and-swap ends in `clrex`. On x64: `mov`, `xchg` for a sequential write, `lock xadd`, `xchg`, `lock cmpxchg`. In C: `__sync_lock_test_and_set`, `__sync_fetch_and_add`, `__sync_val_compare_and_swap`, inlined with no helper symbols.
 - The library: `هات ذرّيات` — `ذرّي[ت]` (sequential default, twins named by ordering, `خام()`), `علم`, `حلقة[ت]` (part 7).
@@ -491,7 +491,7 @@ There is no text-skipping conditional compilation: **every alternative is checke
 
 ### 23.1 The descriptor and module `هدف`
 
-A compilation runs under one **target descriptor**: name, machine (`أرم٦٤ س٦٤ أرم٣٢ ريسك٣٢ واسم٣٢`), system (`ويندوز لينكس ماك من_غير_نظام`), backend (`أصلية سي`), format, pointer width and capabilities. It is built from a built-in name (`--هدف لينكس-x64`) or a `.هدف` file (`key = value` lines; an unknown key is an error), and `عين أهداف` lists them. `--من_غير_نظام`/`--خام` set `النظام = من_غير_نظام`.
+A compilation runs under one **target descriptor**: name, machine (`أرم٦٤ س٦٤ أرم٣٢ ريسك٣٢ واسم٣٢`), system (`ويندوز لينكس ماك من_غير_نظام`), backend (`أصلية سي`), format, pointer width and capabilities. It is built from a built-in name (`--هدف لينكس-x64`) or a `.هدف` file (`key = value` lines; an unknown key is an error), and `عين أهداف` lists them. `--من_غير_نظام`/`--خام` set `النظام = من_غير_نظام`. The atomics method (`ذرّيات = عتاد | مقاطعات | قفل_عتاد`) is a descriptor key derived from `أكبر_ذرّية` and `الأنوية` when not stated, and is set by `ذرّيات = "…"` in `عين.حزمة` or `--ذرّيات <method>` over it; `مقاطعات` with `الأنوية ≠ 1` or `عتاد` with `أكبر_ذرّية = 0` is an error (§21.1).
 
 `هات هدف` brings in the library module holding the closed unions (`آلة`, `نظام_تشغيل`, `خلفية`, `طرف`) and value-less `@مدمج` constants: `الآلة`, `النظام`, `الخلفية`, `الطرف`, the **positive** capabilities `فيه_نظام فيه_ملفات فيه_جهاز_خرج فيه_استيراد فيه_تجميع فيه_مقاطعات فيه_عشري…`, and `عرض_المؤشر = @حجم(مقاس)`. The compiler fills each value **by name**; when library and compiler disagree (a missing variant, a wrong type, an unknown name) the build fails **at the declaration**. Ask for the capability, not the name, unless the name is what you mean.
 

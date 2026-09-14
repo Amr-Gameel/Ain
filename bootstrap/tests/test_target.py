@@ -177,6 +177,96 @@ class DescriptorFiles(_Compiler):
         self._refused("الآلة = أرم٦٤\nالنظام = من_غير_نظام\nالخلفية = أصلية\nالصيغة = خام\nفيه_نظام = صح\n",
                       "«فيه_نظام» لازم يطابق «النظام»")
 
+    # ── W-3 (خطة-الخيوط.md §١٫٢): طريقة الذرّيات ──
+
+    def test_interrupts_method_needs_one_core(self) -> None:
+        self._refused("الآلة = أرم٦٤\nالنظام = ويندوز\nالخلفية = أصلية\nالصيغة = بي_إي\nذرّيات = مقاطعات\n",
+                      "«ذرّيات = مقاطعات» محتاجة «الأنوية = 1»")
+
+    def test_hardware_method_needs_an_atomic_width(self) -> None:
+        self._refused("الآلة = أرم٦٤\nالنظام = ويندوز\nالخلفية = أصلية\nالصيغة = بي_إي\n"
+                      "أكبر_ذرّية = 0\nذرّيات = عتاد\n", "«ذرّيات = عتاد» محتاجة «أكبر_ذرّية» أكبر من صفر")
+
+    def test_bad_atomics_values(self) -> None:
+        self._refused("الآلة = أرم٦٤\nذرّيات = سريعة\n", "«ذرّيات» واحدة من «عتاد مقاطعات قفل_عتاد»، مش: «سريعة»")
+        self._refused("الآلة = أرم٦٤\nأكبر_ذرّية = 3\n", "«أكبر_ذرّية» واحد من «0 1 2 4 8»، مش: «3»")
+
+    def test_the_atomics_flag_is_checked_against_the_target(self) -> None:
+        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY0, "--ذرّيات", "مقاطعات")
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("خطأ: «ذرّيات = مقاطعات» محتاجة «الأنوية = 1»", err)
+        self.assertIn("(الهدف arm64)", err)
+        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY0, "--ذرّيات", "ريشة")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("«--ذرّيات» واحدة من «عتاد مقاطعات قفل_عتاد»، مش: «ريشة»",
+                      done.stderr.decode("utf-8", "replace"))
+
+    def test_the_package_manifest_sets_the_method(self) -> None:
+        assert self._tmp
+        root = os.path.join(self._tmp.name, "حزمة_ذرّيات")
+        os.makedirs(root, exist_ok=True)
+        with open(os.path.join(root, "عين.حزمة"), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('اسم = "تجربة"\nذرّيات = "مقاطعات"\n')
+        entry = os.path.join(root, "ابدأ.عين")
+        with open(entry, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('دالة ابدأ() { اطبع("أهلا") }\n')
+        done = self.ain("ابني", entry, "--مكتبة", LIBRARY, "--ناتج", os.path.join(root, "o.exe"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("«ذرّيات = مقاطعات» محتاجة «الأنوية = 1»", err)
+        # والخيار فوق الحزمة.
+        done = self.ain("ابني", entry, "--مكتبة", LIBRARY, "--ذرّيات", "عتاد", "--ناتج", os.path.join(root, "o.exe"))
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+
+    def _atomic_program(self) -> str:
+        assert self._tmp
+        path = os.path.join(self._tmp.name, "ذرّي.عين")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("دالة ابدأ() {\n    حط س: ط٦٤ = ٠\n    حط ص: ط٣٢ = ٠\n    على مسؤوليتي {\n"
+                         "        خلي م = &س زي *ط٦٤\n        خلي مص = &ص زي *ط٣٢\n"
+                         "        _ = @ذرّي_زوّد(مص، ١، متتابع)\n        _ = @ذرّي_زوّد(م، ١، متتابع)\n"
+                         "    }\n    اطبع(\"{س} {ص}\")\n}\n")
+        return path
+
+    def _descriptor(self, name: str, extra: str) -> str:
+        assert self._tmp
+        path = os.path.join(self._tmp.name, name + ".هدف")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("الآلة = أرم٦٤\nالنظام = ويندوز\nالخلفية = أصلية\nالصيغة = بي_إي\n" + extra)
+        return path
+
+    def test_a5_the_cell_fits_the_widest_atomic(self) -> None:
+        assert self._tmp
+        narrow = self._descriptor("ضيق", "أكبر_ذرّية = 4\n")
+        done = self.ain("ابني", self._atomic_program(), "--مكتبة", LIBRARY, "--هدف", narrow,
+                        "--ناتج", os.path.join(self._tmp.name, "ضيق.exe"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        errors = [ln for ln in err.splitlines() if ": خطأ: " in ln]
+        self.assertEqual(len(errors), 1, err)   # الـط٣٢ عدّت، والـط٦٤ لأ
+        self.assertIn(":8:13: خطأ: «ذرّي_زوّد» مش متاحة على الهدف ده (ضيق): الخلية أعرض من «أكبر_ذرّية»", errors[0])
+
+    def test_methods_without_lowering_refuse_by_name(self) -> None:
+        assert self._tmp
+        one = self._descriptor("نواة_واحدة", "الأنوية = 1\nذرّيات = مقاطعات\n")
+        done = self.ain("ابني", self._atomic_program(), "--مكتبة", LIBRARY, "--هدف", one,
+                        "--ناتج", os.path.join(self._tmp.name, "واحدة.exe"))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, err)
+        self.assertIn("الذرّيات بطريقة «مقاطعات» لسه ما اتعملتش — بتنزل مع أول لوحة", err)
+        # ومن غير ذرّيات، نفس الوصف بيبني عادي.
+        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY, "--هدف", one, "--ناتج", os.path.join(self._tmp.name, "و.exe"))
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+
+    def test_the_c_header_names_the_method(self) -> None:
+        assert self._tmp
+        out = os.path.join(self._tmp.name, "طريقة.c")
+        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY, "--هدف", "سي", "--ناتج", out)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        with open(out, encoding="utf-8") as handle:
+            self.assertEqual(handle.read().splitlines()[1], "/* ذرّيات: عتاد */")
+
     def test_not_a_name_nor_a_file(self) -> None:
         done = self.ain("ابني", HELLO, "--هدف", "طير")
         self.assertEqual(done.returncode, 2)
