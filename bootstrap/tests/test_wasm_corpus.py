@@ -53,13 +53,14 @@ ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 HOST = os.path.join(HERE, "c32", "wasi_host.mjs")
 HOOKS_HOST = os.path.join(HERE, "c32", "wasm_host.mjs")
+ADDON_HOST = os.path.join(HERE, "c32", "wasm_addon.mjs")
 VALIDATE = os.path.join(HERE, "c32", "wasm_validate.mjs")
 ROW = "واسم٣٢"
 BUILD_TIMEOUT = 600.0
 RUN_TIMEOUT = 60.0
 
 #: (programs, suites) that must agree; raise as slices land.
-FLOORS = (55, 93)
+FLOORS = (55, 95)
 #: EXPECTED_32 entries that are about the 32-bit layout (the rest were about having no OS).
 LAYOUT_ONLY = ("28_pointers", "صفات/05_تطبيق_عام")
 
@@ -187,16 +188,34 @@ class NativeWasm32(unittest.TestCase):
         self.assertEqual(ran.stdout, "من غير نظام 42\n".encode("utf-8"))
         self.assertTrue(ran.stderr.decode("utf-8").endswith("خلاص\n"), ran.stderr)
 
+    def test_an_addon_exports_its_functions_to_node(self) -> None:
+        """إضافة: وحدة من غير «ابدأ» (من غير نظام)، و«@تصدير» بتطلع دوال بأنواع JavaScript."""
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "إضافة.عين")
+        module = os.path.join(self._tmp.name, "إضافة.wasm")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('@تصدير @اسم("اجمع")\nدالة اجمع_ص٣٢(أ: ص٣٢، ب: ص٣٢): ص٣٢ = أ + ب\n\n'
+                         '@تصدير @اسم("مربع")\nدالة مربع(س: ط٦٤): ط٦٤ = س * س\n\n'
+                         '@تصدير @اسم("قول")\nدالة قول(ن: ط٨) {\n    اطبع("إضافة عين {ن}")\n}\n')
+        done = subprocess.run([self._exe, "ابني", source, "--مكتبة", LIBRARY, "--هدف", ROW, "--من_غير_نظام",
+                               "--ناتج", module], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        for args, expected in ((["اجمع", "3", "4"], "7\n"), (["اجمع", "-5", "2"], "-3\n"),
+                               (["مربع", "12"], "144\n"), (["قول", "200"], "إضافة عين 200\n")):
+            ran = subprocess.run(["node", ADDON_HOST, module, *args], capture_output=True, timeout=RUN_TIMEOUT)
+            self.assertEqual((ran.returncode, ran.stdout.decode("utf-8").replace("\r\n", "\n")), (0, expected),
+                             ran.stderr.decode("utf-8", "replace"))
+
     def test_an_unsupported_construct_is_refused_by_name(self) -> None:
-        """«@تصدير» على دالة: رفض بسطر بيسمّيها، ومفيش ملف بيطلع."""
+        """«@قسم» على دالة (مالهاش معنى في وحدة واسم): رفض بسطر بيسمّيها، ومفيش ملف بيطلع."""
         assert self._tmp
         source = os.path.join(self._tmp.name, "تصدير.عين")
         out = os.path.join(self._tmp.name, "تصدير.wasm")
         with open(source, "w", encoding="utf-8") as handle:
-            handle.write('@تصدير\nدالة بره_() { }\n\ndالة ابدأ() { }\n'.replace("dالة", "دالة"))
+            handle.write('@قسم(".nas2")\nدالة ف() { }\n\nدالة ابدأ() {\n    ف()\n}\n')
         ok, err = self.build(source, ROW, out)
         self.assertFalse(ok)
-        self.assertIn("خطأ: واسم: دالة مصدّرة (@تصدير)", err)
+        self.assertIn("خطأ: واسم: دالة في قسم مسمّى (@قسم)", err)
 
 
 if __name__ == "__main__":
