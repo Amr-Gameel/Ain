@@ -59,6 +59,7 @@ _ERROR_LINE = re.compile(r": خطأ: ")
 #: The checker's messages, by the ``Diagnostic.code`` they carry.  Every entry
 #: is a **prefix-free** substring of the rendered message.
 MESSAGE_CODES: list[tuple[str, str]] = [
+    ("parent-marker-missing", " بتطلبها من كل اللي بيطبّقها"),
     ("not-thread-safe", " مش «مبعوت»"),
     ("not-thread-safe", " مش «مشترك»"),
     ("not-thread-safe", " مش «مستقل»"),

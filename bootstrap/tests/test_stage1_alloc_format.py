@@ -85,6 +85,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("precision-too-large", "الدقة كبيرة أوي"),
     ("not-in-subset", " مش موجود في عين-٠"),
     ("missing-method", "التطبيق ده ناقصه من "),
+    ("parent-marker-missing", " بتطلبها من كل اللي بيطبّقها"),
     ("lex", "إزاحته أقل من إزاحة"),
     ("type mismatch", "النوع مش مظبوط"),
 ]
