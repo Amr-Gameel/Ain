@@ -86,6 +86,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("type mismatch", "(type mismatch)"),
     ("unknown-identifier", "مش عارف الاسم "),
     ("unimplemented", ": لسه ما اتعملش"),
+    ("wrong-type-arg-count", " نوع، وانت مديها "),
 ]
 
 
