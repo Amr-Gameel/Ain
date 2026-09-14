@@ -41,6 +41,15 @@ Plus two families that the three paths cannot express:
 ``test_the_harness_catches_wrong_values`` mutates two expected literals and
 checks that exactly those two failures are reported -- a green run from a
 harness that cannot fail would prove nothing.
+
+Linux (M15 W-10)
+----------------
+The same shapes, with the C side as ``libabi_c.so`` (clang, ``-nostdlib``, output
+through a two-line ``write`` syscall stub) and the عين side a dynamic ELF image
+importing it (W-9).  An executable exports nothing, so C cannot look عين up by
+name: عين hands every ``ain_*`` function to C through ``c_set_*`` setters first
+-- the same values, just delivered as pointers.  x86-64 (SysV) runs on
+``ainbox``; arm64 (AAPCS64, whose varargs follow the fixed rules) runs under WSL.
 """
 
 from __future__ import annotations
@@ -355,9 +364,15 @@ def bump(t: Scalar, v):
 SIDE_AIN, SIDE_C = 1, 2
 
 
-def generate(mutate: "set[tuple[str, int, int]] | None" = None) -> "tuple[str, str, list]":
-    """(مصدر عين، مصدر سي، الأشكال). ``mutate``: {(الجهة، الشكل، الورقة)}."""
+def generate(mutate: "set[tuple[str, int, int]] | None" = None,
+             platform: str = "windows") -> "tuple[str, str, list]":
+    """(مصدر عين، مصدر سي، الأشكال). ``mutate``: {(الجهة، الشكل، الورقة)}.
+
+    ``platform``: ``windows`` (DLL و``GetProcAddress``) أو ``linux`` (``.so`` ومحدّدات ``c_set_*``).
+    """
     mutate = mutate or set()
+    linux = platform == "linux"
+    EXP = '__attribute__((visibility("default")))' if linux else "__declspec(dllexport)"
     all_shapes = shapes()
     structs: list[Struct] = []
 
@@ -398,17 +413,43 @@ def generate(mutate: "set[tuple[str, int, int]] | None" = None) -> "tuple[str, s
     C.append("typedef signed char i8; typedef short i16; typedef int i32; typedef long long i64;")
     C.append("typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32;")
     C.append("typedef unsigned long long u64; typedef void *HANDLE;")
-    C.append("__declspec(dllimport) HANDLE __stdcall GetModuleHandleW(const unsigned short *);")
-    C.append("__declspec(dllimport) void *__stdcall GetProcAddress(HANDLE, const char *);")
-    C.append("__declspec(dllimport) HANDLE __stdcall GetStdHandle(u32);")
-    C.append("__declspec(dllimport) int __stdcall WriteFile(HANDLE, const void *, u32, u32 *, void *);")
-    C.append(r"""
+    if linux:
+        C.append(r"""
+#if defined(__x86_64__)
+__asm__(".text\n.globl ain_sys_write\nain_sys_write:\n mov $1, %eax\n syscall\n ret\n");
+#elif defined(__aarch64__)
+__asm__(".text\n.globl ain_sys_write\nain_sys_write:\n mov x8, #64\n svc #0\n ret\n");
+#endif
+long ain_sys_write(long fd, const char *p, long n);
+void *memcpy(void *d, const void *s, unsigned long n) {
+    unsigned char *a = d; const unsigned char *b = s;
+    while (n--) *a++ = *b++;
+    return d;
+}
+void *memset(void *d, int c, unsigned long n) {
+    unsigned char *a = d;
+    while (n--) *a++ = (unsigned char)c;
+    return d;
+}
+static int fails, path;
+static void put(const char *s) {
+    const char *e = s;
+    while (*e) e++;
+    ain_sys_write(1, s, e - s);
+}""")
+    else:
+        C.append("__declspec(dllimport) HANDLE __stdcall GetModuleHandleW(const unsigned short *);")
+        C.append("__declspec(dllimport) void *__stdcall GetProcAddress(HANDLE, const char *);")
+        C.append("__declspec(dllimport) HANDLE __stdcall GetStdHandle(u32);")
+        C.append("__declspec(dllimport) int __stdcall WriteFile(HANDLE, const void *, u32, u32 *, void *);")
+        C.append(r"""
 static int fails, path;
 static void put(const char *s) {
     u32 n = 0; const char *e = s;
     while (*e) e++;
     WriteFile(GetStdHandle((u32)-11), s, (u32)(e - s), &n, 0);
-}
+}""")
+    C.append(r"""
 static void putn(i64 v) {
     char b[24]; int i = 23; u64 u = v < 0 ? 0 - (u64)v : (u64)v;
     b[i] = 0;
@@ -416,14 +457,14 @@ static void putn(i64 v) {
     if (v < 0) b[--i] = '-';
     put(b + i);
 }
-__declspec(dllexport) void c_fail(i32 side, i32 p, i32 shape, i32 leaf) {
+EXPORT void c_fail(i32 side, i32 p, i32 shape, i32 leaf) {
     fails++;
     put("ABI-FAIL side="); putn(side); put(" path="); putn(p);
     put(" shape="); putn(shape); put(" leaf="); putn(leaf); put("\n");
 }
-__declspec(dllexport) i32 c_fails(void) { return fails; }
-__declspec(dllexport) void c_path(i32 p) { path = p; }
-""")
+EXPORT i32 c_fails(void) { return fails; }
+EXPORT void c_path(i32 p) { path = p; }
+""".replace("EXPORT", EXP))
     for t in structs:
         body = []
         for i, f in enumerate(t.fields):
@@ -442,6 +483,7 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
     ]
     ain_calls: list[str] = []      # جوه `ابدأ`، مسار ٢
     c_calls: list[str] = []        # جوه `c_call_ain`
+    setters: list[str] = []        # لينكس: جوه `ابدأ` قبل `نادي_عين`
 
     def expected(side: str, s, leaf: int, t: Scalar, v):
         return bump(t, v) if (side, s.index, leaf) in mutate else v
@@ -478,7 +520,7 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
 
             if s.varargs:
                 # C: بيقرا بـva_arg بالترقيات.
-                C.append("__declspec(dllexport) %s c_v%d(%s, ...) {" % (ret_c, n, ", ".join(p_c)))
+                C.append("%s %s c_v%d(%s, ...) {" % (EXP, ret_c, n, ", ".join(p_c)))
                 C.append("    va_list ap;")
                 C.append("    va_start(ap, a%d);" % (len(s.params) - 1))
                 C += c_checks(s, "c-arg", arg_leaves, "    ", "path")
@@ -507,7 +549,8 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
                 continue
 
             # ── عين: المصدّرة (مسار ١)، والمستوردة، والمنادي بمؤشر (مسار ٣) ──
-            A.append('@تصدير @اسم("ain_s%d")' % n)
+            if not linux:
+                A.append('@تصدير @اسم("ain_s%d")' % n)
             A.append("دالة عين_ش_%s(%s)%s {" % (ar(n), "، ".join(p_ain), ret_ain))
             A.append("    على مسؤوليتي {")
             A += ain_checks(s, "ain-arg", 1, arg_leaves, "        ")
@@ -524,7 +567,8 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
                 if kind == "s":
                     A.append("دالة جرّب_%s() {" % ar(n))
                 else:
-                    A.append('@تصدير @اسم("ain_p%d")' % n)
+                    if not linux:
+                        A.append('@تصدير @اسم("ain_p%d")' % n)
                     A.append("دالة عين_مؤشر_%s(ف: %s) {" % (ar(n), fn_type))
                 A.append("    على مسؤوليتي {")
                 if s.ret:
@@ -537,8 +581,8 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
             ain_calls.append("    جرّب_%s()" % ar(n))
 
             # ── سي: المستوردة (مسار ٢ و٣)، والمنادي (مسار ١) ──
-            C.append("__declspec(dllexport) %s c_s%d(%s) {"
-                     % (ret_c, n, ", ".join(p_c) if p_c else "void"))
+            C.append("%s %s c_s%d(%s) {"
+                     % (EXP, ret_c, n, ", ".join(p_c) if p_c else "void"))
             C += c_checks(s, "c-arg", arg_leaves, "    ", "path")
             if s.ret:
                 C.append("    return %s;" % c_lit(s.ret, s.ret_value))
@@ -546,10 +590,21 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
             sig = "%s (*)(%s)" % (ret_c, ", ".join(t.c if not isinstance(t, Array) else "?"
                                                      for t in s.params) or "void")
             c_calls.append("    {")
-            c_calls.append("        %s (*f)(%s) = (%s)GetProcAddress(m, \"ain_s%d\");"
-                           % (ret_c, ", ".join(t.c for t in s.params) or "void", sig, n))
-            c_calls.append("        void (*g)(%s) = (void (*)(%s))GetProcAddress(m, \"ain_p%d\");"
-                           % (sig, sig, n))
+            params_c = ", ".join(t.c for t in s.params) or "void"
+            if linux:
+                C.append("static %s (*F_s%d)(%s); static void (*G_p%d)(%s);" % (ret_c, n, params_c, n, sig))
+                C.append("%s void c_set_s%d(%s (*f)(%s), void (*g)(%s)) { F_s%d = f; G_p%d = g; }"
+                         % (EXP, n, ret_c, params_c, sig, n, n))
+                imports.append('    @اسم("c_set_s%d") @آمن دالة سي_ضبط_ش_%s(ف: %s، ج: دالة(%s))'
+                               % (n, ar(n), fn_type, fn_type))
+                setters.append("    سي_ضبط_ش_%s(عين_ش_%s، عين_مؤشر_%s)" % (ar(n), ar(n), ar(n)))
+                c_calls.append("        %s (*f)(%s) = F_s%d;" % (ret_c, params_c, n))
+                c_calls.append("        void (*g)(%s) = G_p%d;" % (sig, n))
+            else:
+                c_calls.append("        %s (*f)(%s) = (%s)GetProcAddress(m, \"ain_s%d\");"
+                               % (ret_c, params_c, sig, n))
+                c_calls.append("        void (*g)(%s) = (void (*)(%s))GetProcAddress(m, \"ain_p%d\");"
+                               % (sig, sig, n))
             c_calls.append("        if (!f || !g) c_fail(%d, 0, %d, -1);" % (SIDE_C, n))
             c_calls.append("        else {")
             c_calls.append("            path = 1;")
@@ -564,7 +619,8 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
             c_calls.append("    }")
 
         elif isinstance(s, DirtyArgs):
-            A.append('@تصدير @اسم("ain_d%d")' % n)
+            if not linux:
+                A.append('@تصدير @اسم("ain_d%d")' % n)
             A.append("دالة عين_وسخ_%s(%s) {" % (ar(n), "، ".join(
                 "م%s: %s" % (ar(i), t.ain) for i, t in enumerate(s.types))))
             for i, (t, v) in enumerate(zip(s.types, s.expected)):
@@ -581,14 +637,22 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
             A.append("}")
             params = ", ".join(["u64"] * len(s.types))
             c_calls.append("    {")
-            c_calls.append("        void (*f)(%s) = (void (*)(%s))GetProcAddress(m, \"ain_d%d\");"
-                           % (params, params, n))
+            if linux:
+                C.append("static void (*F_d%d)(%s);" % (n, params))
+                C.append("%s void c_set_d%d(void (*f)(%s)) { F_d%d = f; }" % (EXP, n, params, n))
+                imports.append('    @اسم("c_set_d%d") @آمن دالة سي_ضبط_وسخ_%s(ف: دالة(%s))'
+                               % (n, ar(n), "، ".join(t.ain for t in s.types)))
+                setters.append("    سي_ضبط_وسخ_%s(عين_وسخ_%s)" % (ar(n), ar(n)))
+                c_calls.append("        void (*f)(%s) = F_d%d;" % (params, n))
+            else:
+                c_calls.append("        void (*f)(%s) = (void (*)(%s))GetProcAddress(m, \"ain_d%d\");"
+                               % (params, params, n))
             c_calls.append("        if (!f) c_fail(%d, 0, %d, -1); else f(%s);"
                            % (SIDE_C, n, ", ".join("0x%xULL" % r for r in s.raws)))
             c_calls.append("    }")
 
         elif isinstance(s, DirtyRet):
-            C.append("__declspec(dllexport) u64 c_r%d(void) { return 0x%xULL; }" % (n, s.raw))
+            C.append("%s u64 c_r%d(void) { return 0x%xULL; }" % (EXP, n, s.raw))
             imports.append('    @اسم("c_r%d") @آمن دالة سي_وسخ_%s(): %s' % (n, ar(n), s.t.ain))
             e = bump(s.t, s.expected) if ("ain-ret", n, 0) in mutate else s.expected
             for kind, path in (("s", 2), ("p", 3)):
@@ -596,7 +660,8 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
                     A.append("دالة جرّب_%s() {" % ar(n))
                     A.append("    خلي ر = سي_وسخ_%s()" % ar(n))
                 else:
-                    A.append('@تصدير @اسم("ain_q%d")' % n)
+                    if not linux:
+                        A.append('@تصدير @اسم("ain_q%d")' % n)
                     A.append("دالة عين_وسخ_مؤشر_%s(ف: دالة(): %s) {" % (ar(n), s.t.ain))
                     A.append("    خلي ر = ف()")
                 A.append("    لو ر ≠ %s { فشل(١، %s، %s، ٠) }" % (ain_lit(s.t, e), ar(path), ar(n)))
@@ -610,24 +675,34 @@ __declspec(dllexport) void c_path(i32 p) { path = p; }
                 A.append("}")
             ain_calls.append("    جرّب_%s()" % ar(n))
             c_calls.append("    {")
-            c_calls.append("        void (*g)(u64 (*)(void)) = (void (*)(u64 (*)(void)))"
-                           "GetProcAddress(m, \"ain_q%d\");" % n)
+            if linux:
+                C.append("static void (*G_q%d)(u64 (*)(void));" % n)
+                C.append("%s void c_set_q%d(void (*g)(u64 (*)(void))) { G_q%d = g; }" % (EXP, n, n))
+                imports.append('    @اسم("c_set_q%d") @آمن دالة سي_ضبط_وسخ_مؤشر_%s(ف: دالة(دالة(): %s))'
+                               % (n, ar(n), s.t.ain))
+                setters.append("    سي_ضبط_وسخ_مؤشر_%s(عين_وسخ_مؤشر_%s)" % (ar(n), ar(n)))
+                c_calls.append("        void (*g)(u64 (*)(void)) = G_q%d;" % n)
+            else:
+                c_calls.append("        void (*g)(u64 (*)(void)) = (void (*)(u64 (*)(void)))"
+                               "GetProcAddress(m, \"ain_q%d\");" % n)
             c_calls.append("        path = 3;")
             c_calls.append("        if (!g) c_fail(%d, 0, %d, -1); else g(c_r%d);" % (SIDE_C, n, n))
             c_calls.append("    }")
 
-    C.append("__declspec(dllexport) void c_call_ain(void) {")
-    C.append("    HANDLE m = GetModuleHandleW(0);")
+    C.append("%s void c_call_ain(void) {" % EXP)
+    if not linux:
+        C.append("    HANDLE m = GetModuleHandleW(0);")
     C += c_calls
     C.append("}")
 
-    A.append('بره "abi_c" {')
+    A.append('بره "libabi_c.so" {' if linux else 'بره "abi_c" {')
     A += imports
     A.append("}")
     A.append("")
     A.append("دالة ابدأ() {")
     A.append("    حدد_المسار(٢)")
     A += ain_calls
+    A += setters
     A.append("    نادي_عين()")
     A.append("    خلي عدد = عدد_الأغلاط()")
     A.append("    لو عدد == ٠ {")
@@ -737,6 +812,109 @@ class AbiHarness(unittest.TestCase):
         ])
         self.assertEqual(got, want, out[-3000:])
         self.assertIn("ABI-FAILED %d" % len(want), out)
+
+
+LINUX_CLANG = {"لينكس-x64": "x86_64-linux-gnu", "لينكس-arm64": "aarch64-linux-gnu"}
+
+
+@unittest.skipIf(shutil.which("clang") is None, "مفيش clang — هو الحَكَم بتاع الـABI")
+@unittest.skipUnless(sys.platform == "win32", "المترجم والـ.so بيتبنوا هنا وبيشتغلوا على لينكس")
+class LinuxAbiHarness(unittest.TestCase):
+    """نفس الأشكال على لينكس: SysV على ``ainbox``، وAAPCS64 تحت WSL (M15 W-10)."""
+
+    maxDiff = None
+    _tmp = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-abi-linux-", ignore_cleanup_errors=True)
+        cls.compiler = os.path.join(cls._tmp.name, "عين.exe")
+        ok, text = stage0_build(ENTRY, cls.compiler)
+        if not ok:
+            raise AssertionError("المترجم مش بيتبني:\n%s" % text[:4000])
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def _build(self, target: str, name: str, mutate=None) -> "tuple[str, list]":
+        d = os.path.join(self._tmp.name, name)
+        os.makedirs(d, exist_ok=True)
+        ain_src, c_src, all_shapes = generate(mutate, "linux")
+        ain_path = os.path.join(d, "abi.عين")
+        c_path = os.path.join(d, "abi_c.c")
+        with open(ain_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(ain_src)
+        with open(c_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(c_src)
+        so = os.path.join(d, "libabi_c.so")
+        cc = subprocess.run(
+            ["clang", "--target=" + LINUX_CLANG[target], "-O2", "-shared", "-nostdlib", "-fPIC",
+             "-ffreestanding", "-fno-builtin", "-fno-sanitize=undefined", "-fuse-ld=lld",
+             c_path, "-o", so], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertTrue(os.path.exists(so), cc.stderr.decode("utf-8", "replace")[-3000:])
+        exe = os.path.join(d, "abi")
+        b = subprocess.run([self.compiler, "ابني", ain_path, "--مكتبة", LIBRARY, "--هدف", target,
+                            "--ناتج", exe], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertTrue(os.path.exists(exe), b.stderr.decode("utf-8", "replace")[-3000:])
+        return d, all_shapes
+
+    def _run_x64(self, d: str) -> str:
+        from test_linux_corpus import X64_HOST, ssh_available
+        if not ssh_available(X64_HOST):
+            self.skipTest("مفيش لينكس x86-64 على «%s»" % X64_HOST)
+        remote = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", X64_HOST, "mktemp -d"],
+                                capture_output=True, timeout=60).stdout.decode().strip()
+        self.assertTrue(remote.startswith("/"))
+        try:
+            up = subprocess.run(["scp", "-q", "-o", "BatchMode=yes", os.path.join(d, "abi"),
+                                 os.path.join(d, "libabi_c.so"), "%s:%s/" % (X64_HOST, remote)],
+                                capture_output=True, timeout=120)
+            self.assertEqual(up.returncode, 0, up.stderr.decode("utf-8", "replace"))
+            r = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", X64_HOST,
+                                "cd %s && chmod +x abi && LD_LIBRARY_PATH=. ./abi; echo rc=$?" % remote],
+                               capture_output=True, timeout=RUN_TIMEOUT)
+            return r.stdout.decode("utf-8", "replace")
+        finally:
+            subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", X64_HOST, "rm -rf %s" % remote],
+                           capture_output=True, timeout=60)
+
+    def _run_arm64(self, d: str) -> str:
+        from test_elf_smoke import wsl, wsl_available, wsl_path
+        if not wsl_available():
+            self.skipTest("مفيش WSL arm64")
+        r = wsl("t=$(mktemp -d) && cp '%s/abi' '%s/libabi_c.so' \"$t\" && cd \"$t\" && chmod +x abi && "
+                "LD_LIBRARY_PATH=. ./abi; echo rc=$?; cd / && rm -rf \"$t\"" % (wsl_path(d), wsl_path(d)))
+        return r.stdout.decode("utf-8", "replace")
+
+    def _assert_clean(self, target: str, run) -> None:
+        d, all_shapes = self._build(target, target)
+        out = run(d)
+        fails = FAIL_LINE.findall(out)
+        rows = AbiHarness._describe(self, all_shapes, out)
+        self.assertEqual(rows, [], out[-3000:])
+        self.assertIn("ABI-OK %d" % len(all_shapes), out)
+        self.assertIn("rc=0", out)
+        self.assertEqual(fails, [])
+
+    def test_linux_x64_sysv(self) -> None:
+        self._assert_clean("لينكس-x64", self._run_x64)
+
+    def test_linux_arm64_aapcs64(self) -> None:
+        self._assert_clean("لينكس-arm64", self._run_arm64)
+
+    def test_the_linux_harness_catches_wrong_values(self) -> None:
+        all_shapes = shapes()
+        struct_shape = next(s for s in all_shapes
+                            if isinstance(s, Shape) and isinstance(s.ret, Struct)
+                            and not s.varargs and len(s.params) > 3)
+        mutate = {("c-arg", struct_shape.index, 2)}
+        d, _ = self._build("لينكس-x64", "mutated", mutate)
+        out = self._run_x64(d)
+        got = sorted((int(a), int(b), int(c), int(e)) for a, b, c, e in FAIL_LINE.findall(out))
+        self.assertEqual(got, [(SIDE_C, 2, struct_shape.index, 2), (SIDE_C, 3, struct_shape.index, 2)],
+                         out[-3000:])
 
 
 if __name__ == "__main__":

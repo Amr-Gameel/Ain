@@ -8,7 +8,7 @@
 3. ``@محلي_للخيط`` في صورة ديناميكية: المحمّل هو اللي بيعمل الكتلة من ``PT_TLS`` وبيحط
    مؤشر الخيط، و``libc`` نفسها عايشة عليه (``errno`` بعد ``close(999)`` = ``EBADF``).
 4. برنامج من غير ``بره`` لسه من غير ``PT_INTERP`` ولا ``PT_DYNAMIC``.
-5. لينكس x64: الاستيراد مستني SysV (W-10)، والرفض بالاسم بدل نداء برجيسترات غلط.
+5. لينكس x64 على ``ainbox`` باصطلاح SysV (W-10).
 """
 
 from __future__ import annotations
@@ -172,10 +172,27 @@ class ElfDynamic(unittest.TestCase):
                 self.assertNotIn(PT_INTERP, types)
                 self.assertNotIn(PT_DYNAMIC, types)
 
-    def test_linux_x64_import_waits_for_sysv_by_name(self) -> None:
+    def test_linux_x64_imports_libc_through_sysv(self) -> None:
+        """W-10: نفس البرنامج على x86-64 (SysV) على ``ainbox``."""
+        from test_linux_corpus import X64_HOST, ssh_available
+        if not ssh_available(X64_HOST):
+            self.skipTest("مفيش لينكس x86-64 على «%s»" % X64_HOST)
         image, err = self.build(LIBC, "libc-x64", "لينكس-x64")
-        self.assertIsNone(image, err)
-        self.assertIn("لينكس x64: «بره» مستنية اصطلاح SysV — «puts»", err)
+        self.assertIsNotNone(image, err)
+        assert self._tmp
+        path = os.path.join(self._tmp.name, "libc-x64")
+        remote = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", X64_HOST, "mktemp -d"],
+                                capture_output=True, timeout=60).stdout.decode().strip()
+        try:
+            subprocess.run(["scp", "-q", "-o", "BatchMode=yes", path, "%s:%s/p" % (X64_HOST, remote)],
+                           check=True, capture_output=True, timeout=120)
+            ran = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", X64_HOST,
+                                  "cd %s && chmod +x p && ./p" % remote], capture_output=True, timeout=60)
+        finally:
+            subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", X64_HOST, "rm -rf %s" % remote],
+                           capture_output=True, timeout=60)
+        self.assertEqual((ran.returncode, ran.stdout.decode("utf-8")), (0, "قبل\nأهلا من libc\nبعد صح صح\n"),
+                         ran.stderr.decode("utf-8", "replace"))
 
 
 if __name__ == "__main__":
