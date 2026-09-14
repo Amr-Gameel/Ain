@@ -47,7 +47,7 @@ TESTS = os.path.join(STAGE1, "اختبارات")
 #: The directory this module owns, and the floor under its size so a shrunken
 #: corpus is a failure rather than a pass.
 SUITE = "علامات"
-FLOOR = 14
+FLOOR = 15
 #: The **stage-1** library (decision D-13): the prelude traits live only here.
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SOURCE_EXTENSIONS = (".عين", ".ain")
@@ -226,6 +226,24 @@ class WaitsInInterrupt(unittest.TestCase):
                 handle.write("@بيستنى\nدالة س() { }\nدالة ابدأ() { س() }\n")
             done = subprocess.run([exe, "افحص", user, "--مكتبة", library], capture_output=True, timeout=BUILD_TIMEOUT)
             self.assertIn("«@بيستنى» مسموحة في المكتبة بس", done.stderr.decode("utf-8", "replace"))
+
+
+class SilentCopyOfSync(unittest.TestCase):
+    """M3ب: capturing a sync object by value warns (and still builds)."""
+
+    def test_copying_a_sync_object_warns_once(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ain-m3b-") as tmp:
+            exe = os.path.join(tmp, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            self.assertTrue(ok, text[:2000])
+            entry = os.path.join(TESTS, SUITE, "05_نسخ_كائن_تزامن.عين")
+            done = subprocess.run([exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", os.path.join(tmp, "o.exe")],
+                                  capture_output=True, timeout=BUILD_TIMEOUT)
+            err = done.stderr.decode("utf-8", "replace")
+            self.assertEqual(done.returncode, 0, err)
+            warnings = [ln for ln in err.splitlines() if ": تحذير: " in ln]
+            self.assertEqual(len(warnings), 1, err)
+            self.assertIn("بيتنسخ هنا — والنسخة كائن تزامن تاني مستقل", warnings[0])
 
 
 class Stage0StillRefuses(unittest.TestCase):
