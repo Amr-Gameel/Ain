@@ -471,6 +471,25 @@ Nothing in the language. What a kernel needs to take a lock arrives in **stage 1
 - **Lowering:** on arm64 read and write are one instruction (`ldr`/`ldar`, `str`/`stlr`), the rest an `ldxr|ldaxr` … `stxr|stlxr` … `cbnz` loop (acquire → `ldaxr`, release → `stlxr`), and a failed compare-and-swap ends in `clrex`. On x64: `mov`, `xchg` for a sequential write, `lock xadd`, `xchg`, `lock cmpxchg`. In C: `__sync_lock_test_and_set`, `__sync_fetch_and_add`, `__sync_val_compare_and_swap`, inlined with no helper symbols.
 - The library: `هات ذرّيات` — `ذرّي[ت]` (sequential default, twins named by ordering, `خام()`), `علم`, `حلقة[ت]` (part 7).
 
+### 21.2 Thread markers: `مبعوت`, `مشترك`, `مستقل` (خطة-الخيوط.md §1.5)
+
+Empty traits in the prelude, computed by the checker from a type's structure (memoised per type; a cycle through a struct assumes yes):
+
+| Type | `مبعوت` | `مشترك` | `مستقل` |
+|---|---|---|---|
+| scalars, `منطقي`, `حرف`, `نص`, function pointers | yes | yes | yes |
+| `*ت` | no | no | yes |
+| `&ت` | no | no | no |
+| `&ثابت ت`, `[]ثابت ت` | if `ت: مشترك` | if `ت: مشترك` | no |
+| `[]ت` | if `ت: مبعوت` | no | no |
+| arrays, optionals, results, structs, unions, closure environments | if every component | if every component | if every component |
+| `&أي ص` | if `ص` requires `مشترك` (or `مبعوت`) as a parent | if `ص` requires `مشترك` | no |
+
+- **M1:** `على مسؤوليتي طبّق[ت: مبعوت] مبعوت على صندوق[ت] { }` is a promise over the structure — in the type's module, with an empty body, its bounds checked on the type arguments; without `على مسؤوليتي` it is refused, `مستقل` is never implemented by hand, and `على مسؤوليتي` before a non-marker `طبّق` is refused (`bad-marker-impl`).
+- **M2:** `صفة عداد: مشترك { … }` requires the marker of every implementor: its object is formed only from a type that satisfies it, and satisfies it itself.
+- **M3:** an unmet bound (`[ت: مبعوت]`) names what blocked it (`not-thread-safe`): "type «خلية» is not «مبعوت»: it contains «*ص٦٤»", and "this closure is not «مبعوت»: it captures «عدّاد» by mutable reference".
+- In the library: `ذرّيات.ذرّي[ت]` is always sendable and shareable, `حلقة[ت]` and `معدن.قفل_دوّار[ت]` when `ت: مبعوت`.
+
 ## 22. Gender policy
 
 Keywords and library names are gender-invariant masculine imperatives or adjectives (`رجّع`, `كمّل`, `فاضي`, `موجود`). `دي` is never a keyword. Diagnostics choose `ده`/`دي` from the type name's ending so that messages read as Egyptian: "النوع ده مش بيطبّق مقارن", "القيمة دي مش مستخدمة".
