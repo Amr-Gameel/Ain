@@ -143,6 +143,11 @@ class DescriptorFiles(_Compiler):
                     by_file = self.build_bytes(FREESTANDING, LIBRARY, "--هدف", path)
                     by_name = self.build_bytes(FREESTANDING, LIBRARY, "--هدف", machine, "--من_غير_نظام")
                 else:
+                    with open(path, encoding="utf-8") as handle:
+                        text = handle.read()
+                    # واصفات المعالجات واللوحات (M13) مش صفوف مدمجة: `test_board_qemu` بيبنيها.
+                    if "المعالج =" in text or "أصل =" in text:
+                        continue
                     self.assertIn(stem, BUILT_IN)
                     by_file = self.build_bytes(HELLO, LIBRARY0, "--هدف", path)
                     by_name = self.build_bytes(HELLO, LIBRARY0, "--هدف", stem)

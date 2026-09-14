@@ -1,0 +1,11 @@
+# cortex-m3.هدف — المعالج (خطة-اللوحات.md §٢٫٢). بيتورث بـ«أصل»؛ اللوحة هي اللي بتتبني.
+الاسم = "cortex-m3"
+الآلة = أرم٣٢
+النظام = من_غير_نظام
+الخلفية = أصلية
+الصيغة = إلف
+المعالج = "cortex-m3"
+اصطلاح_العشري = لين
+أكبر_ذرّية = 4
+مقاطعات_النواة = "NMI HardFault MemManage BusFault UsageFault _ _ _ _ SVCall DebugMon _ PendSV SysTick"
+نبض = "SysTick"

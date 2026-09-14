@@ -1,0 +1,11 @@
+# rv32imac.هدف — المعالج (RISC-V ٣٢ بت، M-mode).
+الاسم = "rv32imac"
+الآلة = ريسك٣٢
+النظام = من_غير_نظام
+الخلفية = أصلية
+الصيغة = إلف
+المعالج = "rv32imac"
+اصطلاح_العشري = لين
+أكبر_ذرّية = 4
+مقاطعات_النواة = "MachineSoftware MachineTimer MachineExternal"
+نبض = "MachineTimer"

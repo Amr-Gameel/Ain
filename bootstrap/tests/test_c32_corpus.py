@@ -79,9 +79,9 @@ EXPECTED_32: "dict[str, tuple[bytes, str]]" = {
 
 #: Floors per row (programs, suites); raise as slices land.
 FLOORS = {
-    "سي-واسم٣٢": (55, 92),
-    "سي-ريسك٣٢": (55, 92),
-    "سي-أرم٣٢": (55, 92),
+    "سي-واسم٣٢": (55, 93),
+    "سي-ريسك٣٢": (55, 93),
+    "سي-أرم٣٢": (55, 93),
 }
 
 
