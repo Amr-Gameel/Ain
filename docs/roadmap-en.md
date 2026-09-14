@@ -784,7 +784,18 @@ and against a C→wasm build; `WebAssembly.validate` never fails; `عين.wasm` 
 compiler's bytes under wasmtime/node; a browser page runs the compiler. **8–13 measured, 25–45 focused.**
 Depends on M13, not M10.
 
-### M15 — "The neighbours": robotics Linux and interop
+### M15 — "The neighbours": robotics Linux and interop ✓ **done except the hardware witnesses** (2026-09-14)
+
+> **Status.** **15-A:** `بره` on native Linux emits a dynamic ELF (`PT_INTERP`, `GOT` slots with `GLOB_DAT`, `ld.so`
+> builds the thread block); x86-64 Linux flipped to SysV for every call (the 144-shape ABI harness passes on ainbox
+> and under WSL, corpus 55/1/0, fixpoint on ainbox); `--مكتبة_مشتركة` emits a `.so` (`RELATIVE`, no `TEXTREL`, SysV
+> hash) that Python calls through ctypes and whose traps reach `نظام.عند_الوقف`; `--كائن` emits a `.o` that lld and
+> GNU ld link; `--ترويسة` emits a C header a C program links against the `.so` with. **15-B:** `عين اربط` reads
+> `cc -E`/`-dM` output — `gpio.h`, `i2c-dev.h` and `spidev.h` match clang in every size, offset and constant on arm64
+> and x86-64, and glibc bindings run; `عتاد`/`عتاد.لينكس` over raw ioctl (the UART judged on a real pseudo-terminal),
+> `خيوط.لينكس` and `وقت.نام_لحد`. **Deviations:** `عين صدّر` is a `--ترويسة` option on `ابني`; headers are judged
+> by clang, not jextract/ClangSharp/koffi (not installed). **Left:** the ROS 2 node (no rcl), Pi 5 and a real I²C
+> sensor, PREEMPT_RT, CAN, `.dll`.
 
 **15-A:** dynamic ELF for programs that name a library in `بره` (D-8 amendment), SysV on Linux x64 (flipping
 every internal call there) and variadic floats on Linux arm64, `.so`/`.dll` with writable relocation targets,
