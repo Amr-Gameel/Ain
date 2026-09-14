@@ -178,6 +178,19 @@ class Boards(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("مفيش جدول متجهات", done.stderr.decode("utf-8", "replace"))
 
+    def test_soft_f64_is_a_warning_on_a_board_without_an_fpu(self) -> None:
+        """C-5: `ع٦٤` على Cortex-M3 مساعدات برمجية — تحذير بالهدف، والبرنامج بيتبني عادي."""
+        assert self._tmp
+        path = os.path.join(self._tmp.name, "عشري.عين")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write('دالة ابدأ() {\n    خلي س = ١٫٥\n    اطبع("{س}")\n}\n')
+        done = self.ain("افحص", path, "--مكتبة", LIBRARY, "--لوحة", "lm3s6965evb", "--بالسي")
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 0, err)
+        self.assertIn("«١٫٥» بتبقى «ع٦٤» بالبرمجة على «cortex-m3»", err)
+        done = self.ain("افحص", path, "--مكتبة", LIBRARY, "--هدف", "سي-أرم٣٢")
+        self.assertNotIn("بالبرمجة", done.stderr.decode("utf-8", "replace"))
+
     def test_a_board_needs_the_c_route(self) -> None:
         done = self.ain("افحص", HELLO, "--مكتبة", LIBRARY, "--لوحة", "lm3s6965evb")
         self.assertNotEqual(done.returncode, 0)

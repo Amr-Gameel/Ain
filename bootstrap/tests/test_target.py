@@ -466,6 +466,21 @@ class TargetGoldens(_Compiler):
                         self.assertEqual(got[0], 0, got[1])
                         self.assertEqual(got[1].replace("\r\n", "\n").splitlines(), expected)
                         continue
+                    if target == "سي-واسم٣٢" and any(tag == target for kind, tag, _ in marks if kind == "يطلع"):
+                        # M13: wasm32 من طريق سي تحت node، بنفس كعب `test_c32_corpus`.
+                        import shutil
+                        if not shutil.which("clang") or not shutil.which("node"):
+                            self.skipTest("مفيش clang أو node")
+                        wasm = out + ".wasm"
+                        built = subprocess.run(["clang", "--target=wasm32", "-nostdlib", "-O1", "-w", "-x", "c", out,
+                                                "-Wl,--no-entry", "-Wl,--export=ain_entry", "-Wl,--allow-undefined",
+                                                "-o", wasm], capture_output=True, timeout=300)
+                        self.assertEqual(built.returncode, 0, built.stderr.decode("utf-8", "replace")[:2000])
+                        ran = subprocess.run(["node", os.path.join(HERE, "c32", "wasm_host.mjs"), wasm],
+                                             capture_output=True, timeout=60)
+                        self.assertEqual(ran.returncode, 0, ran.stderr.decode("utf-8", "replace"))
+                        self.assertEqual(ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").splitlines(), expected)
+                        continue
                     if target.startswith("سي"):
                         continue
                     if target.startswith("من_غير_نظام"):
