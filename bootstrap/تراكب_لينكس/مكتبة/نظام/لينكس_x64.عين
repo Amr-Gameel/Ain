@@ -42,6 +42,12 @@
 عام ثابت ن_sched_getaffinity: ص٦٤ = ٢٠٤
 عام ثابت ن_prctl: ص٦٤ = ١٥٧
 عام ثابت ن_mprotect: ص٦٤ = ١٠
+عام ثابت ن_ioctl: ص٦٤ = ١٦
+عام ثابت ن_sched_setaffinity: ص٦٤ = ٢٠٣
+عام ثابت ن_sched_setscheduler: ص٦٤ = ١٤٤
+عام ثابت ن_mlockall: ص٦٤ = ١٥١
+عام ثابت ن_clock_gettime: ص٦٤ = ٢٢٨
+عام ثابت ن_clock_nanosleep: ص٦٤ = ٢٣٠
 
 /// `O_DIRECTORY` — **بتفرق بين المعالجات** (جدول `x86` القديم هنا).
 عام ثابت افتح_مجلد: ص٦٤ = 0o200000
