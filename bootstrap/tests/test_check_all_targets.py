@@ -38,7 +38,9 @@ PROGRAMS = os.path.join(HERE, "programs")
 SHIPPED = os.path.join(PROJECT, "مترجم", "أهداف")
 TIMEOUT = 600.0
 
-BUILT_IN = ["arm64", "x64", "لينكس-arm64", "لينكس-x64", "سي", "سي-لينكس-arm64", "سي-لينكس-x64"]
+BUILT_IN = ["arm64", "x64", "لينكس-arm64", "لينكس-x64", "سي", "سي-لينكس-arm64", "سي-لينكس-x64",
+            "سي-واسم٣٢", "سي-أرم٣٢", "سي-ريسك٣٢"]
+ROWS_32 = ["سي-واسم٣٢", "سي-أرم٣٢", "سي-ريسك٣٢"]
 LINUX_ROWS = ["لينكس-arm64", "لينكس-x64", "سي-لينكس-arm64", "سي-لينكس-x64"]
 
 #: Golden programs whose check fails on **some** targets and not others.  A program
@@ -102,7 +104,8 @@ class CheckAllTargets(unittest.TestCase):
         rc, err = self.check(os.path.join(GOLDENS, "12_مش_مدعوم_موصولة.عين"))
         self.assertEqual(rc, 1, err)
         failed = {row for row, state in self.summary(err).items() if state == "فيه أغلاط"}
-        self.assertEqual(failed, {"x64", "لينكس-x64", "سي-لينكس-x64"})
+        # الآلة مش أرم٦٤ على صفوف ٣٢ بت كمان (M13).
+        self.assertEqual(failed, {"x64", "لينكس-x64", "سي-لينكس-x64", *ROWS_32})
         # كل غلط تحت الهدف بتاعه.
         self.assertIn("[x64]\n", err)
         self.assertEqual(err.count("مش متاحة على الهدف ده (x64)"), 1)
