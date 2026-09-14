@@ -385,6 +385,24 @@ class TargetGoldens(_Compiler):
         os.remove(exe)
         return ran.returncode, ran.stdout.decode("utf-8", "replace")
 
+    def _run_c_linux(self, source: str, target: str) -> "tuple[int, str] | None":
+        import shutil
+        from test_linux_selfhost import CLANG_LINUX
+        clang = shutil.which("clang")
+        if not clang:
+            return None
+        triple = "aarch64-linux-gnu" if target.endswith("arm64") else "x86_64-linux-gnu"
+        image = source + ".elf"
+        done = subprocess.run([clang, "--target=" + triple, *CLANG_LINUX, source, "-o", image],
+                              capture_output=True, timeout=300)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+        try:
+            if target.endswith("arm64"):
+                return self._run_linux_arm64(image)
+            return self._run_linux_x64(image)
+        finally:
+            os.remove(image)
+
     def test_every_golden_on_every_target(self) -> None:
         assert self._tmp
         # الملف مرجعي لوحده؛ والمجلد اللي فيه «main.عين» حزمة مرجعية (سطح وبدايله، W-7).
@@ -433,6 +451,16 @@ class TargetGoldens(_Compiler):
                         self.assertEqual(got[0], 0, got[1])
                         self.assertEqual(got[1].replace("\r\n", "\n").splitlines(), expected)
                         continue
+                    if target in ("سي-لينكس-arm64", "سي-لينكس-x64") and any(
+                            tag == target for kind, tag, _ in marks if kind == "يطلع"):
+                        # طريق سي للينكس: clang بنفس عقد ``test_linux_selfhost`` وبعدين نفس مكان
+                        # التشغيل بتاع الأصلي — بس للمرجعية اللي بتسمّي الصف ده صريح.
+                        got = self._run_c_linux(out, target)
+                        if got is None:
+                            self.skipTest("مفيش مكان يشغّل %s" % target)
+                        self.assertEqual(got[0], 0, got[1])
+                        self.assertEqual(got[1].replace("\r\n", "\n").splitlines(), expected)
+                        continue
                     if target.startswith("سي"):
                         continue
                     if target.startswith("من_غير_نظام"):
@@ -453,6 +481,47 @@ class TargetGoldens(_Compiler):
                         self.skipTest("مفيش مكان يشغّل %s" % target)
                     self.assertEqual(got[0], 0, got[1])
                     self.assertEqual(got[1].replace("\r\n", "\n").splitlines(), expected)
+
+
+class ThreadLocalDirectory(_Compiler):
+    """W-4c: صورة ويندوز فيها «@محلي_للخيط» عندها الدليل ٩ (`IMAGE_TLS_DIRECTORY64`) بعناوين مطلقة
+    عليها تموضعات، ومن غيرها الدليل فاضي."""
+
+    SOURCE = ("@محلي_للخيط\nحط أ: ص٦٤ = ٥\n@محلي_للخيط\nحط ب: ط٨ = ١\n"
+              "دالة ابدأ() {\n    على مسؤوليتي { اطبع(\"{أ} {ب}\") }\n}\n")
+
+    def test_the_directory_describes_the_template(self) -> None:
+        import struct
+        import pe_inspect
+        assert self._tmp
+        entry = os.path.join(self._tmp.name, "محلي.عين")
+        with open(entry, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(self.SOURCE)
+        for target in ("arm64", "x64"):
+            with self.subTest(target):
+                data = self.build_bytes(entry, LIBRARY, "--هدف", target)
+                image = pe_inspect.parse_pe(data)
+                rva, size = image.optional.directory(9)
+                self.assertEqual(size, 40)
+                raw = image.read(rva, 40)
+                assert raw is not None
+                start, end, index, callbacks, zero_fill, flags = struct.unpack("<QQQQII", raw)
+                base = image.optional.image_base
+                self.assertEqual(end - start, 9)           # ص٦٤ وبعده ط٨
+                self.assertEqual(image.read(start - base, 9), bytes([5, 0, 0, 0, 0, 0, 0, 0, 1]))
+                data_section = image.section_for_rva(index - base)
+                assert data_section is not None
+                self.assertEqual(data_section.name, ".data")
+                self.assertEqual(image.read(callbacks - base, 8), bytes(8))
+                self.assertEqual((zero_fill, flags), (0, 0))
+                fixed = {e.rva for block in image.relocations for e in block.entries if e.type == 10}
+                for field in range(4):
+                    self.assertIn(rva + 8 * field, fixed)
+
+    def test_no_thread_locals_no_directory(self) -> None:
+        import pe_inspect
+        data = self.build_bytes(HELLO, LIBRARY, "--هدف", "arm64")
+        self.assertEqual(pe_inspect.parse_pe(data).optional.directory(9), (0, 0))
 
 
 class TargetBranchLowering(_Compiler):
