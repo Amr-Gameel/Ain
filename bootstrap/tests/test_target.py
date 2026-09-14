@@ -518,6 +518,29 @@ class ThreadLocalDirectory(_Compiler):
                 for field in range(4):
                     self.assertIn(rva + 8 * field, fixed)
 
+    def test_linux_images_carry_pt_tls(self) -> None:
+        """`readelf -l` بيوري `PT_TLS` بحجم القالب ومحاذاة ١٦ — والترويسات بتتقري هنا بالإيد."""
+        import struct
+        assert self._tmp
+        entry = os.path.join(self._tmp.name, "محلي_لينكس.عين")
+        with open(entry, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(self.SOURCE)
+        for target in ("لينكس-arm64", "لينكس-x64"):
+            with self.subTest(target):
+                data = self.build_bytes(entry, LIBRARY, "--هدف", target)
+                phoff = struct.unpack_from("<Q", data, 0x20)[0]
+                phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+                segments = [struct.unpack_from("<IIQQQQQQ", data, phoff + i * phentsize) for i in range(phnum)]
+                tls = [seg for seg in segments if seg[0] == 7]
+                self.assertEqual(len(tls), 1, segments)
+                _, flags, offset, vaddr, _, filesz, memsz, align = tls[0]
+                self.assertEqual((flags, filesz, memsz, align), (4, 9, 9, 16))
+                self.assertEqual(data[offset:offset + 9], bytes([5, 0, 0, 0, 0, 0, 0, 0, 1]))
+                plain = self.build_bytes(HELLO, LIBRARY, "--هدف", target)
+                phoff = struct.unpack_from("<Q", plain, 0x20)[0]
+                phentsize, phnum = struct.unpack_from("<HH", plain, 0x36)
+                self.assertNotIn(7, [struct.unpack_from("<I", plain, phoff + i * phentsize)[0] for i in range(phnum)])
+
     def test_no_thread_locals_no_directory(self) -> None:
         import pe_inspect
         data = self.build_bytes(HELLO, LIBRARY, "--هدف", "arm64")
