@@ -211,6 +211,11 @@ class KernelBoots(unittest.TestCase):
         self.assertIn("(EC = 0x0000000000000025)", self._output)
         self.assertIn("FAR_EL1 = 0x0000000040400000", self._output)
 
+    def test_thread_local_block_comes_from_the_template(self) -> None:
+        """W-4: ``معدن.جهّز_كتلة_الخيط`` copies the ``@محلي_للخيط`` template (99) and
+        points ``tpidr_el1`` at the block; the kernel reads the variable through it."""
+        self.assertIn("محلي الخيط من القالب: 0x0000000000000063", self._output)
+
     def test_interrupt_masking_nests(self) -> None:
         """``معدن.امنع_المقاطعات`` twice, restored inner then outer.
 
@@ -248,4 +253,7 @@ class KernelBoots(unittest.TestCase):
         self.assertLess(int(match.group(1)), 200000,
                         "من غير القفل طلع صح — المسخّر مش مشغّل النواتين مع بعض")
         self.assertIn("نواتين بالقفل الدوّار: 200000", output)
+        # W-4: «@محلي_للخيط» من غير نظام نسخة لكل معالج — كل نواة كتبت رقمها في نسختها
+        # وقرته بعد ما التانية كتبت في نسختها هي.
+        self.assertIn("محلي الخيط لكل نواة: 0 1", output)
         self.assertIn("ESR_EL1 = 0x000000009600004e", output)

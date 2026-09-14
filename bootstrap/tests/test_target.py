@@ -857,6 +857,9 @@ class Stage0StillRefuses(unittest.TestCase):
     def test_a_built_in_constant(self) -> None:
         self.assertIn("«=»", self.refuse("@مدمج عام ثابت س: ص٣٢\nدالة ابدأ() { }\n"))
 
+    def test_thread_local(self) -> None:
+        self.assertIn("المرحلة ١", self.refuse("@محلي_للخيط\nحط س: ص٦٤ = ٠\nدالة ابدأ() { }\n"))
+
     def test_not_supported(self) -> None:
         self.assertIn("عين-٠", self.refuse('دالة ابدأ() { لو صح { @مش_مدعوم("لا") } }\n'))
 
