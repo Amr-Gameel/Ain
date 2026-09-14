@@ -47,8 +47,9 @@ LINUX_ROWS = ["لينكس-arm64", "لينكس-x64", "سي-لينكس-arm64", "س
 #: failing on every row is not target code -- it is written for ``مكتبة٠``'s
 #: interfaces -- and is not the business of this test.
 KNOWN_TARGET_REFUSALS = {
-    # «بره "kernel32"» مباشرة: لينكس الثابتة مفيهاش استيراد (R-1).
-    "31_ffi_writefile": set(LINUX_ROWS),
+    # «بره "kernel32"» مباشرة: طريق سي على لينكس صورة ثابتة مفيهاش استيراد (R-1). لينكس الأصلية
+    # بقت بتستورد من M15 W-9 (والمكتبة نفسها بتتدوّر عليها وقت التحميل).
+    "31_ffi_writefile": {"سي-لينكس-arm64", "سي-لينكس-x64"},
 }
 
 SUMMARY = re.compile(r"^  \[(.+)\] (تمام|فيه أغلاط)$", re.M)

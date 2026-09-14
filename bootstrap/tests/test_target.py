@@ -751,11 +751,12 @@ class TargetRefusals(_Compiler):
             "    دالة رقم_العملية(): ط٣٢\n"
             "}\n"
             "دالة ابدأ() { _ = على مسؤوليتي { رقم_العملية() } }\n"))
-        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", "لينكس-x64",
-                        "--ناتج", os.path.join(self._tmp.name, "لينكس"))
+        # لينكس الأصلية بتستورد من W-9؛ طريق سي على لينكس لسه صورة ثابتة.
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", "سي-لينكس-x64",
+                        "--ناتج", os.path.join(self._tmp.name, "لينكس.c"))
         err = done.stderr.decode("utf-8", "replace")
         self.assertEqual(done.returncode, 1, err)
-        self.assertIn("«رقم_العملية» جاية من «kernel32»، ومفيش استيراد في الصورة الثابتة (لينكس-x64)", err)
+        self.assertIn("«رقم_العملية» جاية من «kernel32»، ومفيش استيراد في الصورة الثابتة (سي-لينكس-x64)", err)
         self.assertNotIn("لينكس:", err)
         # من غير أغلاط أنواع ورا الرفض: «بره» بتتسجّل برضه.
         self.assertEqual(err.count("خطأ"), 1, err)

@@ -175,6 +175,11 @@ class _LinuxBase:
     def _run_one(self, image: str, args: "list[str]", stdin: bytes) -> "tuple[int, bytes, bytes]":
         raise NotImplementedError
 
+    #: برامج ويندوز بس: بتنادي `kernel32` بـ«بره» على طول. من M15 W-9 لينكس الأصلية بتستورد، فالبرنامج
+    #: بيتبني صورة ديناميكية والمحمّل بيرفضها («kernel32: cannot open shared object file») — ده
+    #: التصرّف الصح، مش اختلاف. بيتعدّوا في «اترفض» بالسبب ده.
+    WINDOWS_ONLY = {"31_ffi_writefile": "بيستورد kernel32 على طول — برنامج ويندوز"}
+
     def test_no_program_differs_and_the_ratchet_holds(self) -> None:
         programs = golden()
         self.assertGreater(len(programs), 20, "المدوّنة صغيرة على غير المتوقّع")
@@ -191,6 +196,11 @@ class _LinuxBase:
             ok, _ = self._build(entry, "arm64", win_img)
             if not ok:
                 continue  # arm64 نفسها رافضاه — برنامج غلط عن قصد، مش شغلنا
+            if name in self.WINDOWS_ONLY:
+                why = self.WINDOWS_ONLY[name]
+                reasons[why] = reasons.get(why, 0) + 1
+                refused.append(name)
+                continue
             lx_img = os.path.join(root, tag)
             ok, err = self._build(entry, self.TARGET, lx_img)
             if not ok:
