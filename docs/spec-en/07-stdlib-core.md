@@ -142,7 +142,7 @@ Open addressing with linear probing; keys need `هاش + متساوي` (in عي�
 ## 6. Memory: `ذاكرة` and allocators
 
 ```
-صفة مخصص {
+صفة مخصص: مشترك {
     دالة احجز_خام(&ده، بايتات: مقاس، محاذاة: مقاس): *بايت والا مشكلة_ذاكرة
     دالة كبّر_خام(&ده، قديم: *بايت، حجم_قديم: مقاس، حجم_جديد: مقاس، محاذاة: مقاس): *بايت والا مشكلة_ذاكرة
     دالة سيب_خام(&ده، م: *بايت، بايتات: مقاس، محاذاة: مقاس)
@@ -156,11 +156,11 @@ Open addressing with linear probing; keys need `هاش + متساوي` (in عي�
 ```
 The three `_خام` methods are the required, object-safe ones and form the vtable; the generic helpers are default methods instantiated at each call site over them, which is why `&أي مخصص` can call `احجز[ت]` (Part 4 §7). In عين-٠ `مخصص` is a concrete struct `{ سياق: *فاضي، احجز_خام: دالة(…)، كبّر_خام: دالة(…)، سيب_خام: دالة(…) }` with the same helper methods, calling its fields as `ده.احجز_خام(…)`; containers hold `&مخصص`.
 
-*A note on the current state:* **the library that ships today still defines `مخصص` as a struct, not as a trait.** So the `&أي مخصص` written in Part 5 (§9, §12, §20) will not work until that conversion happens, and the conversion is **an independent library milestone** — not a gap in the compiler or in traits. Anyone reading Part 5 and trying it needs to know that, or they will go looking for the defect in the wrong place.
+**`مخصص: مشترك`** (D-31, Part 4 §21.2 M2): any allocator may be called from more than one thread, so every implementor must satisfy `مشترك` -- structurally, or by a `على مسؤوليتي طبّق مشترك على …` promise in its own module -- and the requirement is checked at the `طبّق` itself (`parent-marker-missing`). `نظام.مخصص_عمومي` guards its free lists with one lock word taken only after the first thread starts (before that, one byte and a branch per allocation); `ساحة` promises `مبعوت` and `مشترك` under a written contract: **one user at a time** -- handed between threads, never shared.
 
 | Item | Meaning |
 |---|---|
-| `نظام.مخصص_عمومي` [٠] | `عام حط مخصص_عمومي: مخصص` — a ready general-purpose allocator: size classes over `ذاكرة.صفحات` (`عمومي` = general-purpose, as in `دكتور عمومي`; `عام` is the visibility keyword). Use it as `&نظام.مخصص_عمومي` |
+| `نظام.مخصص_عمومي` [٠] (thread-safe: a lock word after the first thread) | `عام حط مخصص_عمومي: مخصص` — a ready general-purpose allocator: size classes over `ذاكرة.صفحات` (`عمومي` = general-purpose, as in `دكتور عمومي`; `عام` is the visibility keyword). Use it as `&نظام.مخصص_عمومي` |
 | `ذاكرة.صفحات` [٠] | `عام حط صفحات: مخصص` — a ready allocator over raw OS pages: `احجز_خام` is one `VirtualAlloc` of the size rounded up to 4 KiB (page-aligned, so any `محاذاة` ≤ 4096 is honoured), `سيب_خام` is `VirtualFree`, `كبّر_خام` allocates, copies and frees. Use it as `&ذاكرة.صفحات` |
 | `ذاكرة.ساحة` [٠] | arena/bump allocator: `ساحة.جديد(أساس: &مخصص): ساحة` (chunks come from `أساس`), `.مخصص(&ده): مخصص` — **returned by value**, a `مخصص` whose `سياق` points at the arena, so the caller writes `حط مخ = الساحة.مخصص()` and passes `&مخ`; the arena must outlive every such value (a stored reference, Part 4 §13.1 rule 3); `.سيب_الكل(&ده)` frees everything at once (its `سيب_خام` is a no-op); the stage-1 compiler uses one arena per phase |
 | `ذاكرة.مخزن` | fixed-buffer allocator over a `[]بايت` — stage 1 |
@@ -219,25 +219,53 @@ The three standard handles are the one place the Windows layer looks at *what* i
 | `رياضيات.جذر` [٠] `مطلق` [٠] `أكبر` [٠] `أصغر` [٠] `قوة` `قرّب` `أرضية` `سقف` | on `ع٦٤`/`ع٣٢` (and integers where meaningful); the module is `رياضيات` — `رياضة` means sports to every modern Egyptian | sqrt, abs, max, min, pow, round, floor, ceil |
 | `عشوائي.جديد(بذرة)`, `.رقم()`, `.في(أ..ب)` | PRNG | |
 
-## 9. Threads and synchronization: `خيوط` (year two)
+## 9. Threads and synchronization: `ذرّيات`, `معدن`, `خيوط`
+
+Three modules; the language itself has five intrinsics, three markers and one rule (Part 4 §21): **`ذرّيات`** is loaded in every build and needs no OS; **`معدن`** is for kernels and freestanding code (on a target with an OS every reached call is refused by name); **`خيوط`** sits on the `نظام.مضيف` surface (Windows and Linux today). Every function that may sleep is `@بيستنى`, and an interrupt handler must not reach one (H1). A trap on any thread ends the whole process with one message (S6).
+
+### 9.1 `ذرّيات`
 
 | Item | Signature | Reads as |
 |---|---|---|
-| `خيوط.شغّل(ف)` | `خيط والا مشكلة_خيط`; `ف` must capture by value (`ياخد`) | "run" |
-| `خيط.استنى(ده)` | join | "wait for" |
-| `خيوط.قناة[ت].جديد(مخ، سعة)` | `قناة[ت] والا مشكلة_ذاكرة` | "channel" |
-| `قناة.ابعت(ع)` `قناة.استلم(): ت` `قناة.اقفل()` | blocking send / receive (`ابعت`/`استلم` is the everyday pair: "ابعتلي وأنا هستلم") | "send / receive" |
-| `خيوط.قفل.جديد()` `قفل.امسك(): ماسك` `ماسك.سيب()` | mutex | "lock / grab / let go" |
-| `خيوط.إشارة` | condition variable: `استنى`, `نبّه`, `نبّه_الكل` | |
-| `ذرّيات.ذرّي[ت].جديد(ق)` `.اقرا()` `.اكتب(ق)` `.زوّد(ن)` `.نقّص(ن)` `.بدّل(ق)` `.بدّل_لو(قديم، جديد)` `.و_بتّي(ن)` `.أو_بتّي(ن)` `.إما_بتّي(ن)` `.خام()` | atomics with a sequential default over the stage-1 intrinsics (Part 4 §21.1); there is no run-time ordering: other pairs are twins named by ordering (`اقرا_مرتاح`, `اكتب_إطلاق`, `بدّل_لو_اكتساب`…) and the rare rest go through `خام()`. Also `ذرّيات.علم` (`ارفع` `نزّل` `مرفوع` `ارفع_لو_نازل`) and `ذرّيات.حلقة[ت].جديدة(مخزن)` (`جرّب_ابعت` `جرّب_استلم` `عددها`, single producer and single consumer), and `ذرّيات.استنى_شوية()` (a `yield`/`pause` hint) | |
-| `معدن.امنع_المقاطعات(): حالة_مقاطعات` `معدن.استرجع_المقاطعات(ح)` `معدن.افتح_المقاطعات()` `معدن.نام_لحد_مقاطعة()` `معدن.من_غير_مقاطعات(ف)` `معدن.قفل_دوّار[ت].جديد(ق)` `.امسك()` `.جرّب()` `ماسك_دوّار.قيمة()` `.سيب()` | machine primitives (خطة-الخيوط.md §2): interrupt masking nests, and the spin lock masks the holder's interrupts and spins on an atomic cell; on a target with an operating system every one of them is refused at its first reached call | |
-| `خيوط.مجموعة(ف)` | structured scope: all spawned threads join before it returns | |
+| `ذرّي[ت]` | `{ }` zeroed, or `.جديد(ق)`; `.اقرا()` `.اكتب(ق)` `.زوّد(ن): ت` `.نقّص(ن): ت` `.بدّل(ق): ت` `.بدّل_لو(قديم، جديد): ت` `.و_بتّي(ن)` `.أو_بتّي(ن)` `.إما_بتّي(ن)` `.خام(): *ت` -- all `&ثابت ده` | "atomic", "add", "swap if" |
+| ordering twins | `اقرا_مرتاح` `اكتب_مرتاح` `زوّد_مرتاح` `نقّص_مرتاح` `اقرا_اكتساب` `اكتب_إطلاق` `بدّل_اكتساب` `بدّل_إطلاق` `نقّص_إطلاق` `بدّل_لو_اكتساب` `بدّل_لو_اكتساب_إطلاق` `زوّد_اكتساب_إطلاق` `بدّل_اكتساب_إطلاق` -- the default is sequential and there is no run-time ordering; the rare rest via `خام()` | |
+| `علم` | `.ارفع()` `.نزّل()` `.مرفوع(): منطقي` `.ارفع_لو_نازل(): منطقي` | "flag raised" |
+| `حلقة[ت]` | `.جديدة(مخزن: []ت)`, or a literal over a static global buffer; `.جرّب_ابعت(ق): منطقي` `.جرّب_استلم(): ت؟` `.عددها()` `.سعتها()` -- single producer, single consumer, never waits | "ring" |
+| `استنى_شوية()` | a `yield`/`pause` hint inside a spin loop, not a sleep | |
 
-Kernels get the same names over spinlocks and IRQ masking (`نواة.قفل_دوّار`, `نواة.امنع_المقاطعات`).
+### 9.2 `معدن`
+
+| Item | Signature | Reads as |
+|---|---|---|
+| `امنع_المقاطعات(): حالة_مقاطعات` `استرجع_المقاطعات(ح)` `من_غير_مقاطعات[ن](ف): ن` | masking nests | "block", "restore" |
+| `افتح_المقاطعات()` `نام_لحد_مقاطعة()` | `msr daifclr` / `wfi` | |
+| `قفل_دوّار[ت]` | `.جديد(ق)` `.امسك(): ماسك_دوّار[ت]` `.جرّب(): ماسك_دوّار[ت]؟`; the guard's `.قيمة(): *ت` `.سيب()` -- masks the holder's interrupts and spins on an atomic cell | "spin lock" |
+| `حجم_كتلة_الخيط()` `جهّز_كتلة_الخيط(كتلة)` | the per-core `@محلي_للخيط` block | |
+
+### 9.3 `خيوط`
+
+| Item | Signature | Reads as |
+|---|---|---|
+| `شغّل[ت، د](مخ: &أي مخصص، خيارات: خيارات_خيط، ف: د)` | `خيط[ت] والا مشكلة_خيط`; `د: دالة(): ت + مبعوت + مستقل` -- every capture by value (C1). Block and closure copy from `مخ`, stack from the host | "run" |
+| `شغّل_على[ت، د](ك: &كتلة_خيط[ت]، مكدس: []بايت، ف: د)` | the same payload with no allocation: block and stack from the caller, and the block must not move while the thread runs | "run on" |
+| `خيط[ت]` | `.استنى(&ده): ت` (`@بيستنى`; a second wait traps) `.خلص(&ده): منطقي` -- no detach (S4) | "wait for" |
+| `خيارات_خيط { حجم_المكدس }` `مشكلة_خيط { مفيش_ذاكرة، النظام_رفض(كود)، مكدس_صغير }` | `حجم_المكدس = ٠` is the target default (8 MiB) | |
+| `عدد_المعالجات(): مقاس` `سيب_الدور()` | | |
+| `قفل[ت]` | `{ محمي: … }` as a folded constant, or `.جديد(ق)`; `.امسك(): ماسك[ت]` (`@بيستنى`) `.جرّب(): ماسك[ت]؟` `.جوه[ن](ف: دالة(&ت): ن): ن`; the guard's `.قيمة(): *ت` `.سيب()` -- the lock owns its data; not reentrant, not fair, no poisoning | "lock", "grab", "inside" |
+| `منبّه` | `.استنى(م: &ماسك[ت])` `.استنى_لحد(م، شرط)` `.استنى_بمهلة(م، ملي): منطقي` `.نبّه()` `.نبّه_الكل()` -- condition variable; spurious wakeups are real | "alarm", "notify" |
+| `مرة_واحدة` | `{ }`; `.نفّذ(ف: دالة())` (`@بيستنى`) `.اتنفّذت(): منطقي` -- runs the function exactly once however many threads call it | "once" |
+| `قناة[ت]` | `.جديد(مخ، سعة): قناة[ت] والا مشكلة_ذاكرة` `.على(مخزن: []ت)` (no allocation); `.ابعت(ق): فاضي والا مقفولة` `.استلم(): ت؟` (none = closed and drained) `.ابعت_بمهلة(ق، ملي): منطقي والا مقفولة` `.استلم_بمهلة(ملي): ت؟` `.جرّب_ابعت(ق): منطقي` `.جرّب_استلم(): ت؟` `.اقفل()` `.سيب()` | "send" / "receive": «ابعتلي وأنا هستلم» |
+| `اختار(حالات: []حالة_اختيار): مقاس` | `حالة_اختيار { استلام(طرف)، إرسال(طرف)، مهلة(ملي) }` over `&ثابت أي طرف_قناة` -- returns the index of a ready case; the scan's starting case rotates on every call, so no ready case starves; then `جرّب_…` and loop if another thread got there first | "choose" |
+| `إلغاء` | `.الغي()` `.اتلغى(): منطقي` `.استنى_الإلغاء()` `.استنى_الإلغاء_بمهلة(ملي): منطقي` -- cooperative, no implicit checkpoints | "cancel" |
+| `طاقم[غ]` | `.افتح(مخ، ف: دالة(&ثابت طاقم[غ]): فاضي والا غ): فاضي والا غ` -- runs the body on the calling thread and always waits for every child (and grandchild) before returning; `.شغّل(ف)` `.شغّل_بخيارات(خيارات، ف)`: `فاضي والا مشكلة_خيط` with `ف: … + مبعوت` (capturing by reference from outside the team is allowed, C2); `.الغي()` `.اتلغى()` `.الإلغاء(): &ثابت إلغاء` `.سياسة(سياسة_الطاقم { أول_مشكلة_توقّف، استنى_الكل، أول_نجاح })` | "crew", "open" |
+
+**Markers in the library:** `ذرّي[ت]`, `علم`, `منبّه`, `مرة_واحدة` and `إلغاء` are always `مبعوت` and `مشترك`; `قفل[ت]`, `قناة[ت]`, `طاقم[غ]`, `حلقة[ت]` and `قفل_دوّار[ت]` when `ت: مبعوت`; `قايمة[ت]` and `قاموس[م، ق]` are `مبعوت` when their elements are (they own their buffers; not `مشترك`, because the methods taking `ده` by value hand out a mutable buffer); `خيط[ت]` is a value handle. The full table is Part 4 §21.2.
+
+**Not yet:** an allocator-free `طاقم[غ].افتح_على`, `لكل_متوازي`, `اختار` over per-channel waiter lists (one process-wide word today), `ورشة` and `قفل_قراءة_كتابة`; macOS after the Mach-O writer.
 
 ## 10. Testing and tooling
 
-`@اختبار` functions plus `اتأكد`, `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(تعبير)`; run with `عين اختبر`. CLI verbs: `عين ابني` (build; `--مكدس=` sets the stack reserve, `--بدون_نظام` builds freestanding), `عين شغّل` (run), `عين اختبر` (test), `عين نسّق` (format — `نسّق` is what Egyptians say for formatting a document; `نضّف` would suggest deleting things), `عين افحص` (check only, with the lints named in Parts 1–2), `عين وثّق` (docs). Package file: `عين.حزمة` (dependency directories, `مكدس`).
+`@اختبار` functions plus `اتأكد`, `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(تعبير)`; run with `عين اختبر`. CLI verbs: `عين ابني` (build; `--مكدس=` sets the stack reserve, `--بدون_نظام` builds freestanding), `عين شغّل` (run), `عين اختبر` (test), `عين نسّق` (format — `نسّق` is what Egyptians say for formatting a document; `نضّف` would suggest deleting things), `عين افحص` (check only, with the lints named in Parts 1–2), `عين وثّق` (docs). Package file: `عين.حزمة` (dependency directories, `مكدس`, and `ذرّيات = "عتاد" | "مقاطعات" | "قفل_عتاد"`, which overrides the descriptor's derived method; `--ذرّيات=` on the command line overrides that in turn -- Part 4 §23.1).
 
 ## 11. The target: `هدف`
 

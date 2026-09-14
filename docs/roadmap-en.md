@@ -724,7 +724,22 @@ and crew capture rules; `@بيستنى` and "handlers never wait"; the `معدن
 thread-local prints four values; negatives refuse by form; the three fixpoints stay byte-identical.
 **≈ 6.25 measured days, 30–35 focused days.**
 
-**M12-B — `خيوط`.** `شغّل`/`شغّل_على`/`حضّر` returning a value handle; `طاقم`, a function that joins all its
+**M12-B — `خيوط`.** ✓ **done except the TSan witness** (2026-09-14, W-5, W-6/W-6a, W-8, W-9 and the other half of W-10).
+
+> **Status.** `مكتبة/خيوط.عين` (`شغّل`/`شغّل_على`, `طاقم[غ].افتح` with three policies, `إلغاء`, `قفل[ت]`, `منبّه`,
+> `مرة_واحدة`, `قناة[ت]` and `اختار`) over the `نظام.مضيف` surface on Windows and Linux; trap election (S6); a
+> per-child `@محلي_للخيط` copy on Linux; `&عام` and `عام[..]` in constants (W-6a); the general allocator's lock
+> word after the first thread (+2.2% on 20M allocations; always locking was +25%) and `مخصص: مشترك` checked at
+> `طبّق`. The `خيوط/` corpus (14) and the stress corpus `خيوط/ضغط/` (six programs × 1/2/64 threads × 20 rounds)
+> are green on all seven rows, and both broken twins (`+=` instead of `زوّد`; writing without the lock) are
+> caught; the spec's §22 sample runs (23 of 23). Found and fixed by W-9: `اختار` starved every case after the
+> first (it rotates now); a team child read the body's `ده` from a slot in a frame that died when the body
+> returned first (C3 now copies the reference); `قايمة`/`قاموس` were not `مبعوت`. **Left:** the TSan witness --
+> the C route starts threads with raw `clone`, which TSan never sees, and `ainbox` has no clang; `كسول` and
+> `حضّر`; `طاقم_على` and `لكل_متوازي`; per-channel waiter lists for `اختار`; `ذاكرة.مخزن` and `مراقب`; macOS
+> (W-11) after the Mach-O writer.
+
+`شغّل`/`شغّل_على`/`حضّر` returning a value handle; `طاقم`, a function that joins all its
 children; `إلغاء`; an owning `قفل[ت]`, `منبّه`, `قناة` and `اختار`, `مرة_واحدة`, `كسول`; the host substrate (futex and
 clone on Linux, `WaitOnAddress` from `KernelBase` on Windows); the general allocator's lock word, measured
 (D-31). *Acceptance:* the `خيوط/` and stress corpora green on five targets at 1/2/64 threads with the broken

@@ -1031,38 +1031,47 @@ Output:
 ```
 `لكل ع في س` over any `لفّاف` desugars to `طول ما فيه ع = س.بعده() { … }` on a private copy of the iterator; adapters are library code and inline to the same loop after monomorphization.
 
-## 22. Concurrency sketch (year two; not stage 0)
+## 22. Producers and a consumer on a team  [stage 1]
 
 ```
 هات خيوط
+هات ذرّيات
 
 دالة ابدأ() {
     خلي مخ = &نظام.مخصص_عمومي
-    حط ق = أكيد(خيوط.قناة[ص٦٤].جديد(مخ، ١٦))              // قناة بسعة ١٦
-    بعدين ق.اقفل()
-
-    خلي عمال = [
-        أكيد(خيوط.شغّل(دالة() ياخد(ق) { لكل ي في ٠..١٠ { ق.ابعت(ي) } }))،
-        أكيد(خيوط.شغّل(دالة() ياخد(ق) { لكل ي في ١٠..٢٠ { ق.ابعت(ي) } }))،
-    ]
-    حط مجموع = ٠
-    لكل _ في ٠..٢٠ { مجموع += ق.استلم() }
-    لكل ع في عمال { ع.استنى() }                              // join
+    حط مخزن: [١٦]ص٦٤ = [٠؛ ١٦]
+    خلي ق = خيوط.قناة[ص٦٤].على(مخزن[..])                   // قناة بسعة ١٦ ومن غير حجز
+    حط مجموع: ص٦٤ = ٠
+    خلي نتيجة = خيوط.طاقم[فاضي].افتح(مخ، دالة(ط: &ثابت خيوط.طاقم[فاضي]): فاضي والا فاضي {
+        ط.شغّل(دالة(ط٢: &ثابت خيوط.طاقم[فاضي]): فاضي والا فاضي {
+            لكل ي في ٠..١٠ { _ = ق.ابعت(ي زي ص٦٤) }            // العيل ماسك «ق» بالمرجع
+            رجّع تمام(())
+        }) والا { وقّف("ما اشتغلش") }
+        ط.شغّل(دالة(ط٢: &ثابت خيوط.طاقم[فاضي]): فاضي والا فاضي {
+            لكل ي في ١٠..٢٠ { _ = ق.ابعت(ي زي ص٦٤) }
+            رجّع تمام(())
+        }) والا { وقّف("ما اشتغلش") }
+        لكل _ في ٠..٢٠ { مجموع += أكيد(ق.استلم()) }          // الجسم على خيط «ابدأ»، فيقدر يغيّر «مجموع»
+        رجّع تمام(())
+    })                                                        // «افتح» بتستنى العيلين قبل ما ترجع
+    _ = نتيجة
     اطبع("{مجموع}")
 
-    حط عداد = خيوط.ذرّي[ص٦٤].جديد(٠)
-    عداد.زوّد(١)                                             // fetch-add ذرّي
-    خلي قفل = خيوط.قفل.جديد()
-    { خلي ماسك = قفل.امسك() ؛ بعدين ماسك.سيب() ؛ /* قسم حرج */ }
-    اطبع("{عداد.اقرا()}")
+    حط عداد = ذرّيات.ذرّي[ص٦٤] { }
+    _ = عداد.زوّد(١)                                          // جيب وزوّد ذرّي
+    خلي الإحصاء = خيوط.قفل[ص٦٤].جديد(٠)
+    الإحصاء.جوه(دالة(ع: &ص٦٤) { *ع += ٤١ })                  // امسك، شغّل، سيب
+    اطبع("{عداد.اقرا()} {الإحصاء.محمي}")
 }
 ```
 Output:
 ```
 190
-1
+1 41
 ```
-OS threads, channels, mutexes and atomics are library types over OS primitives (and over spinlocks/IRQ masking for kernels); a closure passed to `شغّل` must take its captures by value (`ياخد`). No green threads, no async runtime.
+Both children capture `ق` **by reference**: `قناة[ت]` is `مشترك` and `ق` is declared outside the `طاقم[…].افتح` call (Part 4 §21.3, C2), and the team waits for every child before it returns -- there is no team value anyone can forget to join, and no wait loop in the body. `مجموع` is a `حط` changed only by the body, which runs on the calling thread. A closure passed to `خيوط.شغّل` outside a team must take all its captures by value (`ياخد`, C1). `قفل[ت]` owns its data: `محمي` is mutable only inside `جوه` or through a guard.
+
+OS threads, channels, locks and atomics are all library types (Part 7 §9) over the `نظام.مضيف` surface (`CreateThread` and `WaitOnAddress` on Windows, `clone` and `futex` on Linux); without an OS the same names come from `معدن` over spinlocks and interrupt masking -- an interrupt handler hands bytes to the main loop through `ذرّيات.حلقة[ط٨]` with `جرّب_ابعت`, never waiting (H1). No green threads, no async runtime.
 
 ## 23. Tests  [stage 1]
 

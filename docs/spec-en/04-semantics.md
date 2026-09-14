@@ -447,9 +447,9 @@ Explicitly **defined**: there is no type-based aliasing — any pointer may read
 - `شوف` arms are tested in order; the first match wins; guards are evaluated only when the pattern matches.
 - Integer traps, bounds traps and `وقّف` abort immediately without running `بعدين` (there is nothing to unwind into); the panic hook may choose to `نظام.اطلع`.
 
-## 21. Concurrency direction
+## 21. Concurrency
 
-Nothing in the language. What a kernel needs to take a lock arrives in **stage 1**, as intrinsics: `@ذرّي_اقرا(م، ترتيب)`, `@ذرّي_اكتب(م، ق، ترتيب)`, `@ذرّي_زوّد(م، ن، ترتيب)` (fetch-add), `@ذرّي_بدّل(م، ق، ترتيب)` (exchange), `@ذرّي_بدّل_لو(م، قديم، جديد، ترتيب)` (compare-and-swap, returns the old value) on `*ت` of integer, pointer or `منطقي` type, with the ordering argument one of `مرتاح` (relaxed), `اكتساب` (acquire), `إطلاق` (release), `اكتساب_إطلاق`, `متتابع` (sequentially consistent — the default in the library wrappers), lowered to `ldaxr/stlxr` on arm64 and `lock`-prefixed operations on x64, plus the fences of §15. The memory model is C11's/LLVM's, no more and no less. The library (year two) wraps them in `ذرّي[ت]`, `قفل` (mutex), `إشارة` (condition variable), `قناة[ت]` (channel) and OS threads (`خيوط.شغّل` / `خيط.استنى` over `CreateThread`) — the same primitives over spinlocks and IRQ masking for kernels. Year two adds the `ابعت`/`شارك` marker traits checked at `خيوط.شغّل`. If `async` ever lands it is a pure compile-time state-machine transform with user-supplied executors, so a kernel can drive it from interrupts. No green threads, no runtime scheduler.
+The language has five atomic intrinsics (§21.1), three markers the checker computes (§21.2), one closure rule for teams (§21.3), `@محلي_للخيط` (§19) and `@بيستنى` -- everything else is library, in three modules (Part 7 §9): `ذرّيات` in every build, `معدن` for kernels and freestanding code, and `خيوط` over the `نظام.مضيف` surface. The memory model is C11's/LLVM's, no more and no less. **Data races are not prevented in year one** (§13): the markers stop something unsafe from being **sent or shared** without `على مسؤوليتي`, not two threads reading and writing one cell through a raw pointer. If `async` ever lands it is a pure compile-time state-machine transform over `طاقم`, `إلغاء` and the wait words, so a kernel can drive it from interrupts. No green threads, no runtime scheduler.
 
 ### 21.1 Atomics (stage 1, `مترجم/خطة-الخيوط.md` §1.1)
 
@@ -486,12 +486,21 @@ Empty traits in the prelude, computed by the checker from a type's structure (me
 | `&أي ص` | if `ص` requires `مشترك` (or `مبعوت`) as a parent | if `ص` requires `مشترك` | no |
 
 - **M1:** `على مسؤوليتي طبّق[ت: مبعوت] مبعوت على صندوق[ت] { }` is a promise over the structure — in the type's module, with an empty body, its bounds checked on the type arguments; without `على مسؤوليتي` it is refused, `مستقل` is never implemented by hand, and `على مسؤوليتي` before a non-marker `طبّق` is refused (`bad-marker-impl`).
-- **M2:** `صفة عداد: مشترك { … }` requires the marker of every implementor: its object is formed only from a type that satisfies it, and satisfies it itself.
+- **M2:** `صفة عداد: مشترك { … }` requires the marker of every implementor, checked at the `طبّق` itself (`parent-marker-missing`; a generic impl is checked only where an object is formed): its object is formed only from a type that satisfies it, and satisfies it itself. And `مخصص: مشترك` (D-31).
 - **M3:** an unmet bound (`[ت: مبعوت]`) names what blocked it (`not-thread-safe`): "type «خلية» is not «مبعوت»: it contains «*ص٦٤»", and "this closure is not «مبعوت»: it captures «عدّاد» by mutable reference".
-- In the library: `ذرّيات.ذرّي[ت]` is always sendable and shareable, `حلقة[ت]` and `معدن.قفل_دوّار[ت]` when `ت: مبعوت`.
+- In the library: `ذرّيات.ذرّي[ت]` is always sendable and shareable, `حلقة[ت]`, `معدن.قفل_دوّار[ت]`, `خيوط.قفل[ت]` and `خيوط.قناة[ت]` when `ت: مبعوت`, and `قايمة[ت]` is `مبعوت` when `ت: مبعوت` (Part 7 §9).
 - **M3ب:** capturing a sync object (a type with a hand-written `مشترك`) by value in `ياخد` warns `silent-copy-of-sync`: the copy is an independent object — capture its reference by value, `ياخد(&…)`.
 - **K-M4 (literals):** a literal from any module may name a `عام(قراءة)` field (construction is not assignment) and may leave out any defaulted field, private or public; the default is resolved in the struct's module; and `= ٠` on a field whose type is a type parameter means all-zero bits of the instantiated type. So `حط العدّاد = ذرّيات.ذرّي[ط٣٢] { }` and `حط الإحصائيات = معدن.قفل_دوّار[ص٦٤] { محمي: ٠ }` are folded constant globals.
 - **H1:** a library function that may sleep carries `@بيستنى` (library-only), and an `@نداء(مقاطعة)` handler that reaches one through resolved calls is refused ("this interrupt handler reaches «…» — which waits", `waits-in-interrupt`). Calls through function pointers are not seen.
+
+### 21.3 Threads and teams (خطة-الخيوط.md §1.6–§1.9)
+
+- **C1:** `خيوط.شغّل` and `شغّل_على` take `دالة(): ت + مبعوت + مستقل` -- every capture **by value** (`ياخد`), and the closure copy lives with the thread.
+- **C2:** a team child (`ط.شغّل(ف)` inside `طاقم[غ].افتح`) takes only `… + مبعوت`: it may capture **by reference** a name declared **outside** the `افتح` call when its type is `مشترك` (a mutable reference to something `مبعوت` is refused), because the team waits for all its children before returning. A name declared inside the body captured by reference is refused (`captured-inside-team`). **C2ب:** `ياخد` of a reference or slice into the team is the same thing (`ref-into-team`).
+- **C3:** what comes from outside reaches the child through the body's `ده`; the markers look only at the names the child reads from it. A `ده` whose type is a reference is captured **as a copy of that reference**, not as a reference to its slot, so the child stays correct after the body returns.
+- **Reading through `ده`:** the body gets `&ثابت طاقم[غ]`, so a child can only use the team's `&ثابت ده` methods.
+- **S6 (trap election):** in a program that creates threads, a trap does a compare-and-swap on a global word before printing: the winner prints its message and exits the whole process, and losers sleep. No interleaved messages, no thread running on after a trap.
+- **D-31:** an allocator called from more than one thread is `مشترك` (Part 7 §6).
 
 ## 22. Gender policy
 
