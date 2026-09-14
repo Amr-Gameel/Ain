@@ -48,7 +48,7 @@ from test_spec_samples import stage0_build  # noqa: E402
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 GOLDENS = os.path.join(PROJECT, "مترجم", "اختبارات", "ذرّيات")
 #: A floor, so a directory that quietly loses programs is a failure.
-FLOOR = 19
+FLOOR = 22
 
 OPS = [
     ("ذرّي_اقرا", ["مرتاح", "اكتساب", "متتابع"]),

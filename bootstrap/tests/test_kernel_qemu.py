@@ -14,6 +14,7 @@ does not depend on it.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -209,3 +210,42 @@ class KernelBoots(unittest.TestCase):
         self.assertIn("ESR_EL1 = 0x000000009600004e", self._output)
         self.assertIn("(EC = 0x0000000000000025)", self._output)
         self.assertIn("FAR_EL1 = 0x0000000040400000", self._output)
+
+    def test_interrupt_masking_nests(self) -> None:
+        """``معدن.امنع_المقاطعات`` twice, restored inner then outer.
+
+        The inner restore must leave ``DAIF.I`` set and the outer one must put
+        back exactly what was there -- the kernel reads ``DAIF`` itself at each
+        step and prints one line only when all three agree.
+        """
+        self.assertIn("تداخل منع المقاطعات: سليم", self._output)
+
+    def test_one_core_is_told_there_is_no_second(self) -> None:
+        """Without ``-smp 2`` PSCI ``CPU_ON`` fails and the kernel says so.
+
+        ``-2`` is ``INVALID_PARAMETERS``: there is no CPU with MPIDR 1.  The
+        kernel keeps going instead of waiting for a core that never comes.
+        """
+        self.assertIn("CPU_ON رجّع 0xfffffffffffffffe", self._output)
+        self.assertIn("قرينا من المنطقة المحمية، عدّت.", self._output)
+
+    def test_two_cores_race_without_the_spin_lock_and_agree_with_it(self) -> None:
+        """M12-أ W-2: two cores, one counter, 100000 increments each.
+
+        The second core is started with PSCI ``CPU_ON`` over the conduit the
+        device tree names (``hvc`` on ``virt``), gets the shared block's
+        address in ``context_id`` and turns on translation with the same
+        tables.  Both cores first increment the counter with a plain
+        load-add-store: the sum **must be wrong**.  That is the oracle check --
+        if QEMU ran the cores one after the other the second half proves
+        nothing.  Then both increment through ``معدن.قفل_دوّار[ص٦٤]`` and the
+        sum must be exactly 200000.
+        """
+        output = self.boot(["-smp", "2"])
+        match = re.search(r"نواتين من غير قفل: (\d+)", output)
+        self.assertIsNotNone(match, output[-2000:])
+        assert match
+        self.assertLess(int(match.group(1)), 200000,
+                        "من غير القفل طلع صح — المسخّر مش مشغّل النواتين مع بعض")
+        self.assertIn("نواتين بالقفل الدوّار: 200000", output)
+        self.assertIn("ESR_EL1 = 0x000000009600004e", output)
