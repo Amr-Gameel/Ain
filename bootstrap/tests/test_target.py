@@ -42,7 +42,7 @@ HELLO = os.path.join(PROJECT, "examples", "أهلا.عين")
 FREESTANDING = os.path.join(PROJECT, "مترجم", "اختبارات", "بدون_نظام", "01_نواة_بتنام.عين")
 BUILD_TIMEOUT = 600.0
 
-BUILT_IN = ["arm64", "x64", "لينكس-arm64", "لينكس-x64", "سي", "سي-لينكس-arm64", "سي-لينكس-x64"]
+BUILT_IN = ["arm64", "x64", "لينكس-arm64", "لينكس-x64", "سي", "سي-لينكس-arm64", "سي-لينكس-x64", "واسم٣٢"]
 
 
 _SHARED: "dict[str, object]" = {}
@@ -430,6 +430,8 @@ class TargetGoldens(_Compiler):
                         out += ".exe"
                     elif target.startswith("سي"):
                         out += ".c"
+                    elif target == "واسم٣٢":
+                        out += ".wasm"
                     for leftover in (out,):
                         if os.path.exists(leftover):
                             os.remove(leftover)
@@ -477,6 +479,16 @@ class TargetGoldens(_Compiler):
                                                 "-o", wasm], capture_output=True, timeout=300)
                         self.assertEqual(built.returncode, 0, built.stderr.decode("utf-8", "replace")[:2000])
                         ran = subprocess.run(["node", os.path.join(HERE, "c32", "wasm_host.mjs"), wasm],
+                                             capture_output=True, timeout=60)
+                        self.assertEqual(ran.returncode, 0, ran.stderr.decode("utf-8", "replace"))
+                        self.assertEqual(ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").splitlines(), expected)
+                        continue
+                    if target == "واسم٣٢":
+                        # M14: الوحدة من الخلفية الأصلية تحت node، بنفس الكعب.
+                        import shutil
+                        if not shutil.which("node"):
+                            self.skipTest("مفيش node")
+                        ran = subprocess.run(["node", os.path.join(HERE, "c32", "wasm_host.mjs"), out],
                                              capture_output=True, timeout=60)
                         self.assertEqual(ran.returncode, 0, ran.stderr.decode("utf-8", "replace"))
                         self.assertEqual(ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n").splitlines(), expected)
