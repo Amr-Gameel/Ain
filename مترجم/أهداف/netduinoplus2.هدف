@@ -11,3 +11,5 @@
 عند_الفخ = خروج
 فيه_منقّح = صح
 وحدة = "لوحات.netduinoplus2"
+# `عين شغّل --لوحة netduinoplus2`: الصورة على QEMU (W-25).
+محاكي = "qemu-system-arm netduinoplus2"
