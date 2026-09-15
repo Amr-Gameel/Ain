@@ -23,6 +23,7 @@ import hashlib
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -42,13 +43,17 @@ from test_spec_samples import stage0_build  # noqa: E402
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 BUILD_TIMEOUT = 600.0
-RUN_TIMEOUT = 300.0   # فرق_الكسور بياخد ١١ ثانية على arm64 نفسه، وأبطأ كتير في QEMU
-#: وعلى ARMv6-M أبطأ كمان: الضرب الكامل ٣٢×٣٢ مساعد بأنصاص ١٦ بت، فالعشري البرمجي بياخد ~٦ دقايق.
+RUN_TIMEOUT = 600.0   # فرق_الكسور بياخد ١١ ثانية على arm64 نفسه، وأبطأ كتير في QEMU
+#: وعلى ARMv6-M وRV32E أبطأ كمان: الضرب الكامل ٣٢×٣٢ مساعد (بأنصاص ١٦ بت، أو بالزحف من غير M)، فالعشري البرمجي بياخد دقايق.
 RUN_TIMEOUT_M0 = 1200.0
+#: RV32E من غير M: كل ضرب ٣٢ بت لفّة زحف وجمع، و``فرق_الكسور`` (١٫٩ ميجا عشري متنسّق) بياخد أكتر من ساعة تحت
+#: QEMU. بيتبني ويتفحص بالتعليمات هنا، واتشغّل مرة لآخره واتطابق بالبايت (M10-ب)؛ مابيتشغّلش في كل مرة.
+TOO_SLOW = {"ريسك٣٢-إ": {"كسور/فرق_الكسور"}}
 
 #: row -> (emulator, machine arguments, (programs, suites) that must agree -- raise as slices land).
 ROWS = {
     "ريسك٣٢": ("qemu-system-riscv32", ["-M", "virt", "-bios", "none"], (52, 88)),
+    "ريسك٣٢-إ": ("qemu-system-riscv32", ["-M", "virt", "-bios", "none", "-cpu", "rv32e,sv32=off"], (52, 88)),
     "أرم٣٢": ("qemu-system-arm", ["-M", "mps2-an385"], (52, 88)),
     "أرم٣٢-م٠": ("qemu-system-arm", ["-M", "mps2-an385"], (52, 88)),
 }
@@ -66,7 +71,37 @@ def not_v6m(elf: str) -> "str | None":
             return line.strip()
     return None
 
-REFUSAL = re.compile("خطأ: ((?:ريسك٣٢|أرم٣٢|أرم٣٢-م٠): [^\n]*|«[^»]+» مش متاحة على الهدف ده[^\n]*)")
+REFUSAL = re.compile("خطأ: ((?:ريسك٣٢-إ|ريسك٣٢|أرم٣٢|أرم٣٢-م٠): [^\n]*|«[^»]+» مش متاحة على الهدف ده[^\n]*)")
+
+
+def not_rv32e(elf: str) -> "str | None":
+    """The first ``.text`` word outside RV32E without M -- a register x16..x31 or a MUL/DIV -- or ``None``.
+
+    QEMU's ``rv32e`` traps on both, but only on the paths a program happens to run; this reads every word.
+    """
+    data = open(elf, "rb").read()
+    shoff, = struct.unpack_from("<I", data, 32)
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 46)
+    heads = [struct.unpack_from("<10I", data, shoff + i * shentsize) for i in range(shnum)]
+    names = data[heads[shstrndx][4]:]
+    for h in heads:
+        if names[h[0]:names.index(b"\0", h[0])] != b".text":
+            continue
+        for off in range(h[4], h[4] + h[5] - 3, 4):
+            w, = struct.unpack_from("<I", data, off)
+            op, rd, rs1, rs2 = w & 0x7F, (w >> 7) & 31, (w >> 15) & 31, (w >> 20) & 31
+            f3 = (w >> 12) & 7
+            fields = {0x37: [rd], 0x17: [rd], 0x6F: [rd], 0x67: [rd, rs1], 0x13: [rd, rs1], 0x03: [rd, rs1],
+                      0x63: [rs1, rs2], 0x23: [rs1, rs2], 0x33: [rd, rs1, rs2],
+                      0x73: [rd] + ([rs1] if f3 in (1, 2, 3) else [])}.get(op)
+            where = "%#x: %08x" % (h[3] + off - h[4], w)
+            if fields is None:
+                return where + " (opcode)"
+            if op == 0x33 and (w >> 25) == 1:
+                return where + " (M)"
+            if any(r >= 16 for r in fields):
+                return where + " (x16+)"
+    return None
 
 
 def normalise(data: bytes) -> bytes:
@@ -124,6 +159,12 @@ class _Native(unittest.TestCase):
             if not found:
                 return "differs", "بناء %s فشل من غير سطر رفض (كراش؟): %s" % (self.ROW, err[:400])
             return "refuses", found.group(1)
+        if self.ROW == "ريسك٣٢-إ":
+            outside = not_rv32e(base + ".elf")
+            if outside:
+                return "differs", "تعليمة برّه RV32E: " + outside
+        if name in TOO_SLOW.get(self.ROW, ()):
+            return "skip", ""
         if self.ROW == "أرم٣٢-م٠":
             outside = not_v6m(base + ".elf")
             if outside:
@@ -134,7 +175,7 @@ class _Native(unittest.TestCase):
                                   "-serial", "null", "-monitor", "none",
                                   "-semihosting-config", "enable=on,target=native"],
                                  capture_output=True,
-                                 timeout=RUN_TIMEOUT_M0 if self.ROW == "أرم٣٢-م٠" else RUN_TIMEOUT)
+                                 timeout=RUN_TIMEOUT_M0 if self.ROW in ("أرم٣٢-م٠", "ريسك٣٢-إ") else RUN_TIMEOUT)
         except subprocess.TimeoutExpired:
             return "differs", "مهلة (وقوع)"
         want = EXPECTED_32[name][0] if name in EXPECTED_32 else normalise(ref.stdout)
@@ -172,6 +213,10 @@ class _Native(unittest.TestCase):
 
 class NativeRiscv32(_Native):
     ROW = "ريسك٣٢"
+
+
+class NativeRiscv32e(_Native):
+    ROW = "ريسك٣٢-إ"
 
 
 class NativeThumb2(_Native):
