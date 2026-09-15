@@ -42,7 +42,7 @@ from test_spec_samples import stage0_build  # noqa: E402
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 BUILD_TIMEOUT = 600.0
-RUN_TIMEOUT = 60.0
+RUN_TIMEOUT = 300.0   # فرق_الكسور بياخد ١١ ثانية على arm64 نفسه، وأبطأ كتير في QEMU
 
 #: row -> (emulator, machine arguments, (programs, suites) that must agree -- raise as slices land).
 ROWS = {
