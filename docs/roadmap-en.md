@@ -633,6 +633,22 @@ and prefer `base64` on the far side.
 > the -O0 bytes and reaches its own fixpoint, and builds the compiler in 3.7 s instead of 13.8 s. `خفض_العرض`
 > (condition 3) landed with M16. **Left (M10-B):** the passes, an x64 -O1 selector, the `rv32ec` file, build
 > system and package manager.
+>
+> **Status (2026-09-15) — M10-B ◐ in progress.** **Passes** on `ت_منخفض` behind -O1, each with a `--من_غير` bit:
+> scalar replacement of slots, simplification (folding, propagation, value ranges, CSE, and removing traps a range
+> proves cannot fire), inlining, hoisting of expensive loop-invariant work, and arm64 selector folding (immediates,
+> indexed addressing) with copy merging; a differential -O0/-O1 fuzzer (`fuzz_opt.py`) was first shown to catch a
+> deliberately broken fold. `bench/` (ten programs in عين and C): geometric mean **1.53×** clang -O2 (was 2.94) —
+> matrix multiply, regex and JSON are still above 1.5×. The compiler self-builds at -O1 in **12 s** (limit 30), and a
+> **full compiler rebuild takes 1.82 s** (the one-line target is 2 s; was 2.64 — the IR is built once per function
+> instead of once per sizing pass, and the tree arrays are reserved from the source size); `--وقّت` reports each
+> phase. **Package manager**: `عين نزّل`/`عين زوّد`, path and git dependencies, `عين.قفل`. **`عين وثّق`**: Markdown
+> from `///` and `//!`. **The binding generator** now covers `windows.h` (LLP64, `#pragma pack`, `aligned`, Microsoft
+> bit-fields): the Windows core and all of `winnt.h` match clang on arm64 and x64 and kernel32 calls run; `@مضغوط(ن)`
+> is implemented. **Interop story** in `docs/التداخل.md`. **`rv32ec`**: row `ريسك٣٢-إ` (16 registers, ILP32E,
+> multiply/divide as helpers without M) agrees with arm64 on the corpus and suites under QEMU `-cpu rv32e`, with every
+> instruction checked to be inside RV32E. **Left:** the x64 -O1 selector, bench ≤ 1.5×, the content-addressed build
+> cache and incremental compilation (raw speed met the acceptance without them).
 
 **Goal.** Stop being a toy compiler; start being a tool someone would choose.
 
