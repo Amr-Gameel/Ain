@@ -43,6 +43,8 @@ ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 BUILD_TIMEOUT = 600.0
 RUN_TIMEOUT = 300.0   # فرق_الكسور بياخد ١١ ثانية على arm64 نفسه، وأبطأ كتير في QEMU
+#: وعلى ARMv6-M أبطأ كمان: الضرب الكامل ٣٢×٣٢ مساعد بأنصاص ١٦ بت، فالعشري البرمجي بياخد ~٦ دقايق.
+RUN_TIMEOUT_M0 = 1200.0
 
 #: row -> (emulator, machine arguments, (programs, suites) that must agree -- raise as slices land).
 ROWS = {
@@ -131,7 +133,8 @@ class _Native(unittest.TestCase):
             got = subprocess.run([qemu(emulator)] + machine + ["-kernel", base + ".elf", "-display", "none",
                                   "-serial", "null", "-monitor", "none",
                                   "-semihosting-config", "enable=on,target=native"],
-                                 capture_output=True, timeout=RUN_TIMEOUT)
+                                 capture_output=True,
+                                 timeout=RUN_TIMEOUT_M0 if self.ROW == "أرم٣٢-م٠" else RUN_TIMEOUT)
         except subprocess.TimeoutExpired:
             return "differs", "مهلة (وقوع)"
         want = EXPECTED_32[name][0] if name in EXPECTED_32 else normalise(ref.stdout)
