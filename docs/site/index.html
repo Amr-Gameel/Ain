@@ -836,22 +836,22 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
       <div class="mile-b"><div class="mile-t">واسم٣٢</div><div class="mile-d"><span class="lat">WebAssembly</span> خلفية أصلية على <span class="lat">WASI</span>، من غير أي أداة بره المترجم: المدوّنة والحزم بتتفق مع arm64 تحت node، و<span class="lat">validate</span> بيعدّي على كل وحدة. والمترجم نفسه متبني <span class="lat">wasm</span> بيبني نفسه لنقطة ثابتة، وبيبني المترجم الأصلي مطابق بالبايت. و<a href="https://claude.ai/code/artifact/e3476c5d-3a79-4231-be5f-c7addd4afaa4">ملعب في المتصفح</a> بيبني برامجك ويشغّلها، وبيخلّي المترجم يبني نفسه جوه التاب ويطلع نفس البصمة.</div></div>
       <div class="mile-e">خلصت</div>
     </div>
-    <div class="road-div">اللي جاي — متخطّط ومتراجع، ومستني كلمة البداية</div>
-    <div class="mile is-planned">
+    <div class="mile is-done">
       <div class="mile-id">M15</div>
-      <div class="mile-b"><div class="mile-t">الجيران</div><div class="mile-d">لينكس الروبوتات: ملفات مشتركة وكائنية، و<span class="lat">SysV</span>، وعقدة <span class="lat">ROS 2</span> بـعين، وترويسات سي تتطلّع وتتقرا، و<span class="lat">I²C</span> وGPIO على <span class="lat">Raspberry Pi</span> من غير <span class="lat">libc</span>. وجافا وسي-شارب وبايثون بينادوا عين من <span class="lat">.so</span> — مستهلكين، مش أهداف.</div></div>
-      <div class="mile-e">٥٥–١٠٠ يوم</div>
+      <div class="mile-b"><div class="mile-t">الجيران</div><div class="mile-d">لينكس الروبوتات: <b>بره</b> بتطلّع ELF ديناميكي، وx86-64 لينكس بقى <span class="lat">SysV</span> في كل نداء (مسخّر ١٤٤ شكل)، و<span class="lat">.so</span> بايثون بتناديها و<span class="lat">.o</span> بيتربط بـlld وGNU ld وترويسة سي بتطلع معاهم، و<b>عين اربط</b> بيقرا ترويسات سي بعد المعالج المسبق (<span class="lat">gpio.h</span> و<span class="lat">i2c-dev.h</span> و<span class="lat">spidev.h</span> بتطابق clang)، و<b>عتاد</b> فوق ioctl خام من غير <span class="lat">libc</span>. الفاضل شهود العتاد: <span class="lat">ROS 2</span> وPi 5 وحساس I²C حقيقي.</div></div>
+      <div class="mile-e">ما عدا العتاد</div>
     </div>
-    <div class="mile is-planned">
+    <div class="mile is-done">
       <div class="mile-id">M10-أ</div>
-      <div class="mile-b"><div class="mile-t">التمثيل والمختار والموزّع</div><div class="mile-d">الـ<span class="lat">SSA</span> وتوزيع الرجيسترات — بأربع شروط عشان الخلفيات ٣٢ بت اللي بعدها تتكتب مرة واحدة.</div></div>
-      <div class="mile-e">٣٠–٤٥ يوم</div>
+      <div class="mile-b"><div class="mile-t">التمثيل والمختار والموزّع</div><div class="mile-d">تمثيل منخفض بـ<span class="lat">SSA</span> تحت التمثيل الوسيط — خلفيتا سي وواسم ما اتلمسوش — وموزّع رجيسترات بالمسح الخطي بملف من المختار، ومختار arm64 ورا <b>-O1</b>: المدوّنة والحزم <b>١٨٥/٠</b> بين المستويين، والمترجم المبني بيه بيطلّع نفس البايتات وبيبني نفسه أسرع <b>٣٫٧ مرات</b>.</div></div>
+      <div class="mile-e">خلصت</div>
     </div>
-    <div class="mile is-planned">
+    <div class="mile is-done">
       <div class="mile-id">M16</div>
-      <div class="mile-b"><div class="mile-t">على اللوحة</div><div class="mile-d">خلفيات أصلية لـRV32 وبعدين Thumb-2 وبعدين Cortex-M0: المترجم هو اللي بيكتب الصورة، من غير سكربت ربط ولا مترجم سي، و<b>عين احرق</b> بتحطها على <span class="lat">Pico 2</span> و<span class="lat">Nucleo</span>.</div></div>
-      <div class="mile-e">١٥٠–٢٦٥ يوم</div>
+      <div class="mile-b"><div class="mile-t">على اللوحة</div><div class="mile-d">خلفيات أصلية لـRV32 وThumb-2 وCortex-M0 من غير مترجم سي ولا رابط: المدوّنة <b>١٤٨</b> برنامج متفقة مع arm64 على كل واحدة، والعشري بالبرمجة مكتوب بـعين. و<b>--لوحة</b> لوحدها بتطلّع صورة اللوحة من الواصف — جدول متجهات، ونسخ البيانات للرام، ومقاطعات وذرّيات حقيقية — على تلات لوحات متحاكية، وبلينكي <b>٢٫١ كيلو</b> فلاش، و<span class="lat">UF2</span>/<span class="lat">HEX</span>. الفاضل <span class="lat">Pico 2</span> و<span class="lat">Nucleo</span> و<b>عين احرق</b>.</div></div>
+      <div class="mile-e">ما عدا العتاد</div>
     </div>
+    <div class="road-div">اللي جاي</div>
     <div class="mile is-planned">
       <div class="mile-id">M10-ب</div>
       <div class="mile-b"><div class="mile-t">المرورات والمنظومة</div><div class="mile-d">التضمين وشيل الفخاخ الزيادة، ونظام البناء، ومدير الحزم — في أي مكان بعد M14.</div></div>
@@ -962,9 +962,10 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
 }</pre>
       </div>
       <div class="code" style="margin-top:14px">
-        <div class="code-head"><span>سطر الأوامر</span><span>متخطّط</span></div>
-<pre class="ltr">$ عين <span class="k">ابني</span> --لوحة lm3s6965evb --بالسي أهلا.عين   <span class="c"># M13</span>
-$ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين                  <span class="c"># M16</span>
+        <div class="code-head"><span>سطر الأوامر</span><span>M13 وM16</span></div>
+<pre class="ltr">$ عين <span class="k">ابني</span> --لوحة lm3s6965evb --بالسي أهلا.عين   <span class="c"># M13: X.c و X.ld</span>
+$ عين <span class="k">ابني</span> --لوحة lm3s6965evb أهلا.عين           <span class="c"># M16: أهلا.elf على طول</span>
+$ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين                  <span class="c"># لسه: مستني العتاد</span>
 <span class="s">أهلا من عين على pico2</span>
 <span class="s">دقّة 1</span>
 <span class="s">دقّة 2</span>

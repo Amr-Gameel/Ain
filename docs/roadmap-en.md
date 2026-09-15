@@ -15,7 +15,8 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > language. The detailed plans are `مترجم/خطة-الهدف.md` (M11), `مترجم/خطة-الخيوط.md` (M12) and
 > `مترجم/خطة-اللوحات.md` (M13–M16); the evidence is in `docs/بحث/٢٠٢٦-٠٩-١٣-المنصات/`. Decisions D-20…D-31
 > and an amendment to D-8; open items O-6…O-16; M10 is split into M10-A/M10-B with four conditions. **The
-> Arabic roadmap is normative. These plans await the owner's go — no code has been written for them.**
+> Arabic roadmap is normative.** ~~These plans await the owner's go~~ — **as of 2026-09-15 M11–M16 and M10-A are
+> done** except TSan and the hardware witnesses; the status sits under each milestone.
 
 ---
 
@@ -623,6 +624,15 @@ and prefer `base64` on the far side.
 > (4) an allocator that knows register classes, pairs and a 16-register file (`rv32ec`). **M10-B**: passes,
 > build system, package manager and `عين وثّق` — can interleave anywhere after M14. **`عين اربط` moves to
 > M15** and reads preprocessed C. Effort: M10-A ≈ 30–45 of the 60–90.
+>
+> **Status (2026-09-15) — M10-A ✓ done.** `ت_منخفض` sits below `ت_متوسط` (the C and wasm backends untouched): SSA
+> by Braun's method over the CFG the structured front end produces (reducible by construction), dead-code and
+> trivial-phi removal, a verifier and a printer; the allocator is linear scan over a register file supplied by the
+> selector (classes, callee-saved, clobbers, pairs); the arm64 selector is split out behind `--تحسين`/`-O1`. Corpus
+> and suites 185/0 between -O0 and -O1; 4,216 compiler functions take the new path; the -O1-built compiler emits
+> the -O0 bytes and reaches its own fixpoint, and builds the compiler in 3.7 s instead of 13.8 s. `خفض_العرض`
+> (condition 3) landed with M16. **Left (M10-B):** the passes, an x64 -O1 selector, the `rv32ec` file, build
+> system and package manager.
 
 **Goal.** Stop being a toy compiler; start being a tool someone would choose.
 
@@ -806,7 +816,20 @@ linked by `ld.lld` and GNU `ld`; the SysV harness both ways, the Linux x64 corpu
 flip, Windows x64 byte-identical; a program without `بره` still has no `PT_INTERP`; an I²C sensor on a Pi 5
 with no libc. **15–23 measured, 55–100 focused.** Depends on M13 (and M12 for `خيوط.لينكس`).
 
-### M16 — "On the board": native 32-bit backends
+### M16 — "On the board": native 32-bit backends ✓ **done except the hardware** (2026-09-15)
+
+> **Status.** Three native rows with no C compiler and no linker — `ريسك٣٢` (RV32IM on QEMU `virt`), `أرم٣٢`
+> (Thumb-2) and `أرم٣٢-م٠` (ARMv6-M) — over the same `ت_منخفض`, `خفض_العرض`, allocator, a shared 32-bit assembler
+> and image writer, with the runtime helpers written in the low IR itself. `مكتبة/عشري_برمجي.عين` gives these rows
+> floating point (IEEE 754 in integers; printing identical to the C route). Corpus and suites: 148 agree with
+> arm64, 37 refused by name, 0 differ on each row; encoders agree with objdump (229 RV32, 401 Thumb instructions).
+> **`--لوحة` without `--بالسي`**: the vector table or the RV32 trap routine, flash and RAM from the descriptor
+> (`p_paddr ≠ p_vaddr`, the boot code copies), the output drivers, real interrupt primitives and masked atomics —
+> the M13 acceptance programs pass both routes on lm3s6965evb, netduinoplus2 and sifive_e. Functions, strings and
+> trap messages are emitted on demand: blinky is 2.1 KB of flash and hello 5.6 KB on an M3; `--ناتج X.uf2`/`X.hex`
+> wrap the same bytes. **Deviations:** three selectors rather than one word-width-parameterised one; ARMv6-M judged
+> by the disassembler on `mps2-an385`. **Left:** the hardware (Pico 2, Nucleo, RP2040, micro-ROS, `عين احرق`),
+> `@تجميع` on RV32/Thumb, the SVD generator, DWARF32, 32-bit `.o`.
 
 **16-A RV32** first (D-28): `خفض_العرض`, one word-width-parameterised selector, the RV32 encoder, 64-bit
 helpers and soft float in عين, the ELF32 writer, UF2/HEX writers, the SVD generator, `عين احرق`. **16-B
