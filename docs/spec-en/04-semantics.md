@@ -192,7 +192,7 @@ Everything else needs `زي`:
 }
 ```
 
-- A trait has required and default methods, associated types (`نوع عنصر`) and associated constants. `ده` in type position is the implementing type.
+- A trait has required and default methods and associated types (`نوع عنصر`). `ده` in type position is the implementing type. Associated constants are written in an inherent `طبّق على النوع` block (`ثابت الأصل: نقطة = …`) and read as `نقطة.الأصل` — not in a trait (the grammar in part 3 has no `ثابت` in `trait_member`); inside `طبّق صفة على` a constant is a member not in the trait.
 - `طبّق صفة على نوع { }` implements; `طبّق على نوع { }` adds inherent methods. Either side may be generic: `طبّق[ت: مطبوع] مطبوع على قايمة[ت] { }`.
 - Orphan rule: at least one of the trait and the type must be declared in the current module.
 - Operators map to traits (all trait and method names avoid keywords: the conversion trait is `جاي_من`, not `من`): `==` `≠` → `متساوي.يساوي`; `< > ≤ ≥` → `مقارن.قارن` returning `ترتيب`; `+ - * / %` → `جمع.اجمع`, `طرح.اطرح`, `ضرب.اضرب`, `قسمة.اقسم`, `باقي.باقي`; `س[ي]` → `فهرسة.عند`; `لكل` → `لفّاف`; interpolation → `مطبوع`; hashing → `هاش`.
