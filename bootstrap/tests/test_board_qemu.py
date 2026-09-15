@@ -1,4 +1,4 @@
-"""M13 W-4/W-5 — boards through C, judged by QEMU (``مترجم/خطة-اللوحات.md`` §2.1, B-1..B-9).
+"""M13 W-4/W-5 and M16 W-21 — boards through C and natively, judged by QEMU (``مترجم/خطة-اللوحات.md`` §2.1).
 
 ``عين ابني --لوحة <اسم> --بالسي ملف.عين`` writes ``X.c`` **and** ``X.ld`` from the
 board descriptor chain (``مترجم/أهداف/lm3s6965evb.هدف`` -> ``cortex-m3.هدف``) and stops;
@@ -21,6 +21,13 @@ all come from the descriptor.  A hang is a timeout and a failure.
 ``بيانات.عين`` proves B-2's LMA/VMA split: its initialised global lives in RAM
 with its bytes in flash (checked on the program headers with ``llvm-readelf``),
 and the generated reset copies it -- without the copy the program printed ``0 1``.
+
+M16 W-21: without ``--بالسي`` the same descriptors drive the native 32-bit back ends
+(``خلفية/ريسك٣٢.عين``): the compiler writes the ELF itself -- vector table or ``_start`` plus
+the RV32 trap routine, the device driver, the exit rules, the RAM copy -- and the same three
+programs must print the same lines.  ``مقاطعات.عين`` adds interrupt masking and atomics shared
+with a tick handler; its read-spin-write window was checked to fail («الممنوع ضاع منه») on a
+back end whose masking was emptied.
 
 Found while making these pass, and kept in the descriptors: QEMU's M-profile
 reads ``DHCSR.C_DEBUGEN`` as 0 even with semihosting on (hence ``فيه_منقّح = صح``
@@ -54,6 +61,7 @@ LIBRARY = os.path.join(PROJECT, "مكتبة")
 BOARDS = os.path.join(PROJECT, "مترجم", "اختبارات", "لوحات")
 HELLO = os.path.join(BOARDS, "أهلا.عين")
 DATA = os.path.join(BOARDS, "بيانات.عين")
+INTERRUPTS = os.path.join(BOARDS, "مقاطعات.عين")
 TIMEOUT = 60.0
 
 #: board -> (compiler kind, C flags, QEMU binary, machine, output on serial?)
@@ -111,6 +119,15 @@ class Boards(unittest.TestCase):
         self.assertEqual(built.returncode, 0, built.stderr.decode("utf-8", "replace")[:3000])
         return base + ".elf"
 
+    def build_native(self, source: str, board: str, stem: str) -> str:
+        """M16 W-21: the ELF straight from the compiler, no C toolchain."""
+        assert self._tmp
+        elf = os.path.join(self._tmp.name, stem + ".elf")
+        done = self.ain("ابني", source, "--مكتبة", LIBRARY, "--لوحة", board, "--ناتج", elf)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertTrue(os.path.isfile(elf))
+        return elf
+
     def run_board(self, elf: str, board: str) -> "tuple[int, str]":
         _, _, binary, machine, serial = MACHINES[board]
         exe = qemu(binary)
@@ -126,18 +143,38 @@ class Boards(unittest.TestCase):
 
     def test_the_acceptance_program_on_every_board(self) -> None:
         for board in MACHINES:
-            with self.subTest(board):
-                elf = self.build_board(HELLO, board, "hello_" + board)
-                rc, out = self.run_board(elf, board)
-                lines = out.splitlines()
-                self.assertEqual(lines[:4], ["أهلا من عين على %s" % board, "دقّة 1", "دقّة 2", "دقّة 3"], out)
-                self.assertEqual(len(lines), 5, out)
-                self.assertTrue(lines[4].endswith("أهلا.عين:39:5: خلصنا"), out)
-                self.assertEqual(rc, 3, out)
+            for native in (False, True):
+                with self.subTest(board, native=native):
+                    self.check_hello(board, native)
+
+    def check_hello(self, board: str, native: bool) -> None:
+        stem = ("native_hello_" if native else "hello_") + board
+        elf = self.build_native(HELLO, board, stem) if native else self.build_board(HELLO, board, stem)
+        rc, out = self.run_board(elf, board)
+        lines = out.splitlines()
+        self.assertEqual(lines[:4], ["أهلا من عين على %s" % board, "دقّة 1", "دقّة 2", "دقّة 3"], out)
+        self.assertEqual(len(lines), 5, out)
+        self.assertTrue(lines[4].endswith("أهلا.عين:39:5: خلصنا"), out)
+        self.assertEqual(rc, 3, out)
+
+    def test_interrupt_masking_and_atomics_with_a_tick(self) -> None:
+        for board in MACHINES:
+            for native in (False, True):
+                with self.subTest(board, native=native):
+                    stem = ("native_irq_" if native else "irq_") + board
+                    elf = (self.build_native(INTERRUPTS, board, stem) if native
+                           else self.build_board(INTERRUPTS, board, stem))
+                    rc, out = self.run_board(elf, board)
+                    self.assertEqual((rc, out), (0, "الذرّي تمام\nالممنوع تمام\n"))
 
     def test_data_is_loaded_in_flash_and_copied_to_ram(self) -> None:
+        for native in (False, True):
+            with self.subTest(native=native):
+                self.check_data(native)
+
+    def check_data(self, native: bool) -> None:
         readelf = shutil.which("llvm-readelf")
-        elf = self.build_board(DATA, "lm3s6965evb", "data")
+        elf = self.build_native(DATA, "lm3s6965evb", "native_data") if native else self.build_board(DATA, "lm3s6965evb", "data")
         rc, out = self.run_board(elf, "lm3s6965evb")
         self.assertEqual((rc, out), (0, "42 43\nعين\n"))
         if readelf is None:
@@ -191,10 +228,16 @@ class Boards(unittest.TestCase):
         done = self.ain("افحص", path, "--مكتبة", LIBRARY, "--هدف", "سي-أرم٣٢")
         self.assertNotIn("بالبرمجة", done.stderr.decode("utf-8", "replace"))
 
-    def test_a_board_needs_the_c_route(self) -> None:
-        done = self.ain("افحص", HELLO, "--مكتبة", LIBRARY, "--لوحة", "lm3s6965evb")
+    def test_a_board_is_32_bit_only(self) -> None:
+        assert self._tmp
+        # «أصل» بيتقرا جنب الملف.
+        shutil.copy(os.path.join(PROJECT, "مترجم", "أهداف", "من_غير_نظام-arm64.هدف"), self._tmp.name)
+        path = os.path.join(self._tmp.name, "لوحة64.هدف")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write('أصل = "من_غير_نظام-arm64"\nفلاش = "0x0 1M"\nرام = "0x40000000 1M"\n')
+        done = self.ain("افحص", HELLO, "--مكتبة", LIBRARY, "--هدف", path)
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("--بالسي", done.stderr.decode("utf-8", "replace"))
+        self.assertIn("اللوحات «أرم٣٢» أو «ريسك٣٢» بس", done.stderr.decode("utf-8", "replace"))
 
 
 if __name__ == "__main__":
