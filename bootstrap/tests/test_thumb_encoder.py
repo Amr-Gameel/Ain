@@ -109,6 +109,52 @@ def cases() -> "list[tuple[str, str, int]]":
     add("bkpt_ن 171", "bkpt\t#0xab", 2)
     add("udf_ن 1", "udf\t#0x1", 2)
     add("nop_ن", "nop", 2)
+
+    # ── Thumb-1 (ARMv6-M, M16-ج) ──
+    low = [(0, 1, 2), (7, 6, 5), (3, 4, 7)]
+    for rd, v in [(0, 0), (7, 255), (3, 17)]:
+        add("movs_ن %d %d" % (rd, v), "movs\t%s, #0x%x" % (REG[rd], v), 2)
+        add("adds٨_ن %d %d" % (rd, v), "adds\t%s, #0x%x" % (REG[rd], v), 2)
+        add("subs٨_ن %d %d" % (rd, v), "subs\t%s, #0x%x" % (REG[rd], v), 2)
+        add("cmp٨_ن %d %d" % (rd, v), "cmp\t%s, #0x%x" % (REG[rd], v), 2)
+    for rd, rm in [(0, 1), (8, 0), (0, 8), (13, 5), (5, 13), (12, 14), (7, 11)]:
+        add("mov_ن %d %d" % (rd, rm), "mov\t%s, %s" % (REG[rd], REG[rm]), 2)
+    for rd, a, b in low:
+        add("adds_ن %d %d %d" % (rd, a, b), "adds\t%s, %s, %s" % (REG[rd], REG[a], REG[b]), 2)
+        add("subs_ن %d %d %d" % (rd, a, b), "subs\t%s, %s, %s" % (REG[rd], REG[a], REG[b]), 2)
+        add("adds٣_ن %d %d %d" % (rd, a, b), "adds\t%s, %s, #0x%x" % (REG[rd], REG[a], b), 2)
+        add("subs٣_ن %d %d %d" % (rd, a, b), "subs\t%s, %s, #0x%x" % (REG[rd], REG[a], b), 2)
+        for mn in ["ands", "eors", "lsls", "lsrs", "asrs", "rors", "orrs", "mvns"]:
+            add("%s_ن %d %d" % (mn, rd, a), "%s\t%s, %s" % (mn, REG[rd], REG[a]), 2)
+        add("cmp_ن %d %d" % (rd, a), "cmp\t%s, %s" % (REG[rd], REG[a]), 2)
+        add("muls_ن %d %d" % (rd, a), "muls\t%s, %s, %s" % (REG[rd], REG[a], REG[rd]), 2)
+        add("rsbs_ن %d %d" % (rd, a), "rsbs\t%s, %s, #0" % (REG[rd], REG[a]), 2)
+        add("rev_ن %d %d" % (rd, a), "rev\t%s, %s" % (REG[rd], REG[a]), 2)
+        add("lsls٥_ن %d %d 0" % (rd, a), "movs\t%s, %s" % (REG[rd], REG[a]), 2)
+        for n in [1, 31]:
+            add("lsls٥_ن %d %d %d" % (rd, a, n), "lsls\t%s, %s, #0x%x" % (REG[rd], REG[a], n), 2)
+        for n in [1, 31]:
+            add("lsrs٥_ن %d %d %d" % (rd, a, n), "lsrs\t%s, %s, #0x%x" % (REG[rd], REG[a], n), 2)
+            add("asrs٥_ن %d %d %d" % (rd, a, n), "asrs\t%s, %s, #0x%x" % (REG[rd], REG[a], n), 2)
+        for mn, width, q in [("ldr٥", "ldr", 124), ("str٥", "str", 4), ("ldrb٥", "ldrb", 31), ("strb٥", "strb", 1),
+                             ("ldrh٥", "ldrh", 62), ("strh٥", "strh", 2)]:
+            add("%s_ن %d %d %d" % (mn, rd, a, q), "%s\t%s, [%s, #0x%x]" % (width, REG[rd], REG[a], q), 2)
+            add("%s_ن %d %d 0" % (mn, rd, a), "%s\t%s, [%s]" % (width, REG[rd], REG[a]), 2)
+        for mn in ["str", "strh", "strb", "ldrsb", "ldr", "ldrh", "ldrb", "ldrsh"]:
+            add("%s_ر_ن %d %d %d" % (mn, rd, a, b), "%s\t%s, [%s, %s]" % (mn, REG[rd], REG[a], REG[b]), 2)
+    for rt, q in [(0, 0), (7, 1020), (3, 8)]:
+        tail = "" if q == 0 else ", #0x%x" % q
+        add("ldr_sp_ن %d %d" % (rt, q), "ldr\t%s, [sp%s]" % (REG[rt], tail), 2)
+        add("str_sp_ن %d %d" % (rt, q), "str\t%s, [sp%s]" % (REG[rt], tail), 2)
+        add("add_sp_ن %d %d" % (rt, q), "add\t%s, sp, #0x%x" % (REG[rt], q), 2)
+    for q in [4, 508]:
+        add("add_sp٧_ن %d" % q, "add\tsp, #0x%x" % q, 2)
+        add("sub_sp٧_ن %d" % q, "sub\tsp, #0x%x" % q, 2)
+    add("push_ن %d" % 0x1F0, "push\t{r4, r5, r6, r7, lr}", 2)
+    add("pop_ن %d" % 0x1F0, "pop\t{r4, r5, r6, r7, pc}", 2)
+    add("push_ن %d" % 0x03, "push\t{r0, r1}", 2)
+    for q in [0, -4, 2046, -2048]:
+        add("b_ن %d" % q, "b\tTARGET%d" % q, 2)
     return out
 
 
