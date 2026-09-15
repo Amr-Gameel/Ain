@@ -150,6 +150,12 @@ def cases() -> "list[tuple[str, str, int]]":
     for q in [4, 508]:
         add("add_sp٧_ن %d" % q, "add\tsp, #0x%x" % q, 2)
         add("sub_sp٧_ن %d" % q, "sub\tsp, #0x%x" % q, 2)
+    for r in [0, 3, 12]:
+        add("mrs_primask %d" % r, "mrs\t%s, primask" % REG[r])
+        add("msr_primask %d" % r, "msr\tprimask, %s" % REG[r])
+    add("cpsid_ن", "cpsid\ti", 2)
+    add("cpsie_ن", "cpsie\ti", 2)
+    add("wfi_ن", "wfi", 2)
     add("push_ن %d" % 0x1F0, "push\t{r4, r5, r6, r7, lr}", 2)
     add("pop_ن %d" % 0x1F0, "pop\t{r4, r5, r6, r7, pc}", 2)
     add("push_ن %d" % 0x03, "push\t{r0, r1}", 2)

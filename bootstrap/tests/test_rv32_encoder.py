@@ -83,6 +83,11 @@ def cases() -> "list[tuple[str, str]]":
         add("jal %d %d" % (rd, q), "jal\t%s,TARGET%d" % (REGS[rd], q))
     add("ecall", "ecall")
     add("ebreak", "ebreak")
+    for mn in ["csrrw", "csrrs", "csrrc"]:
+        for rd, csr, rs, name in [(10, 0x300, 11, "mstatus"), (0, 0x305, 5, "mtvec"), (10, 0x342, 0, "mcause"), (5, 0x304, 6, "mie")]:
+            add("%s %d %d %d" % (mn, rd, csr, rs), "%s	%s,%s,%s" % (mn, REGS[rd], name, REGS[rs]))
+    add("mret", "mret")
+    add("wfi", "wfi")
     return out
 
 
