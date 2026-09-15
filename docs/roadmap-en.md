@@ -845,8 +845,14 @@ with no libc. **15–23 measured, 55–100 focused.** Depends on M13 (and M12 fo
 > the M13 acceptance programs pass both routes on lm3s6965evb, netduinoplus2 and sifive_e. Functions, strings and
 > trap messages are emitted on demand: blinky is 2.1 KB of flash and hello 5.6 KB on an M3; `--ناتج X.uf2`/`X.hex`
 > wrap the same bytes. **Deviations:** three selectors rather than one word-width-parameterised one; ARMv6-M judged
-> by the disassembler on `mps2-an385`. **Left:** the hardware (Pico 2, Nucleo, RP2040, micro-ROS, `عين احرق`),
-> `@تجميع` on RV32/Thumb, the SVD generator, DWARF32, 32-bit `.o`.
+> by the disassembler on `mps2-an385`. **Then, same day:** DWARF32 (`readelf`/`llvm-dwarfdump`); `عين شغّل --لوحة X`
+> on the descriptor's emulator; `@تجميع` on RV32 and Thumb-2 with two text assemblers (encodings checked line by line
+> against capstone), operands in the low IR and `@بدون_مقدمة` functions, and A64 text on a 32-bit machine refused
+> by name; `--كائن` for `ريسك٣٢`/`أرم٣٢`/`أرم٣٢-م٠` (`ET_REL` with `CALL_PLT`/`HI20`/`LO12_I` and
+> `THM_CALL`/`MOVW`/`MOVT`/`ALU_ABS_G*`) linked by `ld.lld` with clang-built C and run under QEMU; the SVD generator
+> (`عين اربط ملف.svd`: registers, fields, enumerations, interrupts, `derivedFrom`, `dim`, clusters) checked against
+> `xml.etree` and driving `virt`'s 16550. **Left:** the hardware (Pico 2, Nucleo, RP2040, micro-ROS, `عين احرق`),
+> vendor SVD files (need a download), and `@تجميع` on ARMv6-M.
 
 **16-A RV32** first (D-28): `خفض_العرض`, one word-width-parameterised selector, the RV32 encoder, 64-bit
 helpers and soft float in عين, the ELF32 writer, UF2/HEX writers, the SVD generator, `عين احرق`. **16-B
