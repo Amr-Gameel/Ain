@@ -167,9 +167,10 @@ class ElfShared(unittest.TestCase):
         ok, _so, err = self.build(tls, "tls", "لينكس-arm64")
         self.assertFalse(ok)
         self.assertIn("«@محلي_للخيط» في مكتبة مشتركة أو ملف كائني لسه", err)
-        ok, _so, err = self.build("@تصدير @اسم(\"f\")\nدالة ف() { }\n", "win", "arm64")
+        # ويندوز بقى DLL (test_dll)؛ طريق سي هو اللي لسه بيرفض.
+        ok, _so, err = self.build("@تصدير @اسم(\"f\")\nدالة ف() { }\n", "c", "سي")
         self.assertFalse(ok)
-        self.assertIn("«--مكتبة_مشتركة» على لينكس الأصلية بس النهارده", err)
+        self.assertIn("«--مكتبة_مشتركة» على لينكس وويندوز الأصليين بس", err)
 
 
 if __name__ == "__main__":
