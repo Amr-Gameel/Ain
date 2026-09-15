@@ -50,10 +50,10 @@ LIBC_MAIN = """\
 هات c_stdio
 هات c_stdlib
 
-دالة قارن_أعداد(أ_: *فاضي؟، ب_: *فاضي؟): ص٣٢ {
+دالة قارن_أعداد(أ_: *ثابت فاضي؟، ب_: *ثابت فاضي؟): ص٣٢ {
     على مسؤوليتي {
-        خلي س = *(أكيد(أ_) زي *ص٣٢)
-        خلي ص = *(أكيد(ب_) زي *ص٣٢)
+        خلي س = *(أكيد(أ_) زي *ثابت ص٣٢)
+        خلي ص = *(أكيد(ب_) زي *ثابت ص٣٢)
         لو س < ص { رجّع -١ }
         لو س > ص { رجّع ١ }
         رجّع ٠
@@ -92,10 +92,11 @@ class CBind(unittest.TestCase):
         if not can_run():
             raise unittest.SkipTest("المترجم المبني بالمرحلة صفر صورة PE لـarm64")
         cls._tmp = tempfile.TemporaryDirectory(prefix="ain-bind-", ignore_cleanup_errors=True)
-        cls._exe = os.path.join(cls._tmp.name, "عين١.exe")
-        ok, text = stage0_build(ENTRY, cls._exe)
-        if not ok:
-            raise AssertionError("المترجم مش بيتبني بالمرحلة صفر:\n%s" % text[:4000])
+        cls._exe = os.environ.get("AIN") or os.path.join(cls._tmp.name, "عين١.exe")
+        if not os.environ.get("AIN"):
+            ok, text = stage0_build(ENTRY, cls._exe)
+            if not ok:
+                raise AssertionError("المترجم مش بيتبني بالمرحلة صفر:\n%s" % text[:4000])
 
     @classmethod
     def tearDownClass(cls) -> None:
