@@ -1,0 +1,160 @@
+"""M10-B -- packages: ``اعتمادية`` in ``عين.حزمة``, ``عين.قفل``, ``عين نزّل`` and ``عين زوّد``.
+
+A throwaway workspace with three packages:
+
+* ``حساب`` -- a path dependency that imports its own module through its package name
+  (``هات حساب.مساعد``), so the same source builds standalone and as a dependency;
+* ``تكرار`` -- a git dependency in a local repository (``file://``, no network) with a tag ``v1``
+  and a later commit on ``main`` that changes what it prints;
+* ``تطبيق`` -- depends on both.
+
+The checks: ``نزّل`` clones the git dependency at the tag and writes its commit to the lock; the
+build imports ``حساب.جمع`` and ``تكرار.كرر``; after the dependency's ``main`` moves, deleting the clone
+and fetching again still checks out the locked commit (the old output); removing the lock and fetching
+picks the tag again; ``زوّد`` appends a dependency line and fetches; an unknown source form is refused.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOOTSTRAP = os.path.dirname(HERE)
+PROJECT = os.path.dirname(BOOTSTRAP)
+for path in (BOOTSTRAP, HERE):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from test_spec_samples import stage0_build  # noqa: E402
+
+ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
+LIBRARY = os.path.join(PROJECT, "مكتبة")
+
+
+def write(path: str, text: str) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def rmtree(path: str) -> None:
+    """git بيعمل ملفات للقراية بس على ويندوز؛ ``shutil.rmtree`` لوحده بيسيب ‎.git‎ نصّه."""
+    def unlock(func, target, _info):  # type: ignore[no-untyped-def]
+        os.chmod(target, 0o700)
+        func(target)
+    if os.path.exists(path):
+        shutil.rmtree(path, onerror=unlock)
+
+
+def git(cwd: str, *args: str) -> str:
+    done = subprocess.run(["git", "-c", "user.name=ain", "-c", "user.email=ain@example.org", *args],
+                          cwd=cwd, capture_output=True, timeout=120)
+    if done.returncode != 0:
+        raise AssertionError(done.stderr.decode("utf-8", "replace"))
+    return done.stdout.decode("utf-8", "replace").strip()
+
+
+class Packages(unittest.TestCase):
+    _tmp: "tempfile.TemporaryDirectory[str] | None" = None
+    _exe: "str | None" = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if shutil.which("git") is None:
+            raise unittest.SkipTest("مفيش git")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-pkgs-", ignore_cleanup_errors=True)
+        cls._exe = os.environ.get("AIN") or os.path.join(cls._tmp.name, "عين١.exe")
+        if not os.environ.get("AIN"):
+            ok, text = stage0_build(ENTRY, cls._exe)
+            if not ok:
+                raise AssertionError("المترجم مش بيتبني بالمرحلة صفر:\n%s" % text[:4000])
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def ain(self, *args: str, cwd: "str | None" = None) -> subprocess.CompletedProcess:
+        assert self._exe
+        return subprocess.run([self._exe, *args], capture_output=True, timeout=600, cwd=cwd)
+
+    def build_run(self, app: str) -> str:
+        assert self._tmp
+        exe = os.path.join(self._tmp.name, "تطبيق.exe")
+        done = self.ain("ابني", os.path.join(app, "ابدأ.عين"), "--مكتبة", LIBRARY, "--ناتج", exe)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        return subprocess.run([exe], capture_output=True, timeout=60).stdout.decode("utf-8").replace("\r\n", "\n")
+
+    def test_path_and_git_dependencies_with_a_lock(self) -> None:
+        assert self._tmp
+        base = os.path.join(self._tmp.name, "مساحة")
+        # حساب: اعتمادية مسار بتستورد نفسها باسمها.
+        write(os.path.join(base, "حساب", "عين.حزمة"), 'الاسم = "حساب"\n')
+        write(os.path.join(base, "حساب", "مساعد.عين"), "عام دالة ضعف(ن: ص٦٤): ص٦٤ = ن * ٢\n")
+        write(os.path.join(base, "حساب", "جمع.عين"),
+              "هات حساب.مساعد\n\nعام دالة اجمع_ضعف(أ: ص٦٤، ب: ص٦٤): ص٦٤ = مساعد.ضعف(أ + ب)\n")
+        # تكرار: مستودع git محلي، v1 وبعدها commit تاني.
+        repo = os.path.join(base, "مستودع_تكرار")
+        write(os.path.join(repo, "عين.حزمة"), 'الاسم = "تكرار"\n')
+        write(os.path.join(repo, "كرر.عين"), 'عام دالة نسخة(): نص = "واحد"\n')
+        git(repo, "init", "--quiet", "-b", "main")
+        git(repo, "add", "-A")
+        git(repo, "commit", "--quiet", "-m", "v1")
+        git(repo, "tag", "v1")
+        v1 = git(repo, "rev-parse", "HEAD")
+        write(os.path.join(repo, "كرر.عين"), 'عام دالة نسخة(): نص = "اتنين"\n')
+        git(repo, "commit", "--quiet", "-am", "v2")
+        url = "file:///" + repo.replace("\\", "/")
+        # التطبيق.
+        app = os.path.join(base, "تطبيق")
+        write(os.path.join(app, "عين.حزمة"),
+              'الاسم = "تطبيق"\nاعتمادية حساب = "مسار ../حساب"\nاعتمادية تكرار = "git %s#v1"\n' % url)
+        write(os.path.join(app, "ابدأ.عين"),
+              'هات حساب.جمع\nهات تكرار.كرر\n\ndالة ابدأ() {\n    اطبع("{جمع.اجمع_ضعف(٢، ٣)} {كرر.نسخة()}")\n}\n'
+              .replace("dالة", "دالة"))
+
+        done = self.ain("نزّل", app)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        with open(os.path.join(app, "عين.قفل"), encoding="utf-8") as handle:
+            lock = handle.read()
+        self.assertIn("اعتمادية تكرار = \"git %s %s\"" % (url, v1), lock)
+        self.assertIn("اعتمادية حساب = \"مسار ../حساب\"", lock)
+        self.assertEqual(self.build_run(app), "10 واحد\n")
+
+        # القفل بيكسب: نسخة جديدة بعد ما main اتحرك بترجع لنفس الـcommit.
+        rmtree(os.path.join(app, ".عين"))
+        write(os.path.join(app, "عين.حزمة"),
+              'الاسم = "تطبيق"\nاعتمادية حساب = "مسار ../حساب"\nاعتمادية تكرار = "git %s#main"\n' % url)
+        done = self.ain("نزّل", app)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertEqual(self.build_run(app), "10 واحد\n")
+
+        # من غير قفل المرجع هو اللي بيتاخد.
+        os.remove(os.path.join(app, "عين.قفل"))
+        rmtree(os.path.join(app, ".عين"))
+        done = self.ain("نزّل", app)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertEqual(self.build_run(app), "10 اتنين\n")
+
+        # «زوّد»: سطر جديد في المانيفست ونزّل.
+        write(os.path.join(base, "زيادة", "عين.حزمة"), 'الاسم = "زيادة"\n')
+        write(os.path.join(base, "زيادة", "زيادة.عين"), "عام دالة واحد(): ص٦٤ = ١\n")
+        done = self.ain("زوّد", "زيادة", "مسار ../زيادة", app)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        with open(os.path.join(app, "عين.حزمة"), encoding="utf-8") as handle:
+            self.assertIn('اعتمادية زيادة = "مسار ../زيادة"', handle.read())
+        write(os.path.join(app, "ابدأ.عين"), 'هات زيادة\n\nدالة ابدأ() {\n    اطبع("{زيادة.واحد()}")\n}\n')
+        self.assertEqual(self.build_run(app), "1\n")
+
+        done = self.ain("زوّد", "غلط", "ftp://x", app)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("مصدر الاعتمادية", done.stderr.decode("utf-8", "replace"))
+
+
+if __name__ == "__main__":
+    unittest.main()
