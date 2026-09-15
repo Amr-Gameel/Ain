@@ -1,14 +1,18 @@
-"""M16-أ/ب — the native ``ريسك٣٢`` and ``أرم٣٢`` rows: ELF32 images with no C compiler and no linker.
+"""M16-أ/ب/ج — the native ``ريسك٣٢``, ``أرم٣٢`` and ``أرم٣٢-م٠`` rows: ELF32 images with no C compiler and no linker.
 
 ``مترجم/خلفية/ريسك٣٢.عين`` lowers every function to the LIR (``بناء_منخفض``), splits 64-bit values
-into pairs (``خفض_العرض``), allocates registers and selects RV32IM code (``منخفض_ريسك``) or Thumb-2
-for ARMv7-M (``منخفض_ثمب``).  The runtime helpers are LIR too (``مساعدات_منخفض``), and output/exit
+into pairs (``خفض_العرض``), allocates registers and selects RV32IM code (``منخفض_ريسك``), Thumb-2
+for ARMv7-M (``منخفض_ثمب``) or Thumb-1 for ARMv6-M (``منخفض_ثمب١``).  The runtime helpers are LIR too (``مساعدات_منخفض``), and output/exit
 are semihosting calls inside the image -- the same contract as ``c32/rv32_crt.c`` and ``arm_crt.c``,
 so the expectations of the C route (``EXPECTED_32``) apply unchanged.
 
 The golden corpus and the feature suites are built for each row and run under
 ``qemu-system-riscv32 -M virt`` or ``qemu-system-arm -M mps2-an385`` (Cortex-M3), then compared
-with native **arm64**: same stdout, same stderr, same exit code (modulo 256).  Three outcomes --
+with native **arm64**: same stdout, same stderr, same exit code (modulo 256).
+
+QEMU's ``mps2-an385`` only models a Cortex-M3, so the ARMv6-M row runs there (v6-M is a strict subset
+of v7-M) and every image is first disassembled with ``llvm-objdump --triple=thumbv6m-none-eabi``: an
+``<unknown>`` or any 32-bit instruction other than ``bl`` is a defect, whatever the program prints.  Three outcomes --
 **agrees**, **refuses** (a line naming the reason), **differs** -- and only the last is a defect.
 """
 
@@ -18,6 +22,7 @@ import concurrent.futures
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,9 +48,23 @@ RUN_TIMEOUT = 60.0
 ROWS = {
     "ريسك٣٢": ("qemu-system-riscv32", ["-M", "virt", "-bios", "none"], (52, 88)),
     "أرم٣٢": ("qemu-system-arm", ["-M", "mps2-an385"], (52, 88)),
+    "أرم٣٢-م٠": ("qemu-system-arm", ["-M", "mps2-an385"], (52, 88)),
 }
 
-REFUSAL = re.compile("خطأ: ((?:ريسك٣٢|أرم٣٢): [^\n]*|«[^»]+» مش متاحة على الهدف ده[^\n]*)")
+DUMP_LINE = re.compile(r"^\s*[0-9a-f]+:\s+([0-9a-f]{4}(?: [0-9a-f]{4})?)\s+(\S+)")
+
+
+def not_v6m(elf: str) -> "str | None":
+    """The first instruction outside ARMv6-M in the image, or ``None``."""
+    dump = subprocess.run(["llvm-objdump", "-d", "--triple=thumbv6m-none-eabi", elf], capture_output=True,
+                          timeout=RUN_TIMEOUT).stdout.decode("utf-8", "replace")
+    for line in dump.splitlines():
+        m = DUMP_LINE.match(line)
+        if m and (m.group(2) == "<unknown>" or (" " in m.group(1) and m.group(2) != "bl")):
+            return line.strip()
+    return None
+
+REFUSAL = re.compile("خطأ: ((?:ريسك٣٢|أرم٣٢|أرم٣٢-م٠): [^\n]*|«[^»]+» مش متاحة على الهدف ده[^\n]*)")
 
 
 def normalise(data: bytes) -> bytes:
@@ -64,6 +83,8 @@ class _Native(unittest.TestCase):
             raise unittest.SkipTest("قاعدة")
         if not qemu(ROWS[cls.ROW][0]):
             raise unittest.SkipTest("مفيش %s" % ROWS[cls.ROW][0])
+        if cls.ROW == "أرم٣٢-م٠" and not shutil.which("llvm-objdump"):
+            raise unittest.SkipTest("مفيش llvm-objdump")
         cls._tmp = tempfile.TemporaryDirectory(prefix="ain-native32-", ignore_cleanup_errors=True)
         compiler = os.environ.get("AIN")
         if compiler:
@@ -101,6 +122,10 @@ class _Native(unittest.TestCase):
             if not found:
                 return "differs", "بناء %s فشل من غير سطر رفض (كراش؟): %s" % (self.ROW, err[:400])
             return "refuses", found.group(1)
+        if self.ROW == "أرم٣٢-م٠":
+            outside = not_v6m(base + ".elf")
+            if outside:
+                return "differs", "تعليمة برّه ARMv6-M: " + outside
         ref = subprocess.run([base + ".exe"], capture_output=True, timeout=RUN_TIMEOUT)
         try:
             got = subprocess.run([qemu(emulator)] + machine + ["-kernel", base + ".elf", "-display", "none",
@@ -148,6 +173,10 @@ class NativeRiscv32(_Native):
 
 class NativeThumb2(_Native):
     ROW = "أرم٣٢"
+
+
+class NativeArmv6m(_Native):
+    ROW = "أرم٣٢-م٠"
 
 
 del _Native
