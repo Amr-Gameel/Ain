@@ -95,7 +95,8 @@ def main() -> int:
         out = os.path.join(tmp, "عين.exe")
         start = time.perf_counter()
         done = subprocess.run([ain, "ابني", os.path.join(PROJECT, "مترجم", "عين.عين"), "--مكتبة",
-                               os.path.join(PROJECT, "bootstrap", "مكتبة٠"), *args.flags.split(), "--ناتج", out],
+                               os.path.join(PROJECT, "bootstrap", "مكتبة٠"), *args.flags.split(), "--من_غير_مخزن",
+                               "--ناتج", out],
                               capture_output=True, timeout=900, cwd=PROJECT)
         took = time.perf_counter() - start
         print("المترجم بيبني نفسه (%s): %.2f ث%s" % (args.flags, took, "" if done.returncode == 0 else " — فشل"))
