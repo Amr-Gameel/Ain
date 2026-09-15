@@ -1,6 +1,6 @@
 """M16 W-24 -- ``عين اربط ملف.svd``: an Ain chip module from CMSIS-SVD.
 
-No vendor SVD ships with the repository, so the input is a synthetic device that exercises what real files use:
+The main input is a synthetic device that exercises what real files use:
 ``derivedFrom`` on a peripheral and on a register, a ``dim`` register array with ``%s``, a ``dim`` cluster with
 nested registers, register properties inherited from device/peripheral/cluster (``size``, ``access``), fields by
 ``bitOffset``/``bitWidth``, ``lsb``/``msb`` and ``bitRange``, enumerated values (hex, decimal, ``#`` binary),
@@ -12,6 +12,9 @@ Two judges:
   address, field shift and mask, enumerated value and interrupt number; the test writes an Ain program that
   prints each of them from the generated module and compares line by line -- a missing name fails the build,
   a wrong value fails the comparison. Read-only registers must have no ``_اكتب``.
+* **Vendor files.** RP2350, STM32F405, nRF52840 and ESP32-C3 at pinned commits (sha256-checked, cached outside the
+  repository, skipped offline): every register address the generator wrote equals ``xml.etree``'s, none missing or
+  extra, and the module passes ``عين افحص`` on the chip's row.
 * **Hardware.** The UART0 peripheral sits where QEMU ``virt`` has its 16550, so a program writes "Hi" through the
   generated ``_اكتب`` after polling ``LSR.THRE`` through ``_اقرا`` and the field constants, on RV32.
 """
@@ -326,6 +329,153 @@ class Svd(unittest.TestCase):
             f.write("<foo><bar></foo>")
         done = subprocess.run([self._exe, "اربط", bad], capture_output=True, timeout=60)
         self.assertNotEqual(0, done.returncode)
+
+
+# ══════════════════════ ملفات البائعين ══════════════════════
+#
+# أربع ملفات حقيقية على commit ثابت (وبصمة sha256)، بتتنزل مرة في كاش برّه المستودع؛ من غير شبكة الاختبار
+# بيتساب. الحكم: كل عنوان سجل كتبه المولّد يساوي اللي xml.etree حسبه، ومفيش سجل ناقص، والوحدة بتتفحص.
+
+VENDOR = {
+    "RP2350": ("https://raw.githubusercontent.com/raspberrypi/pico-sdk/079c6f39023649b154152db30f1d781e884879bc/"
+               "src/rp2350/hardware_regs/RP2350.svd",
+               "e75578fbc6aee06ddf875fd2fe71d7ab59fc19fb406c7eed58849a6c8cf491fd", "أرم٣٢"),
+    "STM32F405": ("https://raw.githubusercontent.com/cmsis-svd/cmsis-svd-data/c65f8551e57c770344d229dcaa0bf838fa29aff4/"
+                  "data/STMicro/STM32F405.svd",
+                  "261c70ebbeb17bc982abc7d3c8e257b78e5a89457ddf2d9655bf2f2502f95134", "أرم٣٢"),
+    "nrf52840": ("https://raw.githubusercontent.com/cmsis-svd/cmsis-svd-data/c65f8551e57c770344d229dcaa0bf838fa29aff4/"
+                 "data/Nordic/nrf52840.svd",
+                 "058bce5cc7167edbd2372f33387eeb4e4e08b147a3ff1e2c8ec56bccdda2ba92", "أرم٣٢"),
+    "esp32c3": ("https://raw.githubusercontent.com/espressif/svd/be20aa12560889d6125d144cdb48cf615ac17628/svd/esp32c3.svd",
+                "9ef33dbff56d807996fd8edfa4aa4ad008b5a861c241d36280caa0dedbbca41a", "ريسك٣٢"),
+}
+
+
+def vendor_file(name: str) -> "str | None":
+    import hashlib
+    import urllib.request
+    url, digest, _ = VENDOR[name]
+    cache = os.environ.get("AIN_SVD_CACHE") or os.path.join(os.environ.get("LOCALAPPDATA", tempfile.gettempdir()),
+                                                            "ain", "svd-cache")
+    os.makedirs(cache, exist_ok=True)
+    path = os.path.join(cache, name + ".svd")
+    if not os.path.isfile(path):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                data = r.read()
+        except OSError:
+            return None
+        with open(path, "wb") as f:
+            f.write(data)
+    with open(path, "rb") as f:
+        if hashlib.sha256(f.read()).hexdigest() != digest:
+            return None
+    return path
+
+
+def vendor_registers(path: str) -> "dict[str, int]":
+    root = ET.parse(path).getroot()
+    periph = {p.findtext("name"): p for p in root.iter("peripheral")}
+    out: "dict[str, int]" = {}
+
+    def ident(name: str, index: str = "") -> str:
+        name = name.replace("[%s]", "%s").replace("%s", index)
+        text = "_" if name[:1].isdigit() else ""
+        for ch in name:
+            if ch in "[]":
+                continue
+            text += ch if (ch.isascii() and (ch.isalnum() or ch == "_")) else "_"
+        return text
+
+    def indices(el, count):
+        di = (el.findtext("dimIndex") or "").strip()
+        if not di:
+            return [str(i) for i in range(count)]
+        m = re.fullmatch(r"(\d+)\s*-\s*(\d+)", di)
+        if m:
+            return [str(i) for i in range(int(m.group(1)), int(m.group(2)) + 1)]
+        m = re.fullmatch(r"([A-Z])\s*-\s*([A-Z])", di)
+        if m:
+            return [chr(c) for c in range(ord(m.group(1)), ord(m.group(2)) + 1)]
+        return [x.strip() for x in di.split(",")]
+
+    def walk(container, pname, prefix, base):
+        for el in container:
+            if el.tag not in ("register", "cluster"):
+                continue
+            off = num(el.findtext("addressOffset")) or 0
+            dim = num(el.findtext("dim"))
+            count = dim or 1
+            step = num(el.findtext("dimIncrement")) or 0
+            idx = indices(el, count) if dim else [""]
+            for i in range(count):
+                index = idx[i] if i < len(idx) else str(i)
+                nm = ident(el.findtext("name"), index)
+                addr = base + off + i * step
+                if el.tag == "cluster":
+                    walk(el, pname, prefix + nm + "_", addr)
+                else:
+                    out.setdefault(pname + "_" + prefix + nm, addr)
+
+    for p in root.iter("peripheral"):
+        pname = ident(p.findtext("name"))
+        src = periph.get(p.get("derivedFrom"), p) if p.get("derivedFrom") else p
+        base = num(p.findtext("baseAddress"))
+        regs = src.find("registers")
+        if regs is not None and base is not None:
+            walk(regs, pname, "", base)
+    return out
+
+
+class VendorSvd(unittest.TestCase):
+    _tmp: tempfile.TemporaryDirectory | None = None
+    _exe = ""
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-svd-vendor-", ignore_cleanup_errors=True)
+        cls._exe = os.environ.get("AIN") or os.path.join(cls._tmp.name, "عين١.exe")
+        if not os.environ.get("AIN"):
+            ok, text = stage0_build(ENTRY, cls._exe)
+            if not ok:
+                raise AssertionError("المترجم مش بيتبني بالمرحلة صفر:\n%s" % text[:4000])
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_vendor_round_trip(self) -> None:
+        assert self._tmp
+        for name, (_, _, row) in VENDOR.items():
+            with self.subTest(chip=name):
+                svd = vendor_file(name)
+                if svd is None:
+                    self.skipTest("مفيش شبكة أو البصمة اتغيرت: " + name)
+                module = os.path.join(self._tmp.name, "chip_%s.عين" % name.lower())
+                done = subprocess.run([self._exe, "اربط", svd, "--ناتج", module], capture_output=True, timeout=600)
+                self.assertEqual(0, done.returncode, done.stderr.decode("utf-8", "replace"))
+                want = vendor_registers(svd)
+                got = {}
+                with open(module, encoding="utf-8") as f:
+                    for line in f:
+                        m = re.match(r"عام ثابت (\S+): مقاس = 0x([0-9A-F]+)$", line.strip())
+                        if m and not m.group(1).endswith("_أساس"):
+                            got[m.group(1)] = int(m.group(2), 16)
+                wrong = [(n, hex(got[n]), hex(want[n])) for n in got if n in want and got[n] != want[n]]
+                self.assertEqual([], wrong[:10])
+                self.assertEqual([], [n for n in want if n not in got][:10])
+                self.assertEqual([], [n for n in got if n not in want][:10])
+                self.assertGreater(len(got), 1000)
+                # الوحدة بتتفحص على صف الشريحة (أسامي وأنواع وتعابير كلها سليمة).
+                prog = os.path.join(self._tmp.name, "use_%s.عين" % name.lower())
+                with open(prog, "w", encoding="utf-8", newline="\n") as f:
+                    f.write("هات chip_%s\n\nدالة ابدأ() {\n    اطبع(\"{chip_%s.الشريحة} {chip_%s.عدد_المقاطعات}\")\n}\n"
+                            % (name.lower(), name.lower(), name.lower()))
+                checked = subprocess.run([self._exe, "افحص", prog, "--مكتبة", LIBRARY, "--هدف", row],
+                                         capture_output=True, timeout=900)
+                self.assertEqual(0, checked.returncode, checked.stderr.decode("utf-8", "replace")[:3000])
 
 
 if __name__ == "__main__":

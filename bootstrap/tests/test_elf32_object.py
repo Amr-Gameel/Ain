@@ -10,7 +10,9 @@ semihosting output) is linked by ``ld.lld`` and run under QEMU:
   ``_start`` written with ``@تجميع`` and a "main" that imports the library -- which still makes ``lld`` resolve
   ``CALL_PLT``, ``HI20``/``LO12_I`` and ``R_RISCV_32`` across three objects.
 
-Every image prints the same five lines. ``__ain_heap_start`` comes from the linker script. An object with no
+Every image prints the same five lines. A board object (``--لوحة lm3s6965evb --كائن``) exports its SysTick handler as
+``SysTick_Handler`` and the board setup as ``ain_board_init``; a C vector table and reset handler drive it, and the
+SysTick interrupt lands in Ain while its text goes out through the board's UART driver. ``__ain_heap_start`` comes from the linker script. An object with no
 ``@تصدير`` is refused by name.
 """
 
@@ -192,6 +194,69 @@ ENTRY(_start)
 """
 
 
+BOARD = """\
+هات لوحة
+حط نبضات: ط٣٢ = ٠
+
+@متجه("نبض")
+@نداء(مقاطعة)
+دالة نبضة() {
+    نبضات += ١
+}
+
+@تصدير @اسم("ain_hello")
+دالة سلّم(): ط٣٢ {
+    اطبع("أهلا من لوحة")
+    رجّع نبضات
+}
+
+@تصدير @اسم("ain_start_tick")
+دالة ابدأ_النبض() {
+    لوحة.شغّل_النبض(١٠٠)
+}
+"""
+
+MAIN_BOARD_C = r"""
+unsigned ain_hello(void);
+void ain_board_init(void);
+void ain_start_tick(void);
+void SysTick_Handler(void);
+
+int semihost(int op, void *arg);
+__asm__(".syntax unified\n.thumb\n.text\n.global semihost\n.type semihost,%function\n.thumb_func\nsemihost:\n bkpt 0xab\n bx lr\n");
+
+static void put(const char *s) { semihost(4, (void *)s); }
+
+void reset(void) {
+    ain_board_init();
+    /* النبض من عين: «لوحة.شغّل_النبض(١٠٠)». */
+    ain_start_tick();
+    while (ain_hello() < 3) {
+        for (volatile int i = 0; i < 100000; i++) {}
+    }
+    *(unsigned *)0xE000E010 = 0;
+    put("ticks ok\n");
+    semihost(0x18, (void *)0x20026);
+    for (;;) {}
+}
+
+__attribute__((section(".vectors"), used))
+const void *vectors[16] = {
+    (void *)0x20010000, (void *)reset, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (void *)SysTick_Handler,
+};
+"""
+
+LINK_BOARD = """\
+MEMORY { FLASH (rx) : ORIGIN = 0, LENGTH = 256K  RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K }
+SECTIONS {
+  .text : { KEEP(*(.vectors)) *(.text*) *(.rodata*) } > FLASH
+  .data : { *(.data*) *(.bss*) *(COMMON) } > RAM
+}
+__ain_heap_start = 0x20008000;
+ENTRY(reset)
+"""
+
+
 @unittest.skipUnless(shutil.which("ld.lld") and shutil.which("clang"), "مفيش clang وld.lld")
 class ElfObject32(unittest.TestCase):
     _tmp: tempfile.TemporaryDirectory | None = None
@@ -281,6 +346,29 @@ class ElfObject32(unittest.TestCase):
                                       "-display", "none", "-monitor", "none", "-serial", "null",
                                       "-semihosting-config", "enable=on,target=native"], capture_output=True, timeout=120)
                 self.assertEqual(EXPECTED, ran.stdout.decode("utf-8").replace("\r\n", "\n"))
+
+    def test_board_object_links_with_c(self) -> None:
+        # «--لوحة» مع «--كائن»: `SysTick_Handler` و`ain_board_init` عامين، والخرج من سواق يوارت اللوحة.
+        exe = qemu("qemu-system-arm")
+        if not exe:
+            self.skipTest("مفيش qemu-system-arm")
+        where = self.dir_for("board")
+        src = self.write(where, "board.عين", BOARD)
+        done = subprocess.run([self._exe, "ابني", src, "--مكتبة", LIBRARY, "--لوحة", "lm3s6965evb", "--كائن",
+                               "--من_غير_مخزن", "--ناتج", os.path.join(where, "board.o")], capture_output=True, timeout=300)
+        self.assertEqual(0, done.returncode, done.stderr.decode("utf-8", "replace"))
+        self.write(where, "main.c", MAIN_BOARD_C)
+        self.write(where, "link.ld", LINK_BOARD)
+        self.run_checked(["clang", "--target=thumbv7m-none-eabi", "-mcpu=cortex-m3", "-ffreestanding", "-nostdlib",
+                          "-O1", "-c", "main.c", "-o", "main.o"], where)
+        self.run_checked(["ld.lld", "-T", "link.ld", "main.o", "board.o", "-o", "out.elf"], where)
+        ran = subprocess.run([exe, "-M", "lm3s6965evb", "-kernel", os.path.join(where, "out.elf"), "-display", "none",
+                              "-monitor", "none", "-serial", "stdio", "-semihosting-config", "enable=on,target=native"],
+                             capture_output=True, timeout=120)
+        out = ran.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+        self.assertIn("أهلا من لوحة\n", out)
+        self.assertIn("ticks ok", ran.stderr.decode("utf-8", "replace"))
+        self.assertEqual(0, ran.returncode)
 
     def test_object_without_exports_is_refused(self) -> None:
         where = self.dir_for("empty")
