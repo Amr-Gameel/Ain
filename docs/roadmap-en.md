@@ -613,7 +613,7 @@ and prefer `base64` on the far side.
 
 ---
 
-### M10 — Optimizer, and "replace C++" credibility
+### M10 — Optimizer, and "replace C++" credibility ✓ **M10-A and M10-B done** except per-program 1.5× and a run on x64 hardware (2026-09-15)
 
 > **Amendment 2026-09-13 — M10 is now two steps.** **M10-A "IR, selector split, allocator"**: SSA, the
 > selector split and linear scan — after M15 and before the native 32-bit backends (M16), under four
@@ -634,21 +634,22 @@ and prefer `base64` on the far side.
 > (condition 3) landed with M16. **Left (M10-B):** the passes, an x64 -O1 selector, the `rv32ec` file, build
 > system and package manager.
 >
-> **Status (2026-09-15) — M10-B ◐ in progress.** **Passes** on `ت_منخفض` behind -O1, each with a `--من_غير` bit:
-> scalar replacement of slots, simplification (folding, propagation, value ranges, CSE, and removing traps a range
-> proves cannot fire), inlining, hoisting of expensive loop-invariant work, and arm64 selector folding (immediates,
-> indexed addressing) with copy merging; a differential -O0/-O1 fuzzer (`fuzz_opt.py`) was first shown to catch a
-> deliberately broken fold. `bench/` (ten programs in عين and C): geometric mean **1.53×** clang -O2 (was 2.94) —
-> matrix multiply, regex and JSON are still above 1.5×. The compiler self-builds at -O1 in **12 s** (limit 30), and a
-> **full compiler rebuild takes 1.82 s** (the one-line target is 2 s; was 2.64 — the IR is built once per function
-> instead of once per sizing pass, and the tree arrays are reserved from the source size); `--وقّت` reports each
-> phase. **Package manager**: `عين نزّل`/`عين زوّد`, path and git dependencies, `عين.قفل`. **`عين وثّق`**: Markdown
-> from `///` and `//!`. **The binding generator** now covers `windows.h` (LLP64, `#pragma pack`, `aligned`, Microsoft
-> bit-fields): the Windows core and all of `winnt.h` match clang on arm64 and x64 and kernel32 calls run; `@مضغوط(ن)`
-> is implemented. **Interop story** in `docs/التداخل.md`. **`rv32ec`**: row `ريسك٣٢-إ` (16 registers, ILP32E,
-> multiply/divide as helpers without M) agrees with arm64 on the corpus and suites under QEMU `-cpu rv32e`, with every
-> instruction checked to be inside RV32E. **Left:** the x64 -O1 selector, bench ≤ 1.5×, the content-addressed build
-> cache and incremental compilation (raw speed met the acceptance without them).
+> **Status (2026-09-15) — M10-B ● done** except per-program 1.5× (JSON 1.73×, matrix multiply 2.09×) and a run on
+> real Windows x64 hardware. **Passes** on `ت_منخفض` behind -O1, each with a `--من_غير` bit: scalar replacement of
+> slots; simplification (folding, propagation, value ranges, CSE, range-proven trap removal, threading of the
+> `و`/`أو` phi-and-branch shape, dominated load CSE); inlining; copy forwarding (a slot that is a copy of an aggregate
+> nobody writes becomes that aggregate); self tail calls; hoisting of expensive work and invariant header loads; and
+> **bounds**: an inner loop with `i + c < len` checks gets a check-free fast copy that runs up to a limit computed once
+> and hands over to the original, which keeps its checks (same trap, same iteration, same effects). The allocator
+> rotates loops and localizes constants per block; the arm64 selector loads call arguments and parameters with
+> parallel moves. **The x64 -O1 selector** from the LIR on Windows (corpus 169/0) and Linux SysV (on ainbox); constant
+> localization exposed `__ain_hash` clobbering r12. Differential -O0/-O1 fuzzer: 800 seeds, no differences.
+> `bench/`: geometric mean **1.32×** clang -O2 (was 2.94, then 1.55). An -O1-built compiler self-builds at -O1 in
+> **12 s** (limit 30), a **full rebuild takes 1.8 s** (target 2 s), and the **content-addressed build cache** returns
+> an unchanged rebuild right after loading (keyed on the compiler bytes, arguments, every loaded source, the `.هدف`
+> chain and `عين.حزمة`; `--من_غير_مخزن` bypasses it). **Package manager**, **`عين وثّق`**, **the binding generator on
+> `windows.h`** with `@مضغوط(ن)`, the **interop story** in `docs/التداخل.md`, and **`rv32ec`** as before. **Deferred:**
+> incremental compilation with an interface cache and parallel monomorphization — speed met the acceptance without them.
 
 **Goal.** Stop being a toy compiler; start being a tool someone would choose.
 
