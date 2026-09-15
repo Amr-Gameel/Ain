@@ -166,7 +166,7 @@ class ElfShared(unittest.TestCase):
         tls = "@محلي_للخيط\nحط ع: ص٦٤ = ٠\n@تصدير @اسم(\"f\")\nدالة ف(): ص٦٤ = ع\n"
         ok, _so, err = self.build(tls, "tls", "لينكس-arm64")
         self.assertFalse(ok)
-        self.assertIn("«@محلي_للخيط» في مكتبة مشتركة لسه", err)
+        self.assertIn("«@محلي_للخيط» في مكتبة مشتركة أو ملف كائني لسه", err)
         ok, _so, err = self.build("@تصدير @اسم(\"f\")\nدالة ف() { }\n", "win", "arm64")
         self.assertFalse(ok)
         self.assertIn("«--مكتبة_مشتركة» على لينكس الأصلية بس النهارده", err)
