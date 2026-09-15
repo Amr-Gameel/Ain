@@ -45,6 +45,9 @@ GOLDEN = os.path.join(PROJECT, "مترجم", "اختبارات", "هدف", "30_�
 #: Runs per row. The unelected program fails well inside this on the rows that race.
 RUNS = 25
 
+#: صفوف مالهاش خيوط عند المضيف: البناء بيترفض بالاسم عند الخطّاف (W-2/R-1).
+NO_HOST_THREADS = {"واسم٣٢": "«مضيف_اعمل_خيط» مش متاحة على الهدف ده (واسم٣٢)"}
+
 SOURCE = """هات من نظام.مضيف { مضيف_احجز_مكدس، مضيف_اعمل_خيط، مضيف_استنى_خيط }
 هات ذرّيات
 
@@ -163,6 +166,12 @@ class TrapElection(_Compiler):
                 out = os.path.join(self._tmp.name, "انتخاب_" + target)
                 out += ".exe" if target in ("arm64", "x64") else ".c" if target.startswith("سي") else ""
                 done = self.ain("ابني", entry, "--مكتبة", LIBRARY, "--هدف", target, "--ناتج", out)
+                # WASI preview 1 مفيهوش خيوط: الرفض بالاسم عند الخطّاف، مش صورة بتعلّق وقت التشغيل.
+                if target in NO_HOST_THREADS:
+                    err = done.stderr.decode("utf-8", "replace")
+                    self.assertNotEqual(done.returncode, 0, "الصف ده مالوش خيوط والبناء نجح")
+                    self.assertIn(NO_HOST_THREADS[target], err)
+                    continue
                 self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
                 image = out
                 if target.startswith("سي"):

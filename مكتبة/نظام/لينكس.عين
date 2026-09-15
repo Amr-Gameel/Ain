@@ -22,7 +22,7 @@
 هات من نظام.نواة_لينكس {
     ن_getcwd، ن_unlinkat، ن_openat، ن_close، ن_lseek، ن_read، ن_write،
     ن_newfstatat، ن_fstat، ن_exit، ن_exit_group، ن_munmap، ن_mmap،
-    ن_futex، ن_sched_yield، ن_sched_getaffinity، ن_prctl، ن_mprotect، اعمل_خيط_خام،
+    ن_futex، ن_sched_yield، ن_gettid، ن_sched_getaffinity، ن_prctl، ن_mprotect، اعمل_خيط_خام،
     نداء٠، نداء١، نداء٢، نداء٣، نداء٤، نداء٥، نداء٦،
     حجم_حالة، إزاحة_النوع، إزاحة_الحجم، إزاحة_الكتل، محلي_الخيط_قبل_المؤشر
 }
@@ -568,6 +568,8 @@
 عام دالة مضيف_سيب_الدور() {
     _ = نداء٠(ن_sched_yield)
 }
+
+عام دالة مضيف_رقم_الخيط(): مقاس = نداء٠(ن_gettid) زي مقاس
 
 /// `prctl(PR_SET_NAME)`: أول ١٥ بايت وصفر.
 عام دالة مضيف_سمّي_الخيط(اسم: نص) {

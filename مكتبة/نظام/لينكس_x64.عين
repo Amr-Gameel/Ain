@@ -39,6 +39,7 @@
 عام ثابت ن_fchmodat: ص٦٤ = ٢٦٨
 عام ثابت ن_futex: ص٦٤ = ٢٠٢
 عام ثابت ن_sched_yield: ص٦٤ = ٢٤
+عام ثابت ن_gettid: ص٦٤ = ١٨٦
 عام ثابت ن_sched_getaffinity: ص٦٤ = ٢٠٤
 عام ثابت ن_prctl: ص٦٤ = ١٥٧
 عام ثابت ن_mprotect: ص٦٤ = ١٠

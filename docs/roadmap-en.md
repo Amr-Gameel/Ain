@@ -897,6 +897,35 @@ three-month project has not written one.
 
 ---
 
+### M17 — "Catch C and pass it": advanced optimisation
+
+**Goal.** 1.5× on **every** benchmark rather than on the average, with the two stragglers (`json` 1.73×,
+`matmul` 2.09×) inside the bar. The bet is that عين's semantics hand the optimiser facts C cannot state:
+`&ثابت` is a real no-alias guarantee (C needs `restrict`, which nobody writes), slices carry their length so
+bounds are proved rather than guessed, and there is no strict-aliasing game to lose. Parity on scalar code is
+the target; a win on slice-heavy and trait-heavy code is also the target; clang keeps the lead on float
+kernels until we have a vectorizer.
+
+**The work.**
+* **17-a Devirtualization.** A trait call whose implementor is provably unique becomes a direct call, and the
+  inliner then eats it. That is most of the `json` gap.
+* **17-b Alias analysis.** `&ثابت`, slice and field information become facts for the optimiser: loads move
+  across stores that cannot touch them, and CSE reaches inside loops.
+* **17-c Vectorization.** A simple pass for counted loops (SLP at least), an explicit `@متّجه` for hand-written
+  code, and NEON/SSE in the backends. `matmul` also wants tiling and unrolling.
+* **17-d SIMD library primitives.** Byte-at-a-time scanning (`memchr`/`memcmp`/UTF-8 decode/JSON scan) replaced
+  by wide-slice versions.
+* **17-e wasm on the low IR.** [واسم.عين](../مترجم/خلفية/واسم.عين) still consumes the **high** IR, so no `-O1`
+  pass reaches it. Moving it onto `ت_منخفض` gives it the same passes instead of leaning on the engine's JIT.
+* **17-f The remaining traps.** Those range analysis cannot yet prove safe: derived loop counters, indexing
+  through `أكيد`, and checked arithmetic whose bounds follow from the signature.
+
+**Acceptance.** Every program in `bench/` ≤ 1.5× of clang -O2, `json` and `matmul` inside the bar, zero corpus
+differences on every target before and after each pass (`--من_غير` bisection keeps working for each new pass),
+and the image stays a fixpoint under `-O1`. **Depends on.** M10-b. **Effort.** 50–90 measured.
+
+---
+
 ## 4. Tooling inventory
 
 | Tool | Purpose | First appears | Written in |
