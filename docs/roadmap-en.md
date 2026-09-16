@@ -1,6 +1,6 @@
 # عين — Roadmap
 
-**Status of this document:** working plan, revised against the state of the repository on 2026-09-07.
+**Status of this document:** working plan, revised against the state of the repository on 2026-09-16 (the first table below is the state).
 It implements the stage plan fixed in `docs/spec/01-overview.md` §2 and `docs/spec/06-bootstrap-subset.md` §1 and §7.
 Where this document adds detail the specification did not fix, it says so. Where measurement on the
 development machine contradicts the specification, it says that too, and the specification gets an
@@ -17,6 +17,41 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > and an amendment to D-8; open items O-6…O-16; M10 is split into M10-A/M10-B with four conditions. **The
 > Arabic roadmap is normative.** ~~These plans await the owner's go~~ — **as of 2026-09-15 M11–M16 and M10-A are
 > done** except TSan and the hardware witnesses; the status sits under each milestone.
+
+> **Status update (2026-09-16) — the whole picture in one place.** Every line was measured against the
+> repository today (commit `13ed8b3`), not copied from milestone headings. **The Arabic roadmap is normative.**
+>
+> | Milestone | State |
+> |---|---|
+> | M0–M2 | ✅ done |
+> | M3 tooling | ✅ done (`ابني`/`شغّل`/`افحص`/`اختبر`/`نسّق`/`وثّق`/`نزّل`/`زوّد`/`اربط`/`أهداف`, VS Code `.vsix`) — **but the repository itself is not formatted**: `نسّق --افحص` flags 302 of 697 files, and no test enforces it |
+> | M4–M5 | ✅ done |
+> | M6 language completion | ✅ spec samples 23 of 23 compile with matching output; 5 of 5 «[عين-٠]» also through stage 0 |
+> | M7 Windows quality | ✅ done (`DWARF` on Linux only) |
+> | M8 | ✅ done |
+> | M9 | ◐ Linux done; macOS waits for the Mac mini (2026-09-22) |
+> | M10 | ✓ (the content-addressed build cache exists, `مترجم/مخزن.عين`) except a run on real x64 Windows (`ainwin` unreachable); incremental compilation with an interface cache was skipped on purpose because speed met the acceptance; "1.5× per program" moved to M17 |
+> | M11 | ✅ done |
+> | M12 | ✅ A, B and C done; the TSan witness exists (`test_tsan_linux.py`) and caught two real bugs; macOS threads wait for Mach-O |
+> | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2) |
+> | M17 | ◐ **in progress**: 8 of 10 inside the bar, geomean 1.29× |
+>
+> **Open, not waiting on hardware:**
+>
+> 1. **M17:** `ضرب_مصفوفات` 2.07× (needs NEON lanes or unroll + pair fusion) and `تعابير` 1.62× (needs the ≤16-byte
+>    aggregate-in-registers convention); 17-a devirtualization, 17-c/d vectors and SIMD library, 17-e wasm on the
+>    low IR, 17-f remaining traps.
+> 2. **x64 freestanding:** no `@تجميع`, `@نداء(مقاطعة)` or `@محلي_للخيط` — refused by name. arm64 is complete
+>    (and as of today a handler takes its frame, and an x64 raw image starts with an x64 jump — `553c66c`).
+> 3. **Language gaps confirmed by running them (2026-09-16):** a supertrait is parsed, not enforced (`طبّق ب`
+>    without `أ` passes); a default method overridden by the type is **invisible through `&أي`** (object call
+>    printed 1, generic and direct printed 9); O-5's two items are still open.
+> 4. **Year-two ownership** (Part 4 §13.2): linear moves and the local borrow checker — not started.
+> 5. **Robustness:** an address into a list taken before a call that grows it — two instances found
+>    (`2231018`, `13ed8b3`); the compiler has not been audited for the pattern.
+> 6. **Tooling:** no CI (O-2); no language server (O-3); RTL in the editor (O-4); formatting the repository
+>    with a test that enforces it.
+> 7. **Publishing:** the published book and reference pages predate the interrupt-frame section.
 
 ---
 
@@ -137,7 +172,7 @@ acceptable until M7.
 
 ---
 
-### M1 — Stage-0 front end: lexer, parser, checker for عين-٠
+### M1 — Stage-0 front end: lexer, parser, checker for عين-٠ ✅ DONE
 
 **Goal.** Turn `.عين` text into a fully typed, monomorphized IR with diagnostics good enough to write a
 compiler against. No code generation.
@@ -167,7 +202,7 @@ isolates and test by byte comparison, never by eye.
 
 ---
 
-### M2 — Stage-0 code generation and the عين-٠ prelude
+### M2 — Stage-0 code generation and the عين-٠ prelude ✅ DONE
 
 **Goal.** `hello world` → the full عين-٠ prelude, all running natively on this laptop. Ordered so that
 something runs at the end of every week:
@@ -212,7 +247,7 @@ call `GetConsoleMode` and use `WriteConsoleW` with UTF-16 for consoles, `WriteFi
 
 ---
 
-### M3 — Tooling: building real applications on this laptop
+### M3 — Tooling: building real applications on this laptop ✅ done (the repository itself is not yet formatted)
 
 **Goal.** Stop invoking a Python module by path. Make عين something you can edit, build, run, test and
 read comfortably on the machine it was born on.
@@ -316,7 +351,7 @@ bootstrap (Part 6 §7 budgets for it) and measured from day one so the trend sta
 
 ---
 
-### M5 — Self-hosting fixpoint
+### M5 — Self-hosting fixpoint ✅ DONE
 
 **Goal.** `عين٢ == عين٣`, byte-identical, reproducibly.
 
@@ -342,7 +377,7 @@ oracle and the fixpoint proves only stability.
 
 ---
 
-### M6 — Language completion in the self-hosted compiler
+### M6 — Language completion in the self-hosted compiler ✅ done (spec samples 23/23)
 
 **Goal.** Grow `مترجم/` from عين-٠ to the full language of Parts 2–4, obeying the rule that every feature
 is *used* by the compiler one version after the compiler can *compile* it.
@@ -373,7 +408,7 @@ of Part 1 §3 are binding and anything outside Parts 2–4 needs a written case 
 
 ---
 
-### M7 — Windows quality
+### M7 — Windows quality ✅ done (`DWARF` on Linux only)
 
 **Goal.** Make عين binaries first-class Windows citizens: debuggable, unwindable, profileable.
 
@@ -728,7 +763,7 @@ the expected refusal and coverage sets; `Stage0StillRefuses` refuses every new f
 
 ---
 
-### M12 — Threads: five atomic operations, two traits and a rule; the rest is library
+### M12 — Threads: five atomic operations, two traits and a rule; the rest is library ✅ done (A, B and C, 2026-09-16) — except macOS
 
 **M12-A — atomics and metal.** ✓ **done** (2026-09-14, W-0..W-4, W-7a..c and half of W-10).
 
@@ -751,7 +786,7 @@ and crew capture rules; `@بيستنى` and "handlers never wait"; the `معدن
 thread-local prints four values; negatives refuse by form; the three fixpoints stay byte-identical.
 **≈ 6.25 measured days, 30–35 focused days.**
 
-**M12-B — `خيوط`.** ✓ **done except the TSan witness** (2026-09-14, W-5, W-6/W-6a, W-8, W-9 and the other half of W-10).
+**M12-B — `خيوط`.** ✓ **done** (2026-09-14, W-5, W-6/W-6a, W-8, W-9 and the other half of W-10; the TSan witness landed 2026-09-16).
 
 > **Status.** `مكتبة/خيوط.عين` (`شغّل`/`شغّل_على`, `طاقم[غ].افتح` with three policies, `إلغاء`, `قفل[ت]`, `منبّه`,
 > `مرة_واحدة`, `قناة[ت]` and `اختار`) over the `نظام.مضيف` surface on Windows and Linux; trap election (S6); a
@@ -761,7 +796,10 @@ thread-local prints four values; negatives refuse by form; the three fixpoints s
 > are green on all seven rows, and both broken twins (`+=` instead of `زوّد`; writing without the lock) are
 > caught; the spec's §22 sample runs (23 of 23). Found and fixed by W-9: `اختار` starved every case after the
 > first (it rotates now); a team child read the body's `ده` from a slot in a frame that died when the body
-> returned first (C3 now copies the reference); `قايمة`/`قاموس` were not `مبعوت`. **Left:** the TSan witness --
+> returned first (C3 now copies the reference); `قايمة`/`قاموس` were not `مبعوت`. **All closed 2026-09-16 (M12-C:
+> `8f4a9e0`, `5aebed3`, `d6a84c6`) except macOS:** `ذاكرة.مخزن`/`مراقب`, `كسول`, `حضّر`, `طاقم.افتح_على`,
+> `لكل_متوازي`, per-channel `اختار`; the TSan witness in `test_tsan_linux.py` (clang 18 on `ainbox`) caught two
+> real bugs (C-route `@ذرّي_اقرا`, `نظام.علم_الخيوط`). What it used to say: **Left:** the TSan witness --
 > the C route starts threads with raw `clone`, which TSan never sees, and `ainbox` has no clang; `كسول` and
 > `حضّر`; `طاقم_على` and `لكل_متوازي`; per-channel waiter lists for `اختار`; `ذاكرة.مخزن` and `مراقب`; macOS
 > (W-11) after the Mach-O writer.
@@ -877,8 +915,8 @@ no C compiler (D-26). **40–68 measured, 150–265 focused.** Depends on M10-A,
 | M0 machine-level foundation | done (~15) | — |
 | M1 stage-0 front end | 25–35 | 25–35 |
 | M2 stage-0 codegen + prelude | 40–55 | 65–90 |
-| M3 tooling | 15–20 | 80–110 |
-| M4 stage-1 compiler in عين-٠ | 60–80 | 140–190 |
+| M3 tooling | done | 80–110 |
+| M4 stage-1 compiler in عين-٠ | done | 140–190 |
 | M5 self-hosting fixpoint | 10–15 | 150–205 |
 | M6 language completion | 45–60 | 195–265 |
 | M7 Windows quality | 20–30 | 215–295 |
@@ -904,7 +942,7 @@ three-month project has not written one.
 
 ---
 
-### M17 — "Catch C and pass it": advanced optimisation
+### M17 — "Catch C and pass it": advanced optimisation ◐ in progress (8 of 10, geomean 1.29×)
 
 **Goal.** 1.5× on **every** benchmark rather than on the average, with the two stragglers (`json` 1.73×,
 `matmul` 2.09×) inside the bar. The bet is that عين's semantics hand the optimiser facts C cannot state:
@@ -936,6 +974,12 @@ emits for this loop.
 **Measured result (2026-09-16):** `جيسون` 1.73× → **1.31×**, `كلمات` 1.44× → 1.41×, `أجسام` → 0.88×,
 `فرز` → 1.11×, geometric mean 1.34× → **1.30×**. **Eight of ten are inside the bar**; the two left are
 `تعابير` 1.62× and `ضرب_مصفوفات` ~2.1×.
+
+**Correction (2026-09-16, `13ed8b3`):** half of 17-g was a miscompile — inlining removed the call at which the
+selector made the aggregate copy, so the inlined body read the caller's storage after it grew (a compiler built
+with -O1 crashed on 18 programs). 17-g's gate missed it because the frozen gate compiler predated the change —
+**the gate compiler must be built from the source being committed**. The inliner now copies unless the body has
+no call and writes only its own slots. After the fix: **geomean 1.29×, worst `ضرب_مصفوفات` 2.07×**.
 
 **Both need infrastructure that does not exist yet — by arithmetic, not guesswork:**
 
@@ -1122,6 +1166,10 @@ crew is a function that joins, not a value whose cleanup waits. **D-30 — `&ث�
 
 **O-1 — Install a C toolchain? (recommended: yes, Zig — but this is the owner's call, not a done deal.)**
 
+**Closed in practice (2026-09-16):** clang 21 from the Swift toolchain on the laptop is the oracle for the C route and
+the corpus, clang 18 on `ainbox` for TSan, Zig only for Linux headers (it crashes building compiler-rt).
+`عين ابني` still needs no C compiler.
+
 Nothing in M0–M7 needs one. It becomes genuinely necessary at **M8** (to *test* the C backend's output)
 and at **M9** (to bootstrap on a fresh Linux/macOS host). The options:
 
@@ -1140,13 +1188,13 @@ serves; (c) `llvm-objdump`-class validation of our own encoder output is a secon
 alongside `arm64_decoder.py`. It does **not** go on the bootstrap path and does **not** become a build
 dependency: `عين ابني` must keep working on a machine with no C compiler, forever, and a test asserts it.
 
-**O-2 — Where does CI run?** GitHub Actions has Linux x64 and macOS arm64 runners but Windows **arm64**
+**O-2 — Where does CI run?** *(2026-09-16: still no CI at all — the gate is run by hand.)* GitHub Actions has Linux x64 and macOS arm64 runners but Windows **arm64**
 runners are still limited. Options: a self-hosted runner on this laptop (simple, but the laptop must be
 awake), a scheduled local task that pushes results, or cross-verification of the fixpoint on x64 only.
 Recommendation: self-hosted runner on this laptop for the nightly fixpoint from M5, GitHub-hosted runners
 for everything else from M8. Decide at M5.
 
-**O-3 — Language server protocol scope.** A full LSP (completion, rename, references) is a project in
+**O-3 — Language server protocol scope.** *(2026-09-16: not started.)* A full LSP (completion, rename, references) is a project in
 itself. Recommendation: at M6 ship only diagnostics, hover types and go-to-definition, reusing the
 compiler's own front end in a `--خدمة` mode rather than writing a second parser. Decide at M6.
 
