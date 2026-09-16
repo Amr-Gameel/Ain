@@ -922,6 +922,16 @@ kernels until we have a vectorizer.
 * `ضرب_مصفوفات` 2.06× — the inner loop is nine clean scalar instructions (bounds gone, addressing lowered),
   so the whole difference is **lanes**: clang vectorizes and contracts (`fmla`); we go element by element with
   `fmul` + `fadd`.
+* `تعابير` 1.62× — a backtracking matcher that passes slices. A slice is a 16-byte aggregate and our contract
+  is "an aggregate is its address", so every call writes it to the stack for the callee to read; C passes it in
+  two registers. So **small aggregates (≤ 16 bytes) must pass in registers**, as AAPCS/SysV do — that touches
+  every slice-passing program, not just this benchmark.
+
+**Today: geometric mean 1.34×, worst 2.14×** (arm64, ten programs). One thing landed straight from this
+evidence: the rule "a conditional load may be hoisted when a guaranteed load on the same base covers its
+extent" in `حرّك.عين`, which lifts the slice pointer out of the scan loop. It did not move the ratio on its
+own — what remains in `جيسون`'s loop is that `ده.م` is read and written in memory every iteration (a
+reference field is never promoted to a register), which is the item below.
 
 **The work.**
 * **17-a Devirtualization.** A trait call whose implementor is provably unique becomes a direct call, and the
@@ -937,6 +947,12 @@ kernels until we have a vectorizer.
   by wide-slice versions.
 * **17-e wasm on the low IR.** [واسم.عين](../مترجم/خلفية/واسم.عين) still consumes the **high** IR, so no `-O1`
   pass reaches it. Moving it onto `ت_منخفض` gives it the same passes instead of leaning on the engine's JIT.
+* **17-e2 Register promotion in loops (store/load promotion).** A location that is read and written inside a
+  loop, with nothing else able to touch it, becomes a register for the loop and is stored once on exit. That is
+  what remains in `جيسون` after load hoisting: `ده.م` goes to memory and back every iteration.
+* **17-g Small aggregates in registers.** A slice or pair (≤ 16 bytes) passed and returned in two registers
+  instead of "write to the stack, read it back" — that is `تعابير` (1.62×) and every slice-passing program, and
+  it also moves our convention closer to AAPCS/SysV, which makes C interop cheaper.
 * **17-f The remaining traps.** Those range analysis cannot yet prove safe: derived loop counters, indexing
   through `أكيد`, and checked arithmetic whose bounds follow from the signature.
 
