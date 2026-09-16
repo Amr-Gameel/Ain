@@ -54,6 +54,8 @@ LIBRARY = os.path.join(PROJECT, "مكتبة")
 HOST = os.path.join(HERE, "c32", "wasi_host.mjs")
 HOOKS_HOST = os.path.join(HERE, "c32", "wasm_host.mjs")
 ADDON_HOST = os.path.join(HERE, "c32", "wasm_addon.mjs")
+#: بينادي تصديرتين بتجميعة: بيحجز صفحة زيادة ويستعملها مخزن.
+AGGREGATE_HOST = os.path.join(HERE, "c32", "wasm_aggregate.mjs")
 VALIDATE = os.path.join(HERE, "c32", "wasm_validate.mjs")
 ROW = "واسم٣٢"
 BUILD_TIMEOUT = 600.0
@@ -205,6 +207,26 @@ class NativeWasm32(unittest.TestCase):
             ran = subprocess.run(["node", ADDON_HOST, module, *args], capture_output=True, timeout=RUN_TIMEOUT)
             self.assertEqual((ran.returncode, ran.stdout.decode("utf-8").replace("\r\n", "\n")), (0, expected),
                              ran.stderr.decode("utf-8", "replace"))
+
+    def test_an_export_takes_and_returns_an_aggregate(self) -> None:
+        """التجميعة على حدود `@تصدير`: المعامل إزاحة في الذاكرة الخطّية، والرجوع بمخزن من بره
+        (`ar` معامل أولاني) وبترجّع نفس الإزاحة عشان اللي بره يسلسل."""
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "تجميعة.عين")
+        module = os.path.join(self._tmp.name, "تجميعة.wasm")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('نوع نقطة {{ عام س: ص٣٢ ؛ عام ص: ص٣٢ }}\n\n'
+                         '@تصدير @اسم("مجموع")\nدالة مجموع(ن: نقطة): ص٣٢ = ن.س + ن.ص\n\n'
+                         '@تصدير @اسم("ازاحة")\n'
+                         'دالة ازاحة(ن: نقطة، د: ص٣٢): نقطة = نقطة {{ س: ن.س + د، ص: ن.ص + د }}\n'
+                         .replace("{{", "{").replace("}}", "}"))
+        done = subprocess.run([self._exe, "ابني", source, "--مكتبة", LIBRARY, "--هدف", ROW,
+                               "--من_غير_نظام", "--ناتج", module],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        ran = subprocess.run(["node", AGGREGATE_HOST, module], capture_output=True, timeout=RUN_TIMEOUT)
+        self.assertEqual(ran.returncode, 0, ran.stderr.decode("utf-8", "replace"))
+        self.assertEqual(ran.stdout.decode("utf-8").replace("\r\n", "\n"), "7\nصح 13 14\n")
 
     def test_an_unsupported_construct_is_refused_by_name(self) -> None:
         """«@قسم» على دالة (مالهاش معنى في وحدة واسم): رفض بسطر بيسمّيها، ومفيش ملف بيطلع."""

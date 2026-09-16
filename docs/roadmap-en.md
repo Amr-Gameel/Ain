@@ -803,8 +803,15 @@ regression only). **6–11.5 measured, 23–45 focused days.** Depends on M11 an
 > JavaScript (wasm add-ons). A [browser page](https://claude.ai/code/artifact/e3476c5d-3a79-4231-be5f-c7addd4afaa4) builds and runs programs and has the compiler
 > rebuild itself in the tab to identical bytes. **Deviations:** the emitter reads `ت_متوسط` (chunks and
 > `br_table`), not `ت_عالي`; a small WASI host of our own instead of `node:wasi` (no `fd_readdir` on Windows) and
-> instead of wasmtime; the page uses an in-memory WASI stub instead of `browser_wasi_shim`. **Left:** the `wasm64`
-> flag, aggregate parameters/returns on `@تصدير`, threads and subprocesses under WASI (refused by name).
+> instead of wasmtime; the page uses an in-memory WASI stub instead of `browser_wasi_shim`. **Landed since
+> (2026-09-16):** aggregate parameters and returns on `@تصدير` — an aggregate crosses as its offset in linear
+> memory (`i32`), and an aggregate return takes a leading store offset and hands it back so the caller can
+> chain; the same contract as the C route ("an aggregate is its address"), with JavaScript as the boundary.
+> **Left:** the `wasm64` flag (memory64: an `i64` address in every load, store, address constant and data
+> segment — Node 24 and wasmtime run it, and WASI preview 1 has no 64-bit form, so the flag is for
+> `--من_غير_نظام` only); threads and subprocesses under WASI, which preview 1 simply does not have
+> (`wasi-threads` is a separate proposal, and there is no subprocess at all) — refusing them by name is the
+> right answer, not a gap.
 
 Native wasm32 from `ت_عالي`; wasm64 is a later flag. *Acceptance:* the corpus agrees under node against arm64
 and against a C→wasm build; `WebAssembly.validate` never fails; `عين.wasm` compiles `مترجم/` to the native
@@ -906,11 +913,24 @@ bounds are proved rather than guessed, and there is no strict-aliasing game to l
 the target; a win on slice-heavy and trait-heavy code is also the target; clang keeps the lead on float
 kernels until we have a vectorizer.
 
+**The evidence (measured 2026-09-16, arm64 -O1).** Not a guess — the generated code was disassembled.
+* `جيسون` 1.72× — and it contains **no trait call at all** (a hand-written parser), so devirtualization is not
+  the gap. Its `فراغ()` loop reloads `س.طول`, `س.مؤشر` and `م` from memory **on every iteration**, recomputes
+  the address of `م` inside the loop, and the `م += ١` emits a checked `adds` + `b.hs` overflow trap. So:
+  invariant loads are not hoisted because the store to `م` blinds the analysis to `س` — **even though the two
+  fields are at different offsets of the same object** — and a range-provable trap (`م ≤ طول`) survives.
+* `ضرب_مصفوفات` 2.06× — the inner loop is nine clean scalar instructions (bounds gone, addressing lowered),
+  so the whole difference is **lanes**: clang vectorizes and contracts (`fmla`); we go element by element with
+  `fmul` + `fadd`.
+
 **The work.**
 * **17-a Devirtualization.** A trait call whose implementor is provably unique becomes a direct call, and the
   inliner then eats it. That is most of the `json` gap.
 * **17-b Alias analysis.** `&ثابت`, slice and field information become facts for the optimiser: loads move
-  across stores that cannot touch them, and CSE reaches inside loops.
+  across stores that cannot touch them, and CSE reaches inside loops. **The first and cheapest rule: two
+  distinct fields of the same type do not alias** — a store to `ده.م` cannot touch `ده.س.طول` or `ده.س.مؤشر`,
+  so both loads leave the loop. That one rule eats most of `جيسون`'s gap (three loads and an address
+  computation out of twelve instructions).
 * **17-c Vectorization.** A simple pass for counted loops (SLP at least), an explicit `@متّجه` for hand-written
   code, and NEON/SSE in the backends. `matmul` also wants tiling and unrolling.
 * **17-d SIMD library primitives.** Byte-at-a-time scanning (`memchr`/`memcmp`/UTF-8 decode/JSON scan) replaced
@@ -919,6 +939,14 @@ kernels until we have a vectorizer.
   pass reaches it. Moving it onto `ت_منخفض` gives it the same passes instead of leaning on the engine's JIT.
 * **17-f The remaining traps.** Those range analysis cannot yet prove safe: derived loop counters, indexing
   through `أكيد`, and checked arithmetic whose bounds follow from the signature.
+
+**A binding constraint: floating point is identical on every target.** Part 7 §9 says `عشري_برمجي` on the
+32-bit rows prints exactly what the C route prints, and the corpus compares output byte for byte across rows.
+So **fused multiply-add (`fmadd`/`fmla`) is out**: clang -O2 contracts by default and we do not, and that is
+part of `matmul`'s 2.09× — stated, not wished away. The vectorizer works with non-contracting lane operations
+(vector `fmul` + `fadd`), so per-element rounding is unchanged and the win comes from lanes, not from
+contraction. If contraction is ever offered, it has to be a program-wide flag that changes every target
+together (with the FMA-less rows doing it in software).
 
 **Acceptance.** Every program in `bench/` ≤ 1.5× of clang -O2, `json` and `matmul` inside the bar, zero corpus
 differences on every target before and after each pass (`--من_غير` bisection keeps working for each new pass),
