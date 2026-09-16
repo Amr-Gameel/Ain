@@ -927,16 +927,23 @@ kernels until we have a vectorizer.
   two registers. So **small aggregates (≤ 16 bytes) must pass in registers**, as AAPCS/SysV do — that touches
   every slice-passing program, not just this benchmark.
 
-**Today: geometric mean 1.34×, worst 2.14×** (arm64, ten programs). One thing landed straight from this
-evidence: the rule "a conditional load may be hoisted when a guaranteed load on the same base covers its
-extent" in `حرّك.عين`, which lifts the slice pointer out of the scan loop. It did not move the ratio on its
-own — what remains in `جيسون`'s loop is that `ده.م` is read and written in memory every iteration (a
-reference field is never promoted to a register), which is the item below.
+**Landed from this evidence (2026-09-16):** 17-b (first rule) and 17-e2 are done. The first: "a conditional
+load may be hoisted when a guaranteed load on the same base covers its extent", which lifts the slice pointer
+out of the scan loop. The second: **read promotion** — a location the loop writes and reads becomes a register
+with a phi (the store stays in memory, so any other read is still correct), which is exactly the shape clang
+emits for this loop.
+
+**Measured result:** `جيسون` 1.73× → **1.31×**, `كلمات` 1.44× → 1.37×, geometric mean 1.34× → **1.31×**.
+**Eight of ten are now inside the bar**; the two left are `تعابير` 1.62× (item 17-g) and `ضرب_مصفوفات` 2.04×
+(item 17-c). The differential fuzzer (`fuzz_opt.py`) ran 400 seeds on arm64 and 120 on each 32-bit row with no
+difference — **and caught an old bug**: the 32-bit backend marked which trap messages are used *before*
+optimisation, so a trap brought in by inlining printed no source line (seed 79 on `ريسك٣٢`). The marking now
+runs after optimisation and before lowering.
 
 **The work.**
 * **17-a Devirtualization.** A trait call whose implementor is provably unique becomes a direct call, and the
   inliner then eats it. That is most of the `json` gap.
-* **17-b Alias analysis.** `&ثابت`, slice and field information become facts for the optimiser: loads move
+* **17-b Alias analysis** (first rule landed 2026-09-16). `&ثابت`, slice and field information become facts for the optimiser: loads move
   across stores that cannot touch them, and CSE reaches inside loops. **The first and cheapest rule: two
   distinct fields of the same type do not alias** — a store to `ده.م` cannot touch `ده.س.طول` or `ده.س.مؤشر`,
   so both loads leave the loop. That one rule eats most of `جيسون`'s gap (three loads and an address
@@ -947,7 +954,7 @@ reference field is never promoted to a register), which is the item below.
   by wide-slice versions.
 * **17-e wasm on the low IR.** [واسم.عين](../مترجم/خلفية/واسم.عين) still consumes the **high** IR, so no `-O1`
   pass reaches it. Moving it onto `ت_منخفض` gives it the same passes instead of leaning on the engine's JIT.
-* **17-e2 Register promotion in loops (store/load promotion).** A location that is read and written inside a
+* **17-e2 Read promotion ✓ (landed 2026-09-16).** A location that is read and written inside a
   loop, with nothing else able to touch it, becomes a register for the loop and is stored once on exit. That is
   what remains in `جيسون` after load hoisting: `ده.م` goes to memory and back every iteration.
 * **17-g Small aggregates in registers.** A slice or pair (≤ 16 bytes) passed and returned in two registers
