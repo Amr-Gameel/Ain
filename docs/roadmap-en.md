@@ -51,7 +51,6 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 >    (`2231018`, `13ed8b3`); the compiler has not been audited for the pattern.
 > 6. **Tooling:** no CI (O-2); no language server (O-3); RTL in the editor (O-4); formatting the repository
 >    with a test that enforces it.
-> 7. **Publishing:** the published book and reference pages predate the interrupt-frame section.
 
 ---
 

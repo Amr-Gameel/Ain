@@ -198,13 +198,15 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
       <p class="measure">اللغة معمولة عشان تعمل الشغل اللي بتعمله ‏<span class="lat">C++</span>‏: أنوية نظم التشغيل، والمشغّلات، وبيئات التشغيل، والمترجمات. والمترجم بتاعها مكتوب بـعين نفسها، وبيترجم نفسه. أول جهاز مستهدف كان لابتوب ويندوز على معالج <span class="lat">arm64</span>، ودلوقتي البرنامج اللي على الشمال بيتبني لويندوز ولينكس، على <span class="lat">arm64</span> و<span class="lat">x86-64</span>، ولـ<span class="lat">WebAssembly</span> — والمترجم نفسه <a href="https://claude.ai/code/artifact/e3476c5d-3a79-4231-be5f-c7addd4afaa4">شغّال جوه المتصفح</a>.</p>
       <div class="badges">
         <span class="badge on">بتترجم نفسها</span>
-        <span class="badge on">٢٢ من ٢٣ مثال في المواصفة</span>
-        <span class="badge on">١٥٥٣ اختبار، صفر فشل</span>
+        <span class="badge on">٢٣ من ٢٣ مثال في المواصفة</span>
+        <span class="badge on">المدوّنة بـ‎-O1: ١٩٩ برنامج، صفر اختلاف</span>
         <span class="badge on">x64: ٦٢/٦٢، والمترجم نفسه</span>
         <span class="badge on">سي: ٦٢/٦٢، والمترجم نفسه</span>
         <span class="badge on">لينكس: arm64 وx64، والمترجم بيبني نفسه</span>
         <span class="badge on">wasm32: المترجم بيبني نفسه في المتصفح</span>
-        <span class="badge">ماك: سبتمبر</span>
+        <span class="badge on">لوحات: RV32 وThumb-2 وCortex-M0 أصلي</span>
+        <span class="badge on">نواة arm64 على QEMU</span>
+        <span class="badge">ماك: ٢٢ سبتمبر</span>
       </div>
     </div>
 
@@ -719,9 +721,9 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
   </div>
 
   <div class="proof">
-    <div class="pcard"><div class="big">1,553</div><div class="lab">اختبار في البوابة قبل كل كومِت، من غير فشل ولا تخطّي</div></div>
-    <div class="pcard"><div class="big">6.8s</div><div class="lab">الوقت اللي المترجم بياخده عشان يترجم نفسه، ٧٣ ألف سطر (بايثون بتاخد ٢١)</div></div>
-    <div class="pcard"><div class="big">22/23</div><div class="lab">من أمثلة المواصفة بتترجم وبتشتغل وخرجها مطابق للمكتوب</div></div>
+    <div class="pcard"><div class="big">199/0</div><div class="lab">برنامج من المدوّنة بيتفق بين ‎-O0 و‎-O1 على <span class="lat">arm64</span>، و١٨٣ على <span class="lat">x64</span></div></div>
+    <div class="pcard"><div class="big">12s</div><div class="lab">المترجم المبني بـ‎-O1 بيترجم نفسه بـ‎-O1، ١١٧ ألف سطر</div></div>
+    <div class="pcard"><div class="big">23/23</div><div class="lab">من أمثلة المواصفة بتترجم وبتشتغل وخرجها مطابق للمكتوب</div></div>
     <div class="pcard"><div class="big">0</div><div class="lab">أدوات برّانية مطلوبة: لا مترجم سي ولا مجمّع ولا رابط</div></div>
     <div class="pcard"><div class="big">62/62</div><div class="lab">برنامج من المدوّنة على <span class="lat">x64</span> وعلى سي، بيتصرفوا زي <span class="lat">arm64</span> بالحرف</div></div>
     <div class="pcard"><div class="big">76/92</div><div class="lab">حزمة خصائص على الخلفيتين بصفر اختلاف، والباقي تجميع <span class="lat">arm64</span> مكتوب بالإيد</div></div>
@@ -1000,7 +1002,7 @@ $ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين       
   <div class="snip">
     <div class="snip-copy">
       <h3>اتكتب واتسجّل</h3>
-      <p>المواصفة سبع فصول: نظرة عامة، والبنية اللفظية، والقواعد، والدلالة، والأمثلة، ومجموعة البناء المبدئي، والمكتبة الأساسية. والمترجم نفسه حوالي ٧٣ ألف سطر عين في خمسين وحدة، والمكتبة اللي بتكبر مع اللغة في <span class="lat">مكتبة/</span>.</p>
+      <p>المواصفة سبع فصول: نظرة عامة، والبنية اللفظية، والقواعد، والدلالة، والأمثلة، ومجموعة البناء المبدئي، والمكتبة الأساسية. والمترجم نفسه حوالي ١١٧ ألف سطر عين في ١١٨ ملف، والمكتبة اللي بتكبر مع اللغة في <span class="lat">مكتبة/</span>.</p>
       <p class="note">مترجم بايثون اتجمّد وما اتشالش: هو التطبيق المستقل اللي بنقارن بيه، والمقارنة دي مسكت ثغرة سلامة حقيقية في المدقق. ولسه كل برنامج في المدوّنة بيتبني بالاتنين، والصور بتتقارن بايت ببايت.</p>
     </div>
     <div>
@@ -1018,9 +1020,9 @@ $ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين       
   <span class="d">codegen.py</span>     <span class="n">4492</span>
   <span class="d">backend/</span>             المرمّز والمجمّع وكاتب الملف
 <span class="d">bootstrap/مكتبة٠/</span> <span class="n">1825</span>  مكتبة عين-٠، المتجمّدة
-<span class="d">bootstrap/tests/</span> <span class="n">1553</span>  اختبار
+<span class="d">bootstrap/tests/</span> <span class="n">104</span>  ملف اختبار
   <span class="d">programs/</span>       <span class="n">152</span>  برنامج بـعين، بيشتغلوا أصلي
-<span class="d">مترجم/</span>     <span class="n">73388</span>  المترجم نفسه، بـعين
+<span class="d">مترجم/</span>    <span class="n">117512</span>  المترجم نفسه، بـعين
   <span class="d">بناء_تمثيل.عين</span>     من الشجرة للتمثيل
   <span class="d">خفض.عين</span>            أشواط الخفض
   <span class="d">مولّد.عين</span>           arm64 وx64 من التمثيل
@@ -1030,7 +1032,7 @@ $ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين       
   <span class="d">ملف_إلف.عين</span>        ELF للينكس
   <span class="d">دوارف.عين</span>          معلومات التصحيح
   <span class="d">خطة-*.md</span>           خطط المراحل، ومنها M11–M16
-<span class="d">مكتبة/</span>      <span class="n">3578</span>  المكتبة اللي بتكبر مع اللغة
+<span class="d">مكتبة/</span>      <span class="n">7831</span>  المكتبة اللي بتكبر مع اللغة
 <span class="d">tools/vscode-ain/</span> دعم المحرر للاتجاه
 <span class="d">examples/</span>        أهلا.عين، جولة.عين</pre>
       </div>
@@ -1073,8 +1075,10 @@ DWARF: readelf و gdb و addr2line   <span class="s">✔</span>
 اتفقوا: <span class="n">55</span>   اترفض: <span class="n">1</span>   اختلفوا: <span class="n">0</span>
 WebAssembly.validate   <span class="s">✔</span>
 
-<span class="c"># البوابة قبل كل كومِت</span>
-<span class="n">67</span> ملف، <span class="n">1553</span> اختبار، <span class="n">0</span> فشل</pre>
+<span class="c"># البوابة قبل كل كومِت (٢٠٢٦-٠٩-١٦)</span>
+المترجم بيبني نفسه بـ-O0 و-O1: نقطة ثابتة   <span class="s">✔</span>
+المزغّب: <span class="n">250</span> بذرة   اختلفوا: <span class="n">0</span>
+صفوف ٣٢ بت بـ-O1: <span class="n">158</span>–<span class="n">159</span>   اختلفوا: <span class="n">0</span></pre>
       </div>
     </div>
   </div>
