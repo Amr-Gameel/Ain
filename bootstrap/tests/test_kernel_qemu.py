@@ -257,3 +257,67 @@ class KernelBoots(unittest.TestCase):
         # وقرته بعد ما التانية كتبت في نسختها هي.
         self.assertIn("محلي الخيط لكل نواة: 0 1", output)
         self.assertIn("ESR_EL1 = 0x000000009600004e", output)
+
+
+FRAME_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "01_إطار_المقاطعة.عين")
+
+
+class InterruptFrame(unittest.TestCase):
+    """``@نداء(مقاطعة)`` with ``(إطار: &معدن.إطار_مقاطعة)``: changes survive ``eret``.
+
+    A syscall needs to set the caller's return register and a context switch
+    needs to choose where execution resumes -- neither is possible if the
+    compiler restores exactly what it saved.  The kernel takes a ``brk``, whose
+    ``ELR_EL1`` points *at* the ``brk``: the handler adds four and writes 42 into
+    ``x0``.  Oracle, checked by hand when this landed: without the ELR change the
+    kernel loops on the same exception and never prints «بعد البرك»; without the
+    ``x0`` write it prints 7.
+    """
+
+    _tmp = None
+    _output = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-frame-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        image = os.path.join(cls._tmp.name, "إطار.bin")
+        done = subprocess.run(
+            [exe, "ابني", FRAME_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)],
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        if done.returncode != 0 or not os.path.isfile(image):
+            raise AssertionError("نواة الإطار مش بتترجم:\n" + done.stderr.decode("utf-8", "replace")[:2000])
+        argv = [qemu, "-machine", "virt", "-cpu", "cortex-a72", "-nographic", "-kernel", image]
+        try:
+            raw = subprocess.run(argv, capture_output=True, timeout=10).stdout
+        except subprocess.TimeoutExpired as expired:
+            raw = expired.stdout or b""
+        cls._output = raw.decode("utf-8", "replace")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_the_handler_moves_the_resume_address(self) -> None:
+        self.assertIn("بعد البرك", self._output, self._output[-1000:])
+        self.assertIn("المعالج اشتغل 1 مرة", self._output)
+
+    def test_a_register_written_in_the_frame_is_what_the_code_sees(self) -> None:
+        self.assertIn("x0 = 42", self._output)
+
+    def test_the_saved_state_reads_back(self) -> None:
+        self.assertIn("الوضع اللي اتقاطع: 5", self._output)   # EL1h
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -59,6 +59,7 @@ NAMED_SECTION = os.path.join(SOURCES, "07_قسم_مسمّى.عين")
 LONG_SECTION = os.path.join(SOURCES, "08_اسم_قسم_طويل.عين")
 IRQ = os.path.join(SOURCES, "09_مقاطعة_تلقائية.عين")
 BAD_IRQ = os.path.join(SOURCES, "10_مقاطعة_غلط.عين")
+BAD_FRAME = os.path.join(SOURCES, "23_إطار_مقاطعة_غلط.عين")
 HOOK = os.path.join(SOURCES, "11_خطاف_التوقف.عين")
 SYSTEM_OPS = os.path.join(SOURCES, "12_عمليات_النظام.عين")
 GLOBAL_SECTION = os.path.join(SOURCES, "13_قسم_لمتغير.عين")
@@ -100,6 +101,8 @@ SYSTEM_OP_FIELDS: dict[str, tuple[int, int, int, int]] = {
     "at s1e1r": (0, 7, 8, 0),
 }
 LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
+# `معدن` والأهداف التانية في المكتبة الكاملة بس.
+MAIN_LIBRARY = os.path.join(PROJECT, "مكتبة")
 BUILD_TIMEOUT = 300.0
 
 #: ``__ain_trap`` spinning, then the kernel's own loop.  Nothing else.
@@ -154,10 +157,13 @@ class Freestanding(unittest.TestCase):
         if not os.path.isfile(ENTRY) or not os.path.isfile(KERNEL):
             raise unittest.SkipTest("مفيش مترجم المرحلة ١ ولا مصادر النواة")
         cls._tmp = tempfile.TemporaryDirectory(prefix="ain-freestanding-")
-        exe = os.path.join(cls._tmp.name, "عين١.exe")
-        ok, text = stage0_build(ENTRY, exe)
-        if not ok:
-            raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        # `AIN=...` بيستعمل مترجم متبني قبل كده بدل ما يبني المرحلة ١ من المرحلة صفر.
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
         cls._exe = exe
 
     @classmethod
@@ -806,6 +812,80 @@ class Freestanding(unittest.TestCase):
         stderr = done.stderr.decode("utf-8", "replace")
         self.assertIn("بتاخد معاملات", stderr)
         self.assertIn("بترجّع قيمة", stderr)
+
+    def test_only_a_mutable_interrupt_frame_is_accepted(self) -> None:
+        """``@نداء(مقاطعة)`` takes at most one parameter, ``&معدن.إطار_مقاطعة``.
+
+        The frame is how a handler sets a syscall's return value or chooses where
+        ``eret`` resumes, so only the mutable reference makes sense: a read-only
+        frame and a second parameter are refused, and the correct form passes.
+        The QEMU test in ``test_kernel_qemu.py`` proves the modification survives.
+        """
+        assert self._tmp
+        done = subprocess.run([self._exe, "افحص", BAD_FRAME, "--مكتبة", MAIN_LIBRARY, "--من_غير_نظام"],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertNotEqual(done.returncode, 0)
+        errors = [line for line in done.stderr.decode("utf-8", "replace").splitlines() if "خطأ" in line]
+        self.assertEqual(len(errors), 2, "\n".join(errors))
+        self.assertTrue(all("بتاخد معاملات" in e for e in errors), errors)
+        self.assertTrue(any(":6:" in e for e in errors) and any(":9:" in e for e in errors), errors)
+
+    def test_an_interrupt_frame_is_refused_off_native_arm64(self) -> None:
+        """The save-area layout is arm64's; a board row refuses the frame by name."""
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "إطار_على_لوحة.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("هات معدن\n\n@نداء(مقاطعة)\n"
+                         "دالة معالج(إطار: &معدن.إطار_مقاطعة) { إطار.الرجوع += ٤ }\n\n"
+                         "دالة ابدأ() {\n    خلي ف = معالج\n    _ = ف\n}\n")
+        done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--لوحة", "sifive_e"],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("منطقة الحفظ دي بتاعة arm64 الأصلي بس", done.stderr.decode("utf-8", "replace"))
+
+    def test_a_raw_image_starts_with_the_targets_own_jump(self) -> None:
+        """``--خام`` puts a jump to ``_start`` at offset zero -- in the target's instruction set.
+
+        The stub used to be an arm64 ``b`` on every target, so an x64 raw image
+        began with four bytes that mean nothing to an x64 CPU.  Each image is
+        decoded with its own architecture: the first instruction must be an
+        unconditional jump, and it must land on a function prologue (``_start``
+        here is an ordinary function, so its first instruction is the frame setup).
+        """
+        assert self._tmp
+        try:
+            import capstone
+        except ImportError:
+            self.skipTest("capstone مش متسطّب")
+        source = os.path.join(self._tmp.name, "بداية_خام.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("@تصدير @اسم(\"_start\")\n@مش_بترجع\n"
+                         "دالة بداية() {\n    حط س: ص٦٤ = ٠\n    لف { س += ١ }\n}\n")
+        base = 0x100000
+        rows = [
+            ("arm64", capstone.CS_ARCH_ARM64, capstone.CS_MODE_ARM, "b", "stp"),
+            ("x64", capstone.CS_ARCH_X86, capstone.CS_MODE_64, "jmp", "push"),
+        ]
+        for target, arch, mode, jump, prologue in rows:
+            with self.subTest(target=target):
+                out = os.path.join(self._tmp.name, "خام_%s.bin" % target)
+                done = subprocess.run(
+                    [self._exe, "ابني", source, "--مكتبة", MAIN_LIBRARY, "--هدف", target,
+                     "--من_غير_نظام", "--خام", "--أساس_الصورة", hex(base), "--ناتج", out],
+                    capture_output=True, timeout=BUILD_TIMEOUT)
+                self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:1000])
+                with open(out, "rb") as handle:
+                    image = handle.read()
+                md = capstone.Cs(arch, mode)
+                first = next(md.disasm(image[:8], base), None)
+                self.assertIsNotNone(first, "أول بايتات الصورة مش تعليمة %s" % target)
+                self.assertEqual(first.address, base)
+                self.assertEqual(first.mnemonic, jump, "%s %s" % (first.mnemonic, first.op_str))
+                landing = int(first.op_str.lstrip("#"), 16) - base
+                self.assertTrue(first.size <= landing < len(image), hex(landing))
+                there = next(md.disasm(image[landing:landing + 8], base + landing), None)
+                self.assertIsNotNone(there)
+                self.assertEqual(there.mnemonic, prologue, "%s %s" % (there.mnemonic, there.op_str))
 
     def test_a_kernel_can_install_a_panic_hook(self) -> None:
         """§19: freestanding, a trap calls the hook the kernel installed.
