@@ -933,9 +933,24 @@ out of the scan loop. The second: **read promotion** — a location the loop wri
 with a phi (the store stays in memory, so any other read is still correct), which is exactly the shape clang
 emits for this loop.
 
-**Measured result:** `جيسون` 1.73× → **1.31×**, `كلمات` 1.44× → 1.37×, geometric mean 1.34× → **1.31×**.
-**Eight of ten are now inside the bar**; the two left are `تعابير` 1.62× (item 17-g) and `ضرب_مصفوفات` 2.04×
-(item 17-c). The differential fuzzer (`fuzz_opt.py`) ran 400 seeds on arm64 and 120 on each 32-bit row with no
+**Measured result (2026-09-16):** `جيسون` 1.73× → **1.31×**, `كلمات` 1.44× → 1.41×, `أجسام` → 0.88×,
+`فرز` → 1.11×, geometric mean 1.34× → **1.30×**. **Eight of ten are inside the bar**; the two left are
+`تعابير` 1.62× and `ضرب_مصفوفات` ~2.1×.
+
+**Both need infrastructure that does not exist yet — by arithmetic, not guesswork:**
+
+* **`ضرب_مصفوفات`:** our inner loop is **10 instructions per element**; clang's is **nine instructions for
+  four elements** (`ldp q1, q4` + two `fmla v2.2d` + `stp q2, q3`) = **2.25 per element**. Reaching 1.5×
+  means getting under ~6 per element, which scalar element-at-a-time cannot do. Two routes: (a) **NEON
+  vectors** — our encoder (`مرمّز.عين`) has scalar FP only, not one vector instruction, so this is a new
+  encoder + a 128-bit value class + selector + a vectorization pass; (b) **unroll by two with `ldp`/`stp`
+  pair fusion** — about 6 per element (≈1.4×), needing an unroller (with a third clone for the remainder)
+  and pair fusion in the arm64 selector. Either is a milestone's worth of work, not an edit.
+* **`تعابير`:** a slice is passed **by address**, so pointer and length are loaded from memory — and
+  reloaded after every recursive call — where C passes them in two registers. The entry copy is now gone
+  (below); what remains is the **convention itself**: aggregates ≤16 bytes in registers. That is computed
+  in each backend's ABI (arm64, x64, the 32-bit rows) **and in the tree generator**, since both must agree
+  inside one image. The differential fuzzer (`fuzz_opt.py`) ran 400 seeds on arm64 and 120 on each 32-bit row with no
 difference — **and caught an old bug**: the 32-bit backend marked which trap messages are used *before*
 optimisation, so a trap brought in by inlining printed no source line (seed 79 on `ريسك٣٢`). The marking now
 runs after optimisation and before lowering.
@@ -957,7 +972,10 @@ runs after optimisation and before lowering.
 * **17-e2 Read promotion ✓ (landed 2026-09-16).** A location that is read and written inside a
   loop, with nothing else able to touch it, becomes a register for the loop and is stored once on exit. That is
   what remains in `جيسون` after load hoisting: `ده.م` goes to memory and back every iteration.
-* **17-g Small aggregates in registers.** A slice or pair (≤ 16 bytes) passed and returned in two registers
+* **17-g Small aggregates in registers** (half of it landed 2026-09-16: **the entry copy is gone** — an
+  unchanging aggregate parameter is read straight from the caller's buffer, with no per-call
+  `انسخ_بايتات`, and loads from it now survive calls because its contract is read-only. What remains is the
+  convention itself.) A slice or pair (≤ 16 bytes) passed and returned in two registers
   instead of "write to the stack, read it back" — that is `تعابير` (1.62×) and every slice-passing program, and
   it also moves our convention closer to AAPCS/SysV, which makes C interop cheaper.
 * **17-f The remaining traps.** Those range analysis cannot yet prove safe: derived loop counters, indexing
