@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -317,6 +318,92 @@ class InterruptFrame(unittest.TestCase):
 
     def test_the_saved_state_reads_back(self) -> None:
         self.assertIn("الوضع اللي اتقاطع: 5", self._output)   # EL1h
+
+
+
+X64_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "02_x64_مقاطعات_وخيط.عين")
+X64_LOAD = 0x100000
+MULTIBOOT_MAGIC = 0x1BADB002
+
+
+class X64KernelBoots(unittest.TestCase):
+    """x64 from no OS, on ``qemu-system-x86_64``: inline assembly, interrupt frames and thread-locals together.
+
+    QEMU's multiboot loader puts the raw image at 1 MiB and jumps to its first byte in 32-bit mode.  The image
+    starts with ``E9 rel32`` to ``_start`` (the same encoding in 32 and 64 bit), and ``_start`` opens with a
+    multiboot header and a 32→64-bit trampoline (bytes from GNU ``as``, source in the kernel's comments).  The
+    header's addresses depend on where ``_start`` lands, so the test writes them after the build -- the only
+    thing it does to the image.
+
+    Oracles, checked by hand when this landed: ``int3`` returns 33 only because the handler wrote ``rax`` in the
+    frame (7 otherwise); ``ud2`` and the ``#GP`` load only continue because the handlers moved ``RIP`` (the
+    kernel loops on the fault otherwise and QEMU never exits with 33); the thread-local reads 42 only after
+    ``جهّز_كتلة_الخيط`` set ``FS_BASE``.
+    """
+
+    _tmp = None
+    _output = ""
+    _rc = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = os.path.join(os.path.dirname(find_qemu() or ""), "qemu-system-x86_64.exe")
+        if not find_qemu() or not os.path.isfile(qemu):
+            raise unittest.SkipTest("مفيش qemu-system-x86_64")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-x64-kernel-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        image = os.path.join(cls._tmp.name, "x64.bin")
+        done = subprocess.run(
+            [exe, "ابني", X64_KERNEL, "--مكتبة", LIBRARY, "--هدف", "x64", "--من_غير_نظام", "--خام",
+             "--أساس_الصورة", hex(X64_LOAD), "--ناتج", image],
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        if done.returncode != 0 or not os.path.isfile(image):
+            raise AssertionError("نواة x64 مش بتترجم:\n" + done.stderr.decode("utf-8", "replace")[:2000])
+        data = bytearray(open(image, "rb").read())
+        offset = -1
+        for i in range(0, min(len(data), 8192) - 32, 4):
+            magic, flags, check = struct.unpack_from("<III", data, i)
+            if magic == MULTIBOOT_MAGIC and (magic + flags + check) & 0xFFFFFFFF == 0:
+                offset = i
+                break
+        if offset < 0:
+            raise AssertionError("مفيش ترويسة multiboot في أول ٨ كيبي من الصورة")
+        struct.pack_into("<IIIII", data, offset + 12, X64_LOAD + offset, X64_LOAD, 0, 0, X64_LOAD)
+        with open(image, "wb") as handle:
+            handle.write(data)
+        argv = [qemu, "-kernel", image, "-serial", "stdio", "-display", "none", "-monitor", "none",
+                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-no-reboot"]
+        try:
+            ran = subprocess.run(argv, capture_output=True, timeout=30)
+            cls._output, cls._rc = ran.stdout.decode("utf-8", "replace"), ran.returncode
+        except subprocess.TimeoutExpired as expired:
+            cls._output = (expired.stdout or b"").decode("utf-8", "replace")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_the_kernel_reaches_the_exit_port(self) -> None:
+        # isa-debug-exit: (0x10 << 1) | 1.
+        self.assertEqual(self._rc, 33, self._output[-1000:])
+        self.assertIn("خلص", self._output)
+
+    def test_a_thread_local_through_fs_base(self) -> None:
+        self.assertIn("محلي الخيط: 42", self._output)
+
+    def test_frame_writes_survive_iretq(self) -> None:
+        self.assertIn("int3: rax = 33", self._output)
+        self.assertIn("ud2: rax = 5", self._output)
+        self.assertIn("المعالجات: 1 1", self._output)
+
+    def test_an_error_code_handler_gets_its_code(self) -> None:
+        self.assertIn("gp: rax = 9، الكود 0", self._output)
 
 
 if __name__ == "__main__":

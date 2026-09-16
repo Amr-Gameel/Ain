@@ -841,7 +841,29 @@ class Freestanding(unittest.TestCase):
         done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--لوحة", "sifive_e"],
                               capture_output=True, timeout=BUILD_TIMEOUT)
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("منطقة الحفظ دي بتاعة arm64 الأصلي بس", done.stderr.decode("utf-8", "replace"))
+        self.assertIn("منطقة الحفظ دي بتاعة arm64 وx64 الأصليين بس", done.stderr.decode("utf-8", "replace"))
+
+    def test_x64_takes_its_own_frame_and_an_optional_error_code(self) -> None:
+        """On x64 the frame is ``&معدن.إطار_مقاطعة_س٦٤`` plus an optional ``كود: ط٦٤``; the arm64 frame is refused.
+
+        The layout differs (15 pushed registers, the error code, then the CPU's own frame), so accepting the arm64
+        type would read garbage.  ``test_target`` runs the accepted forms on real x64 Linux.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "إطار_x64.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("هات معدن\n\n"
+                         "@نداء(مقاطعة)\nدالة سليم١(إطار: &معدن.إطار_مقاطعة_س٦٤) { إطار.الرجوع += ٢ }\n\n"
+                         "@نداء(مقاطعة)\nدالة سليم٢(إطار: &معدن.إطار_مقاطعة_س٦٤، كود: ط٦٤) { _ = كود }\n\n"
+                         "@نداء(مقاطعة)\nدالة غلط١(إطار: &معدن.إطار_مقاطعة) { إطار.الرجوع += ٤ }\n\n"
+                         "دالة ابدأ() {\n    خلي أ = سليم١\n    خلي ب = سليم٢\n    خلي ج = غلط١\n"
+                         "    _ = أ\n    _ = ب\n    _ = ج\n}\n")
+        done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--هدف", "x64", "--من_غير_نظام"],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        errors = [line for line in done.stderr.decode("utf-8", "replace").splitlines() if "خطأ" in line]
+        self.assertEqual(len(errors), 1, "\n".join(errors))
+        self.assertIn(":9:", errors[0])
+        self.assertIn("إطار_مقاطعة_س٦٤", errors[0])
 
     def test_a_raw_image_starts_with_the_targets_own_jump(self) -> None:
         """``--خام`` puts a jump to ``_start`` at offset zero -- in the target's instruction set.

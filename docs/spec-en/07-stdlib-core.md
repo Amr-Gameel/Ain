@@ -35,7 +35,7 @@ Naming rules: functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`
 | `فهرسة[م]` | `نوع ناتج`; `دالة عند(ده، م: م): &ناتج`; `عند_متغير(&ده، م): &ناتج` | `س[ي]` |
 | `لفّاف` | `نوع عنصر`; `دالة بعده(&ده): عنصر؟`; adapters `حوّل صفّي راكم لمّ عدّ أول آخر مرقّم بخطوة` ("the thing that loops" — pairs with `لف`; `مكرر` was dropped because without tashkeel it reads as "duplicated"; `راكم` = fold, so `اجمع` stays the `+` method) | `لكل` |
 | `جاي_من[غ]` | `دالة جاي_من(غ: غ): ده` — "coming from" (`من` alone is reserved) | `؟` error widening |
-| `تنضيف` (year two) | `دالة نضّف(&ده)` | compiler-inserted at scope exit |
+| `تنضيف` | `دالة نضّف(&ده)` | compiler-inserted at scope exit, and a value of the type moves instead of copying (Part 4 §13.2, 2026-09-16) |
 | `مخصص` | §6 | every container |
 
 Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` and pointers implement `مطبوع`, `متساوي`, `هاش`; numbers and `نص` implement `مقارن`; numbers implement the arithmetic traits.
@@ -90,7 +90,7 @@ Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` an
 
 *Decision (stage 0):* **appending to a `مسودة` is amortized O(1).** The buffer doubles, so building a string with `n` appends costs O(n), not O(n²). This is not an optional optimization: a `ضيف_بايتات` that copies the whole buffer every time turns the parser into O(n²) on a large file, which happened and was fixed.
 
-`نص_مملوك`: `.نص()`, `.طول`, `.سيب()`; implements `مطبوع`, `متساوي`, `هاش`, `تنضيف` (year two). `نص.طول` and `نص.مؤشر` are compiler-known read-only fields; an empty `نص` (including `""`) has a non-null pointer (Part 4 §12).
+`نص_مملوك`: `.نص()`, `.طول`, `.سيب()`; implements `مطبوع`, `متساوي`, `هاش`, and `تنضيف` later (not yet: library types keep `سيب` + `بعدين`, Part 4 §13.2). `نص.طول` and `نص.مؤشر` are compiler-known read-only fields; an empty `نص` (including `""`) has a non-null pointer (Part 4 §12).
 
 *Decision (stage 1):* **`نص.يساوي` and `نص.قارن` *are* the `متساوي` and `مقارن` impls.** Their signatures are `يساوي(ده، تاني: &ثابت نص): منطقي` and `قارن(ده، تاني: &ثابت نص): ترتيب` — with the argument type written out, because generic code `[ت: متساوي]` calls them the same way for every type. And a consequence of `&ثابت ده` at the call site: `س.يساوي(&"أ")` is **rejected** (a string literal is not an lvalue); write `س == "أ"` (the shorthand for the same function), or bind the string to a variable first.
 
@@ -125,7 +125,7 @@ Default formatting (`مطبوع` of primitives): integers in Western digits; flo
 
 ## 5. Maps: `قاموس[م، ق]` [٠]
 
-Open addressing with linear probing; keys need `هاش + متساوي` (in عين-٠ the body uses `@هاش(م)` and `==` on the type parameter, which resolve per instantiation for `نص`, integers, `حرف`, pointers and payload-less unions — Part 6 §2.4).
+Open addressing with linear probing; keys need `هاش + متساوي` — a type that implements them (such as `نص_مملوك`) is hashed by `@هاش` through `هاشه()` and compared by `==` through `يساوي`. A map that owns its keys is queried without a copy through `جيب_بـ`: `صفة مفتاح_بديل { نوع البديل ; دالة زي_مفتاح(&ثابت ده، تاني: البديل): منطقي }`, and `نص_مملوك`'s borrowed form is `نص`; the promise is that keys `زي_مفتاح` calls equal have equal `هاشه()` (O-5, 2026-09-16). (in عين-٠ the body uses `@هاش(م)` and `==` on the type parameter, which resolve per instantiation for `نص`, integers, `حرف`, pointers and payload-less unions — Part 6 §2.4).
 
 | Method | Signature | Reads as |
 |---|---|---|
@@ -135,6 +135,8 @@ Open addressing with linear probing; keys need `هاش + متساوي` (in عي�
 | `.جيب_مرجع(م)` | `&ق؟` | |
 | `.شيل(م)` | `ق؟` — removes | "take off" |
 | `.موجود(م)` | `منطقي` | "is present" |
+| `.جيب_بـ(ك)` `.موجود_بـ(ك)` | `ق؟` / `منطقي` — by a **borrowed** key when `م: مفتاح_بديل` and `م.البديل == ك` | "fetch by" |
+| `.شيل_بـ(ك)` | `(م، ق)؟` — also returns the stored key so its owner can free it | |
 | `.طول` | field | |
 | `.فضّي()` `.سيب()` | | |
 | `.لفّاف()` | iterator of `(م، ق)`; `لكل (م، ق) في قاموس` (compiler-known in عين-٠) | |

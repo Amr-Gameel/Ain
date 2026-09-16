@@ -1,0 +1,100 @@
+"""استعلام المحرر (O-3): ``عين افحص ملف.عين --عند سطر:عمود``.
+
+إضافة VS Code (``tools/vscode-ain``) بتبني «النوع عند الوقوف» و«روح للتعريف» على السطر ده، فالاختبار بيثبّت
+شكله: متغير محلي ومعامل ومتغير عام ودالة، كل واحد بنوعه ومكان تعريفه، والأعمدة بالحروف مش بالبايتات
+(السطور فيها عربي بشدّة)، والموضع اللي مفيش عنده حاجة ``found: false``، والملف اللي فيه أغلاط لسه بيجاوب.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOOTSTRAP = os.path.dirname(HERE)
+PROJECT = os.path.dirname(BOOTSTRAP)
+for path in (BOOTSTRAP, HERE):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from test_spec_samples import ENTRY, stage0_build  # noqa: E402
+
+LIBRARY = os.path.join(PROJECT, "مكتبة")
+
+PROGRAM = """نوع نقطة { عام س: ص٦٤ }
+خلي العدد: ص٦٤ = ٤
+دالة ضعّف(ن: ص٦٤): ص٦٤ = ن * ٢
+دالة ابدأ() {
+    خلي ن = نقطة { س: ٣ }
+    خلي ك = ضعّف(ن.س) + العدد
+    اطبع("{ك}")
+}
+"""
+
+
+class EditorQuery(unittest.TestCase):
+    _tmp: tempfile.TemporaryDirectory | None = None
+    _exe = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-editor-query-")
+        cls._exe = os.path.join(cls._tmp.name, "عين١.exe")
+        ok, text = stage0_build(ENTRY, cls._exe)
+        if not ok:
+            raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def ask(self, source: str, line: int, col: int) -> dict:
+        assert self._tmp
+        file = os.path.join(self._tmp.name, "برنامج.عين")
+        with open(file, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source)
+        done = subprocess.run(
+            [self._exe, "افحص", "برنامج.عين", "--مكتبة", LIBRARY, "--عند", f"{line}:{col}"],
+            capture_output=True, cwd=self._tmp.name, timeout=120,
+        )
+        lines = [l for l in done.stdout.decode("utf-8").splitlines() if l.startswith("{")]
+        self.assertEqual(len(lines), 1, done.stdout.decode("utf-8") + done.stderr.decode("utf-8"))
+        return json.loads(lines[0])
+
+    def test_local(self) -> None:
+        r = self.ask(PROGRAM, 6, 18)
+        self.assertTrue(r["found"])
+        self.assertEqual((r["kind"], r["name"], r["type"]), ("محلي", "ن", "ص٦٤"))
+        self.assertEqual((r["def"]["line"], r["def"]["col"]), (5, 9))
+
+    def test_function_columns_are_characters(self) -> None:
+        # «ضعّف» فيها شدّة: أربع حروف وتمن بايتات+٢. العمود ١٣ بالحروف.
+        r = self.ask(PROGRAM, 6, 14)
+        self.assertEqual((r["kind"], r["type"]), ("دالة", "دالة(ص٦٤):ص٦٤"))
+        self.assertEqual((r["col"], r["endCol"]), (13, 17))
+        self.assertEqual((r["def"]["line"], r["def"]["col"]), (3, 6))
+
+    def test_parameter_and_global(self) -> None:
+        r = self.ask(PROGRAM, 3, 26)
+        self.assertEqual((r["kind"], r["name"]), ("معامل", "ن"))
+        self.assertEqual((r["def"]["line"], r["def"]["col"]), (3, 11))
+        r = self.ask(PROGRAM, 6, 26)
+        self.assertEqual((r["kind"], r["name"]), ("عام", "العدد"))
+        self.assertEqual(r["def"]["line"], 2)
+
+    def test_nothing_there(self) -> None:
+        self.assertEqual(self.ask(PROGRAM, 1, 1), {"found": False})
+
+    def test_answers_despite_errors(self) -> None:
+        broken = PROGRAM.replace('اطبع("{ك}")', 'خلي غلط_هنا: نص = ك')
+        r = self.ask(broken, 6, 18)
+        self.assertEqual((r["kind"], r["name"]), ("محلي", "ن"))
+
+
+if __name__ == "__main__":
+    unittest.main()

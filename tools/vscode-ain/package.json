@@ -1,8 +1,8 @@
 {
   "name": "ain-lang",
   "displayName": "عين (Ain)",
-  "description": "تلوين وإعدادات محرر للغة عين: لغة برمجة للأنظمة كلماتها مصري وبتتكتب من اليمين للشمال.",
-  "version": "0.1.0",
+  "description": "تلوين وتشخيصات ونوع وتعريف وتنسيق وعرض من اليمين للشمال للغة عين: لغة برمجة للأنظمة كلماتها مصري.",
+  "version": "0.3.0",
   "publisher": "ain-lang",
   "license": "MIT",
   "engines": {
@@ -56,6 +56,41 @@
         "editor.tabSize": 4,
         "editor.insertSpaces": true
       }
+    },
+    "commands": [
+      {
+        "command": "ain.showRtl",
+        "title": "اعرض من اليمين للشمال",
+        "category": "عين"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "ain.showRtl",
+          "when": "editorLangId == ain",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "عين",
+      "properties": {
+        "ain.compilerPath": {
+          "type": "string",
+          "default": "عين",
+          "description": "مسار المترجم (أو اسمه على PATH)."
+        },
+        "ain.libraryPath": {
+          "type": "string",
+          "default": "",
+          "description": "مجلد المكتبة القياسية لو مش جنب المترجم (--مكتبة)."
+        }
+      }
     }
-  }
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:ain"
+  ]
 }

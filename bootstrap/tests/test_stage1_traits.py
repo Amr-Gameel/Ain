@@ -119,6 +119,15 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("not-object-safe", " مش صالحة ككائن: "),
     ("trait-signature-mismatch", " مش زي تعريفها في "),
     ("unimplemented", ": لسه ما اتعملش"),
+    ("supertrait-missing", "، والصفة دي أمها"),
+    ("any-trait-position", "«أي صفة» بتتكتب في معامل"),
+    # التنضيف والنقل (٠٤ §١٣٫٢)
+    ("use-after-move", " اتستخدم بعد ما اتنقل"),
+    ("move-in-loop", " بيتنقل جوّه لفة"),
+    ("discarded-owned-value", "القيمة دي بتتنضف ومحدش ماسكها"),
+    ("owned-field-without-cleanup", " جوّاه قيمة بتتنضف، وهو نفسه ما بيطبّقش "),
+    ("move-out-of-place", "مينفعش تنقل قيمة بتتنضف من جوّه مكان"),
+    ("owned-capture", " بالقيمة: قيمته بتتنضف، والإغلاق مالوش"),
 ]
 
 

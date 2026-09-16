@@ -51,7 +51,7 @@ TESTS = os.path.join(STAGE1, "اختبارات")
 #: The directory this module owns, and the floor under its size so a shrunken
 #: corpus is a failure rather than a pass.
 SUITE = "مستقبل_ثابت"
-FLOOR = 13
+FLOOR = 18
 #: The **stage-1** library (decision D-13): the prelude traits live only here.
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SOURCE_EXTENSIONS = (".عين", ".ain")
@@ -65,6 +65,11 @@ _ERROR_LINE = re.compile(r": خطأ: ")
 MESSAGE_CODES: list[tuple[str, str]] = [
     ("immutable-self", "«ده» مرجع ثابت هنا"),
     ("type mismatch", "النوع مش مظبوط"),
+    # مدقق الاستعارة المحلي (٠٤ §١٣٫٢)
+    ("place-before-borrow", " بيتحسب قبل القيمة، والقيمة بتغيّر "),
+    ("aliased-borrow", " متاخدين بمرجع في نفس النداء"),
+    ("iterator-invalidation", " جوّه «لكل» بتلف على "),
+    ("dangling-borrow", " اتغيّرت بعد ما اتاخد"),
 ]
 
 
