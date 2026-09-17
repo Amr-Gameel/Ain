@@ -329,11 +329,12 @@ MULTIBOOT_MAGIC = 0x1BADB002
 class X64KernelBoots(unittest.TestCase):
     """x64 from no OS, on ``qemu-system-x86_64``: inline assembly, interrupt frames and thread-locals together.
 
-    QEMU's multiboot loader puts the raw image at 1 MiB and jumps to its first byte in 32-bit mode.  The image
-    starts with ``E9 rel32`` to ``_start`` (the same encoding in 32 and 64 bit), and ``_start`` opens with a
-    multiboot header and a 32→64-bit trampoline (bytes from GNU ``as``, source in the kernel's comments).  The
-    header's addresses depend on where ``_start`` lands, so the test writes them after the build -- the only
-    thing it does to the image.
+    QEMU's multiboot loader reads the header out of the image, loads it at 1 MiB and enters 32-bit protected
+    mode at ``entry_addr``.  The whole trampoline -- multiboot header, page tables, PAE/LME/paging, a GDT with
+    a 64-bit code segment, ``retf`` into long mode -- is عين source now (``.كود٣٢``, ``.محاذاة``,
+    ``(label - label)`` displacements, ``.long label`` for an absolute address); it used to be bytes pasted
+    from GNU ``as`` with the header's addresses patched into the image by this test after the build.
+    **The test no longer writes to the image**: it checks that the compiler put the right address there.
 
     Oracles, checked by hand when this landed: ``int3`` returns 33 only because the handler wrote ``rax`` in the
     frame (7 otherwise); ``ud2`` and the ``#GP`` load only continue because the handlers moved ``RIP`` (the
@@ -344,6 +345,7 @@ class X64KernelBoots(unittest.TestCase):
     _tmp = None
     _output = ""
     _rc = None
+    _header = (0, 0, 0)
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -364,7 +366,8 @@ class X64KernelBoots(unittest.TestCase):
             capture_output=True, timeout=BUILD_TIMEOUT)
         if done.returncode != 0 or not os.path.isfile(image):
             raise AssertionError("نواة x64 مش بتترجم:\n" + done.stderr.decode("utf-8", "replace")[:2000])
-        data = bytearray(open(image, "rb").read())
+        with open(image, "rb") as handle:
+            data = handle.read()
         offset = -1
         for i in range(0, min(len(data), 8192) - 32, 4):
             magic, flags, check = struct.unpack_from("<III", data, i)
@@ -373,9 +376,10 @@ class X64KernelBoots(unittest.TestCase):
                 break
         if offset < 0:
             raise AssertionError("مفيش ترويسة multiboot في أول ٨ كيبي من الصورة")
-        struct.pack_into("<IIIII", data, offset + 12, X64_LOAD + offset, X64_LOAD, 0, 0, X64_LOAD)
-        with open(image, "wb") as handle:
-            handle.write(data)
+        # العناوين اللي المترجم كتبها (`.long لافتة` = تصحيح عنوان مطلق): الترويسة بتقول مكانها هي،
+        # والتحميل على ١ ميجا. لو دي غلط المحمّل مش هيشغّل الصورة أصلا.
+        header_addr, load_addr = struct.unpack_from("<II", data, offset + 12)
+        cls._header = (offset, header_addr, load_addr)
         argv = [qemu, "-kernel", image, "-serial", "stdio", "-display", "none", "-monitor", "none",
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-no-reboot"]
         try:
@@ -388,6 +392,12 @@ class X64KernelBoots(unittest.TestCase):
     def tearDownClass(cls) -> None:
         if cls._tmp is not None:
             cls._tmp.cleanup()
+
+    def test_the_compiler_wrote_the_header_addresses(self) -> None:
+        """`.long لافتة` جوّه `@تجميع` بيطلّع عنوان مطلق — من غيره الصورة دي ما كانتش تتحمّل."""
+        offset, header_addr, load_addr = self._header
+        self.assertEqual(header_addr, X64_LOAD + offset, "عنوان الترويسة اللي المترجم كتبه مش مكانها")
+        self.assertEqual(load_addr, X64_LOAD)
 
     def test_the_kernel_reaches_the_exit_port(self) -> None:
         # isa-debug-exit: (0x10 << 1) | 1.
@@ -404,6 +414,23 @@ class X64KernelBoots(unittest.TestCase):
 
     def test_an_error_code_handler_gets_its_code(self) -> None:
         self.assertIn("gp: rax = 9، الكود 0", self._output)
+
+    def test_memory_protection_is_enforced_and_recoverable(self) -> None:
+        """A write to a read-only 2 MiB page faults, the handler reopens it, and ``iretq`` retries the store.
+
+        Oracle, checked when this landed: without ``CR0.WP`` the same kernel printed ``الصفحة: 0`` -- ring 0
+        ignores the read-only bit -- so the count and the error code (3 = present + write) are what prove the
+        page tables and the vector are both real.
+        """
+        self.assertIn("الصفحة: 1، الكود 3، القيمة 9", self._output)
+
+    def test_a_device_interrupt_arrives_and_the_cpu_sleeps_for_it(self) -> None:
+        """IRQ0 from the PIT through a remapped 8259 into ``@نداء(مقاطعة)``, with ``معدن`` opening and halting.
+
+        ``نام_لحد_مقاطعة`` is ``hlt``: if the vector, the PIC remap or ``sti`` were wrong the kernel would sit
+        there and QEMU would time out instead of printing three ticks.
+        """
+        self.assertIn("دقّات: 3", self._output)
 
 
 if __name__ == "__main__":

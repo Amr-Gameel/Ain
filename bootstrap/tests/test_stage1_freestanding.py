@@ -43,6 +43,11 @@ from ain import driver  # noqa: E402
 import arm64_decoder  # noqa: E402
 import pe_inspect  # noqa: E402
 
+#: دالة `_start` عارية بنص `@تجميع` واحد — قوالب اختبارات وضع ٣٢ بت.
+ENTRY_STUB = '@تصدير @اسم("_start")\n@بدون_مقدمة\nعلى مسؤوليتي دالة ابدأ() { @تجميع("%s") }\n'
+ALIGNED_STUB = ('@تصدير @اسم("_start")\n@محاذاة(٤)\n@بدون_مقدمة\n'
+                'على مسؤوليتي دالة ابدأ() { @تجميع("%s") }\n')
+
 STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
 SOURCES = os.path.join(STAGE1, "اختبارات", "بدون_نظام")
@@ -864,6 +869,72 @@ class Freestanding(unittest.TestCase):
         self.assertEqual(len(errors), 1, "\n".join(errors))
         self.assertIn(":9:", errors[0])
         self.assertIn("إطار_مقاطعة_س٦٤", errors[0])
+
+    def test_x64_boot_mode_forms_are_refused_outside_code32(self) -> None:
+        """The 32-bit boot forms are a mode (``.كود٣٢``), not a free-for-all: long mode still refuses them.
+
+        A kernel's 32→64 trampoline needs 32-bit registers as memory bases, ``push``/``pop`` of them, and
+        control-register moves through them; none of that exists in long mode, where those same spellings
+        would have to mean something else.  Each of these assembles inside ``.كود٣٢`` -- the x64 kernel boots
+        on exactly them -- and must be an error without it.
+        """
+        assert self._tmp
+        for i, text in enumerate(("pop ebp", "mov dword ptr [edi], eax", "mov cr3, eax")):
+            with self.subTest(text):
+                source = os.path.join(self._tmp.name, "وضع%d.عين" % i)
+                body = ENTRY_STUB % text
+                with open(source, "w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(body)
+                done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY,
+                                       "--هدف", "x64", "--من_غير_نظام"],
+                                      capture_output=True, timeout=BUILD_TIMEOUT)
+                self.assertNotEqual(done.returncode, 0, "اتقبلت من غير «.كود٣٢»: " + text)
+                self.assertIn("@تجميع", done.stderr.decode("utf-8", "replace"))
+                # ونفس السطر جوّه الوضع بيعدّي.
+                ok_source = os.path.join(self._tmp.name, "وضع_تمام%d.عين" % i)
+                with open(ok_source, "w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(ENTRY_STUB % (".كود٣٢ ; " + text))
+                fine = subprocess.run([self._exe, "افحص", ok_source, "--مكتبة", MAIN_LIBRARY,
+                                       "--هدف", "x64", "--من_غير_نظام"],
+                                      capture_output=True, timeout=BUILD_TIMEOUT)
+                self.assertEqual(fine.returncode, 0, fine.stderr.decode("utf-8", "replace")[-800:])
+
+    def test_x64_alignment_needs_the_function_to_be_aligned(self) -> None:
+        """``.محاذاة`` pads where it stands, so the block itself must be aligned: ``@محاذاة`` on the function.
+
+        The assembler pads to its own offset inside the block (x86 instructions vary in length, so leaving the
+        padding to the generator would shift every label after it).  That is only the real alignment if the
+        function starts aligned, and the refusal is what makes the directive mean what it says.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "محاذاة_من_غير.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(ENTRY_STUB % "nop ; .محاذاة 4 ; nop")
+        done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--هدف", "x64",
+                               "--من_غير_نظام"], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertNotEqual(done.returncode, 0, "«.محاذاة» اتقبلت من غير «@محاذاة» على الدالة")
+        self.assertIn("@محاذاة", done.stderr.decode("utf-8", "replace"))
+        source2 = os.path.join(self._tmp.name, "محاذاة_بمحاذاة.عين")
+        with open(source2, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(ALIGNED_STUB % "nop ; .محاذاة 4 ; nop")
+        done2 = subprocess.run([self._exe, "افحص", source2, "--مكتبة", MAIN_LIBRARY, "--هدف", "x64",
+                                "--من_غير_نظام"], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done2.returncode, 0, done2.stderr.decode("utf-8", "replace")[-800:])
+
+    def test_an_absolute_label_address_needs_a_naked_function(self) -> None:
+        """``.long لافتة`` is a relocation against the function's own symbol, so the block must start at it.
+
+        In a function with a prologue the block starts after it, and the address would be off by the
+        prologue's length -- silently, in data a bootloader reads before any code runs.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "مطلق_بمقدمة.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('دالة ابدأ() {\n    على مسؤوليتي { @تجميع("jmp بعده ; .long بعده ; بعده: nop") }\n}\n')
+        done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--هدف", "x64",
+                               "--من_غير_نظام"], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertNotEqual(done.returncode, 0, "«.long لافتة» اتقبلت في دالة ليها مقدمة")
+        self.assertIn("@بدون_مقدمة", done.stderr.decode("utf-8", "replace"))
 
     def test_a_raw_image_starts_with_the_targets_own_jump(self) -> None:
         """``--خام`` puts a jump to ``_start`` at offset zero -- in the target's instruction set.

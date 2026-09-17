@@ -34,7 +34,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M10 | ✓ except a run on real x64 Windows (`ainwin` is off: the name `amr-pc` still resolves to 192.168.1.185 but the machine answers neither LLMNR, ping nor SSH) |
 > | M11 | ✅ done |
 > | M12 | ✅ A, B and C; macOS threads wait for Mach-O |
-> | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) |
+> | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) — and **the boot path itself is عين now** (2026-09-17): a 32-bit mode in the assembler, memory protection, and a timer interrupt |
 > | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. Left: 17-e wasm on the low IR, SWAR scanning, and range information through memory and across calls |
 > | Year-two ownership (Part 4 §13.2) | ✅ `تنضيف` and linear moves; ◐ local borrow checker (4 rules; found 21 sites in the compiler itself) |
 >
@@ -1205,6 +1205,32 @@ three modules; the kernel first** (M12). No `select` statement, no async, no det
 crew is a function that joins, not a value whose cleanup waits. **D-30 — `&ثابت ده` moves to year one.**
 **D-31 — `مخصص: مشترك`; the general allocator's lock word is measured, with a written fallback** (a
 `خيوط.مخصص_مشترك` wrapper) if self-build slows by more than 2%.
+
+### D-11-x64 — The x64 boot path is عين now, with no foreign toolchain
+
+**Done (2026-09-17).** The x64 kernel used to boot from **220 bytes assembled with GNU `as`** and pasted into
+the source, and the test patched the multiboot header's addresses into the image after the build. So on arm64
+the boot was عين and on x64 it was not — and that gap belonged to the compiler, not the kernel. Added to
+[تجميع_س٦٤.عين](../مترجم/تجميع_س٦٤.عين):
+
+* **`.كود٣٢`/`.كود٦٤`** — a 32-bit mode for boot code: narrow registers as memory bases (`[edi]`) with no
+  `67` prefix, `push`/`pop` of them, `mov crN, eax`, `retf`, and no `REX` at all. Outside the mode every one
+  of those spellings is **refused** exactly as before — a test checks both directions.
+* **`(label − label)`** displacements — 32-bit mode has no RIP-relative addressing, so this is how boot code
+  reaches its own tables without knowing where it was loaded.
+* **`.long label`** = an absolute load-time address (a new `ABS32` relocation in the linker) — a multiboot
+  loader reads the header before a single byte executes, so no code can compute it. **The test now checks
+  that address instead of writing it.**
+* **`.محاذاة ن`** on x64 — pads with `nop` where it stands. x86 instructions vary in length, so padding left
+  to the generator shifted every label after it (caught as a `jmp` landing 3 bytes short of its target). The
+  guarantee that the block itself is aligned is `@محاذاة(ن)` on the function, which the checker now requires.
+
+The kernel grew with them to cover two things that were arm64-only: **enforced memory protection** (a write
+to a read-only 2 MiB page faults with error code 3, the handler reopens it, and `iretq` retries the
+instruction) and a **device interrupt** (the PIT through a remapped 8259, with `معدن.افتح_المقاطعات` /
+`نام_لحد_مقاطعة` = `sti` / `hlt`). **The first version of the protection demo passed without ever faulting** —
+`CR0.WP` was clear, so ring 0 writes ignore the read-only bit. "It didn't crash" is not evidence; the printed
+count is what caught it.
 
 ### Open
 
