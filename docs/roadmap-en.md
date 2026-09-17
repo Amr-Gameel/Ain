@@ -35,7 +35,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M11 | ✅ done |
 > | M12 | ✅ A, B and C; macOS threads wait for Mach-O |
 > | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) |
-> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). Still in the milestone: 17-d SIMD library, 17-e wasm on the low IR, 17-f traps |
+> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. Left: 17-e wasm on the low IR, SWAR scanning, and range information through memory and across calls |
 > | Year-two ownership (Part 4 §13.2) | ✅ `تنضيف` and linear moves; ◐ local borrow checker (4 rules; found 21 sites in the compiler itself) |
 >
 > **-O1 self-build: 8.5 s** (was ~145 s): 57% of the time was inside a byte-at-a-time `__ain_memcpy`, and the
@@ -43,8 +43,10 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 >
 > **Open, not waiting on hardware:**
 >
-> 1. **M17 (acceptance met; the rest is upside):** 17-d SIMD library (word-wide scans in `نص`/`قاموس`), 17-e wasm
->    on the low IR, 17-f remaining traps; vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV).
+> 1. **M17 (acceptance met; the rest is upside):** 17-e wasm on the low IR, the rest of 17-d (word-wise SWAR
+>    scanning — deferred over unaligned loads on the 32-bit rows and no benchmark landing on it), and the rest
+>    of 17-f (range information through memory and across calls — the census says that is what is left);
+>    vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV).
 > 2. **Borrow checker:** a loop using the reference before the mutation in the same body, references stored in a
 >    struct or returned, `شوف`; library containers do not implement `تنضيف`.
 > 3. **x64:** the NaN *payload* (the bits, not the value) differs between the tree generator and the low IR for
@@ -1037,8 +1039,13 @@ runs after optimisation and before lowering.
   computation out of twelve instructions).
 * **17-c Vectorization.** A simple pass for counted loops (SLP at least), an explicit `@متّجه` for hand-written
   code, and NEON/SSE in the backends. `matmul` also wants tiling and unrolling.
-* **17-d SIMD library primitives.** Byte-at-a-time scanning (`memchr`/`memcmp`/UTF-8 decode/JSON scan) replaced
-  by wide-slice versions.
+* **17-d Library primitives (half of it landed 2026-09-17).** `ذاكرة.انسخ`/`املا`/`قارن`/`تساوي` in the
+  runtime became word-wise on 2026-09-17 (the -O1 self-build went 145 s → 8.5 s), and `نص.دوّر` now filters on
+  the first byte before the full compare — searching 30 MB for a rare needle went from ~500 ms to ~140 ms.
+  **What remains:** real SWAR/SIMD scanning (word-wise `memchr`, UTF-8 decode, JSON scan) — **deferred with a
+  reason**: not every 32-bit row allows unaligned loads, the library has no count-trailing-zeros builtin to
+  locate the byte inside a word, and no `bench/` program lands on that scan, so the work needs measured
+  evidence first.
 * **17-e wasm on the low IR.** [واسم.عين](../مترجم/خلفية/واسم.عين) still consumes the **high** IR, so no `-O1`
   pass reaches it. Moving it onto `ت_منخفض` gives it the same passes instead of leaning on the engine's JIT.
 * **17-e2 Read promotion ✓ (landed 2026-09-16).** A location that is read and written inside a
@@ -1050,8 +1057,17 @@ runs after optimisation and before lowering.
   convention itself.) A slice or pair (≤ 16 bytes) passed and returned in two registers
   instead of "write to the stack, read it back" — that is `تعابير` (1.62×) and every slice-passing program, and
   it also moves our convention closer to AAPCS/SysV, which makes C interop cheaper.
-* **17-f The remaining traps.** Those range analysis cannot yet prove safe: derived loop counters, indexing
-  through `أكيد`, and checked arithmetic whose bounds follow from the signature.
+* **17-f The remaining traps (batch of 2026-09-17).** The range lattice in
+  [تبسيط.عين](../مترجم/تبسيط.عين) grew: bitwise-and of two bounded values, remainder and division (signed and
+  unsigned, by a constant or a register), right shift (including 32-bit and a non-constant amount), the result
+  of an unsigned checked subtraction (had it borrowed, it would have trapped), and a non-counter `فاي` whose
+  every input is bounded. Plus one direct rule: `ش[ي % ش.طول]` never traps. Tests live in
+  [مدى/](../مترجم/اختبارات/مدى/) and `bootstrap/tests/test_ranges.py` (the older compiler leaves four traps in
+  them). **The win is measured and small:** on the compiler itself traps went 5413 → 5408 and checked
+  arithmetic 5856 → 5824. **Why it is small — a census of those 5413 traps:** the index comes from a **load**
+  in 25% of them, from a **function parameter** in 22%, and from a loop `فاي` in 20%. The rest therefore needs
+  range information **through memory** or **across calls**, not more local rules — recorded here so nobody
+  repeats the experiment.
 
 **A binding constraint: floating point is identical on every target.** Part 7 §9 says `عشري_برمجي` on the
 32-bit rows prints exactly what the C route prints, and the corpus compares output byte for byte across rows.
