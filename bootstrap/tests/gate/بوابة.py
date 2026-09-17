@@ -298,6 +298,7 @@ GOLDEN_SUITES = (
     "test_stage1_inference", "test_stage1_objects_tuples", "test_stage1_m6", "test_stage1_markers",
     "test_stage1_asm", "test_stage1_barriers", "test_stage1_binding", "test_stage1_alloc_format",
     "test_stage1_iterators", "test_stage1_floats", "test_stage1_backtrace", "test_editor_query",
+    "test_vectorize",
 )
 
 
