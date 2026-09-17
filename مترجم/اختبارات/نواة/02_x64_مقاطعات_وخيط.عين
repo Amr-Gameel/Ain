@@ -4,80 +4,80 @@
 //! بتحطه بـ`wrmsr`.
 //!
 //! الإقلاع: محمّل multiboot بتاع QEMU بيحمّل الصورة الخام على 0x100000 وبينط لأولها في وضع ٣٢ بت؛ أولها كعب
-//! `E9 rel32` لـ`_start` (نفس الترميز في ٣٢ بت). أول `_start` بايتات ٣٢ بت اتجمّعت بـGNU as (مصدرها تحت):
+‏//! `E9 rel32` لـ`_start` (نفس الترميز في ٣٢ بت). أول `_start` بايتات ٣٢ بت اتجمّعت بـGNU as (مصدرها تحت):
 //! ترويسة multiboot (الاختبار بيكتب عناوينها بعد البناء لإن مكانها في الصورة مش معروف قبله)، وجداول صفحات
 //! لأول جيجا، وPAE وLME والترقيم، وGDT فيها قطاع كود ٦٤ بت، و`retf` للوضع الطويل. بعدها كله x64.
 //!
 //! مصدر البايتات (`as --32` من GNU binutils ٢٫٤٢؛ بعد `long64` الوضع ٦٤):
-//     .intel_syntax noprefix
-//         .code32
-//         .section .text
-//         .globl start
-//     start:
-//         jmp over
-//         .align 4
-//     header:
-//         .long 0x1BADB002
-//         .long 0x00010000
-//         .long -(0x1BADB002 + 0x00010000)
-//         .long 0
-//         .long 0
-//         .long 0
-//         .long 0
-//         .long 0
-//     over:
-//         cli
-//         call here
-//     here:
-//         pop ebp
-//         mov edi, 0x70000
-//         xor eax, eax
-//         mov ecx, 12288
-//         rep stosb
-//         mov dword ptr [0x70000], 0x71003
-//         mov dword ptr [0x71000], 0x72003
-//         mov edi, 0x72000
-//         mov eax, 0x83
-//         mov ecx, 512
-//     fill:
-//         mov dword ptr [edi], eax
-//         add eax, 0x200000
-//         add edi, 8
-//         loop fill
-//         mov eax, 0x70000
-//         mov cr3, eax
-//         mov eax, cr4
-//         or eax, 0x20
-//         mov cr4, eax
-//         mov ecx, 0xC0000080
-//         rdmsr
-//         or eax, 0x100
-//         wrmsr
-//         mov eax, cr0
-//         or eax, 0x80000001
-//         mov cr0, eax
-//         lea eax, [ebp + (gdt - here)]
-//         mov dword ptr [ebp + (gdtr - here) + 2], eax
-//         lgdt [ebp + (gdtr - here)]
-//         lea eax, [ebp + (long64 - here)]
-//         push 0x08
-//         push eax
-//         retf
-//     gdtr:
-//         .word 23
-//         .long 0
-//     gdt:
-//         .quad 0
-//         .quad 0x00209A0000000000
-//         .quad 0x0000920000000000
-//     long64:
-//         .code64
-//         mov eax, 0x10
-//         mov ds, eax
-//         mov es, eax
-//         mov ss, eax
-//         mov fs, eax
-//         mov gs, eax
+‏//     .intel_syntax noprefix
+‏//         .code32
+‏//         .section .text
+‏//         .globl start
+‏//     start:
+‏//         jmp over
+‏//         .align 4
+‏//     header:
+‏//         .long 0x1BADB002
+‏//         .long 0x00010000
+‏//         .long -(0x1BADB002 + 0x00010000)
+‏//         .long 0
+‏//         .long 0
+‏//         .long 0
+‏//         .long 0
+‏//         .long 0
+‏//     over:
+‏//         cli
+‏//         call here
+‏//     here:
+‏//         pop ebp
+‏//         mov edi, 0x70000
+‏//         xor eax, eax
+‏//         mov ecx, 12288
+‏//         rep stosb
+‏//         mov dword ptr [0x70000], 0x71003
+‏//         mov dword ptr [0x71000], 0x72003
+‏//         mov edi, 0x72000
+‏//         mov eax, 0x83
+‏//         mov ecx, 512
+‏//     fill:
+‏//         mov dword ptr [edi], eax
+‏//         add eax, 0x200000
+‏//         add edi, 8
+‏//         loop fill
+‏//         mov eax, 0x70000
+‏//         mov cr3, eax
+‏//         mov eax, cr4
+‏//         or eax, 0x20
+‏//         mov cr4, eax
+‏//         mov ecx, 0xC0000080
+‏//         rdmsr
+‏//         or eax, 0x100
+‏//         wrmsr
+‏//         mov eax, cr0
+‏//         or eax, 0x80000001
+‏//         mov cr0, eax
+‏//         lea eax, [ebp + (gdt - here)]
+‏//         mov dword ptr [ebp + (gdtr - here) + 2], eax
+‏//         lgdt [ebp + (gdtr - here)]
+‏//         lea eax, [ebp + (long64 - here)]
+‏//         push 0x08
+‏//         push eax
+‏//         retf
+‏//     gdtr:
+‏//         .word 23
+‏//         .long 0
+‏//     gdt:
+‏//         .quad 0
+‏//         .quad 0x00209A0000000000
+‏//         .quad 0x0000920000000000
+‏//     long64:
+‏//         .code64
+‏//         mov eax, 0x10
+‏//         mov ds, eax
+‏//         mov es, eax
+‏//         mov ss, eax
+‏//         mov fs, eax
+‏//         mov gs, eax
 
 هات معدن
 

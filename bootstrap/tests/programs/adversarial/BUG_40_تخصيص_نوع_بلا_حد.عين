@@ -2,7 +2,7 @@
 //! المفروض: «instantiation-too-deep» زي الدوال (٠٤ §٨: حد ٦٤ ومعاه السلسلة)
 //! كان بيلف resolve_type → _resolve_named_type → instantiate_type → _lay_out_struct
 //! لحد ما بايثون يرمي RecursionError — انهيار من غير أي تشخيص
-//! «recursive-type» الأولانية حقيقية: «عقدة[عقدة[ص٦٤]]» فيها حقل «ق» بقيمة من نوع
+‏//! «recursive-type» الأولانية حقيقية: «عقدة[عقدة[ص٦٤]]» فيها حقل «ق» بقيمة من نوع
 //! «عقدة[ص٦٤]» اللي لسه بيتحط تخطيطه؛ وبتتقال مرة واحدة بس مش مرة كل تخصيص
 // خطأ: recursive-type
 // خطأ: instantiation-too-deep
