@@ -1,4 +1,4 @@
-"""المتجهات (M17 ١٧-ج): ``مترجم/اختبارات/متجهات/`` على arm64.
+"""المتجهات (M17 ١٧-ج) واصطلاح الوسايط (١٧-ز): ``مترجم/اختبارات/متجهات/`` و``اصطلاح/`` على arm64.
 
 كل برنامج بيتبني تلات مرات — ‎-O0، و‎-O1، و‎-O1 ``--من_غير المتجهات`` — والتلاتة لازم يطلّعوا خرج ``// يطلع:``
 بالحرف (البتات كمان: البرامج بتطبع بتات العشري ومعاها NaN بحمولتين). وعشان الاختبار ما يعدّيش والمرور مش
@@ -26,6 +26,8 @@ from test_spec_samples import ENTRY, stage0_build  # noqa: E402
 
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITE = os.path.join(PROJECT, "مترجم", "اختبارات", "متجهات")
+#: برامج الاصطلاح: نفس الخرج بالكلمات ومن غيرها، وعلى x64 كمان.
+CONVENTION = os.path.join(PROJECT, "مترجم", "اختبارات", "اصطلاح")
 
 
 def neon_stores(image: str) -> int:
@@ -83,6 +85,20 @@ class Vectorize(unittest.TestCase):
                 self.assertEqual(off, expect.stdout)
                 self.assertGreater(neon_stores(img1), neon_stores(img_off), "المرور ما اشتغلش على البرنامج ده")
 
+    def test_convention_programs(self) -> None:
+        """الشرايح كلمتين: نفس الخرج مع المرور ومن غيره، وعلى x64 (اللي مابيقسمش)."""
+        names = sorted(n for n in os.listdir(CONVENTION) if n.endswith(".عين"))
+        self.assertGreaterEqual(len(names), 1)
+        for i, name in enumerate(names):
+            with self.subTest(name):
+                entry = os.path.join(CONVENTION, name)
+                expect = Expectations(entry)
+                for tag, flags in (("o0", ()), ("o1", ("-O1",)),
+                                   ("off", ("-O1", "--من_غير", "الكلمات")),
+                                   ("x64", ("--هدف", "x64", "-O1"))):
+                    got, _ = self.build_run(entry, f"conv{i}{tag}", *flags)
+                    self.assertEqual(got, expect.stdout, tag)
+
     def test_nan_payload_order(self) -> None:
         """الحارة بتاخد NaN من المعامل الأول زي العددي على arm64 (البتات نفسها، مش «مش رقم» بس)."""
         entry = os.path.join(HERE, "data", "متجهات_NaN.عين")
@@ -92,6 +108,10 @@ class Vectorize(unittest.TestCase):
         self.assertEqual(o0, expect.stdout)
         self.assertEqual(o1, expect.stdout)
         self.assertGreater(neon_stores(img), 0)
+        # ونفس البتات على x64 بالمولّدين (الحمولة بتتاخد من المعامل الأول في الاتنين).
+        for flags in ((["--هدف", "x64"]), (["--هدف", "x64", "-O1"])):
+            got, _ = self.build_run(entry, "nan_x64_" + str(len(flags)), *flags)
+            self.assertEqual(got, expect.stdout, " ".join(flags))
 
 
 if __name__ == "__main__":

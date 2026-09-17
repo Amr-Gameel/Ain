@@ -18,39 +18,40 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > Arabic roadmap is normative.** ~~These plans await the owner's go~~ — **as of 2026-09-15 M11–M16 and M10-A are
 > done** except TSan and the hardware witnesses; the status sits under each milestone.
 
-> **Status update (2026-09-16) — the whole picture in one place.** Every line was measured against the
-> repository today (commit `13ed8b3`), not copied from milestone headings. **The Arabic roadmap is normative.**
+> **Status update (2026-09-17) — the whole picture in one place.** Every line was measured against the
+> repository (commits `acdaea9`, `3ee4e54` and later), and the full gate (`bootstrap/tests/gate/بوابة.py`)
+> passed before each commit. **The Arabic roadmap is normative.**
 >
 > | Milestone | State |
 > |---|---|
 > | M0–M2 | ✅ done |
-> | M3 tooling | ✅ done (`ابني`/`شغّل`/`افحص`/`اختبر`/`نسّق`/`وثّق`/`نزّل`/`زوّد`/`اربط`/`أهداف`, VS Code `.vsix`) — **but the repository itself is not formatted**: `نسّق --افحص` flags 302 of 697 files, and no test enforces it |
+> | M3 tooling | ✅ done, and **the whole repository is formatted** (306 files, 2026-09-17); `test_repo_formatted.py` in the gate catches any file that drifts |
 > | M4–M5 | ✅ done |
-> | M6 language completion | ✅ spec samples 23 of 23 compile with matching output; 5 of 5 «[عين-٠]» also through stage 0 |
+> | M6 language completion | ✅ spec samples 23 of 23; supertraits enforced; a default overridden by the type is visible through `&أي`; O-5 closed |
 > | M7 Windows quality | ✅ done (`DWARF` on Linux only) |
 > | M8 | ✅ done |
 > | M9 | ◐ Linux done; macOS waits for the Mac mini (2026-09-22) |
-> | M10 | ✓ (the content-addressed build cache exists, `مترجم/مخزن.عين`) except a run on real x64 Windows (`ainwin` unreachable); incremental compilation with an interface cache was skipped on purpose because speed met the acceptance; "1.5× per program" moved to M17 |
+> | M10 | ✓ except a run on real x64 Windows (`ainwin` is off: the name `amr-pc` still resolves to 192.168.1.185 but the machine answers neither LLMNR, ping nor SSH) |
 > | M11 | ✅ done |
-> | M12 | ✅ A, B and C done; the TSan witness exists (`test_tsan_linux.py`) and caught two real bugs; macOS threads wait for Mach-O |
-> | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2) |
-> | M17 | ◐ **in progress**: 8 of 10 inside the bar, geomean 1.29× |
+> | M12 | ✅ A, B and C; macOS threads wait for Mach-O |
+> | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) |
+> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). Still in the milestone: 17-d SIMD library, 17-e wasm on the low IR, 17-f traps |
+> | Year-two ownership (Part 4 §13.2) | ✅ `تنضيف` and linear moves; ◐ local borrow checker (4 rules; found 21 sites in the compiler itself) |
+>
+> **-O1 self-build: 8.5 s** (was ~145 s): 57% of the time was inside a byte-at-a-time `__ain_memcpy`, and the
+> inliner rebuilt every callee from scratch for every caller.
 >
 > **Open, not waiting on hardware:**
 >
-> 1. **M17:** `ضرب_مصفوفات` 2.07× (needs NEON lanes or unroll + pair fusion) and `تعابير` 1.62× (needs the ≤16-byte
->    aggregate-in-registers convention); 17-a devirtualization, 17-c/d vectors and SIMD library, 17-e wasm on the
->    low IR, 17-f remaining traps.
-> 2. **x64 freestanding:** no `@تجميع`, `@نداء(مقاطعة)` or `@محلي_للخيط` — refused by name. arm64 is complete
->    (and as of today a handler takes its frame, and an x64 raw image starts with an x64 jump — `553c66c`).
-> 3. **Language gaps confirmed by running them (2026-09-16):** a supertrait is parsed, not enforced (`طبّق ب`
->    without `أ` passes); a default method overridden by the type is **invisible through `&أي`** (object call
->    printed 1, generic and direct printed 9); O-5's two items are still open.
-> 4. **Year-two ownership** (Part 4 §13.2): linear moves and the local borrow checker — not started.
-> 5. **Robustness:** an address into a list taken before a call that grows it — two instances found
->    (`2231018`, `13ed8b3`); the compiler has not been audited for the pattern.
-> 6. **Tooling:** no CI (O-2); no language server (O-3); RTL in the editor (O-4); formatting the repository
->    with a test that enforces it.
+> 1. **M17 (acceptance met; the rest is upside):** 17-d SIMD library (word-wide scans in `نص`/`قاموس`), 17-e wasm
+>    on the low IR, 17-f remaining traps; vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV).
+> 2. **Borrow checker:** a loop using the reference before the mutation in the same body, references stored in a
+>    struct or returned, `شوف`; library containers do not implement `تنضيف`.
+> 3. **x64:** the NaN *payload* (the bits, not the value) differs between the tree generator and the low IR for
+>    `+` and `*` — the comparison itself is fixed (it used to say `NaN == NaN`).
+> 4. **Tooling:** O-2 the gate exists and needs a scheduled task set up by the machine's owner; O-3 diagnostics,
+>    hover types and go-to-definition work (`--تشخيص_json`, `--عند`), fields/types/completion not yet; O-4 an RTL
+>    panel only (not an editor).
 
 ---
 
@@ -941,7 +942,7 @@ three-month project has not written one.
 
 ---
 
-### M17 — "Catch C and pass it": advanced optimisation ◐ in progress (8 of 10, geomean 1.29×)
+### M17 — "Catch C and pass it": advanced optimisation ✅ acceptance met (10 of 10, geomean 1.16×)
 
 **Goal.** 1.5× on **every** benchmark rather than on the average, with the two stragglers (`json` 1.73×,
 `matmul` 2.09×) inside the bar. The bet is that عين's semantics hand the optimiser facts C cannot state:
@@ -979,6 +980,34 @@ selector made the aggregate copy, so the inlined body read the caller's storage 
 with -O1 crashed on 18 programs). 17-g's gate missed it because the frozen gate compiler predated the change —
 **the gate compiler must be built from the source being committed**. The inliner now copies unless the body has
 no call and writes only its own slots. After the fix: **geomean 1.29×, worst `ضرب_مصفوفات` 2.07×**.
+
+**2026-09-17 — both stragglers solved:**
+* **17-c NEON vectors (`مترجم/متجهات.عين`):** on the fast copy `حدود` makes, a loop whose body is `ع٦٤` loads and
+  one store at `const + 8·i` with `+ − × ÷` gets a two-lane copy in front of it: one `ل_متجه` instruction carrying a
+  program (Sethi–Ullman on `v16`/`v17`, which the allocator never hands out), pointers stepping by 16, a run-time
+  overlap check (store/load distance 0 or ≥ 16), and the original loop finishing the odd tail. No contraction
+  (`fmla`) and the first NaN operand is kept, so the bits match the scalar code. **`ضرب_مصفوفات` 2.02× → 1.43×.**
+* **17-g slices as two words:** the machine convention (AAPCS64) already put a slice in two registers; the IR saw an
+  address, so the callee stored the registers and the caller read from memory. Now slices and strings are two
+  scalar words whenever all integer arguments fit in x0–x7 — both kinds of build meet in the same registers.
+  **`تعابير` 1.62× → 0.91×.**
+* **17-a devirtualization (`مترجم/فك_الصفات.عين`):** a trait-object call whose table is visible after simplification
+  becomes a direct call and is inlined.
+* **Compile time:** `__ain_memcpy`/`__ain_memset` copied one byte at a time and were 57% of the -O1 self-build
+  (lldb samples), and the inliner rebuilt every callee for every caller. **145 s → 8.5 s**, byte-identical output.
+
+| Program | ×C (2026-09-17) |
+|---|---|
+| crc | 0.89 |
+| أجسام | 0.81 |
+| تعابير | 0.90 |
+| جدول_هاش | 1.21 |
+| جيسون | 1.29 |
+| ضرب_مصفوفات | 1.41 |
+| غربال | 1.45 |
+| فانكوك | 1.26 |
+| فرز | 1.18 |
+| كلمات | 1.47 |
 
 **Both need infrastructure that does not exist yet — by arithmetic, not guesswork:**
 
@@ -1187,13 +1216,13 @@ serves; (c) `llvm-objdump`-class validation of our own encoder output is a secon
 alongside `arm64_decoder.py`. It does **not** go on the bootstrap path and does **not** become a build
 dependency: `عين ابني` must keep working on a machine with no C compiler, forever, and a test asserts it.
 
-**O-2 — Where does CI run?** *(2026-09-16: still no CI at all — the gate is run by hand.)* GitHub Actions has Linux x64 and macOS arm64 runners but Windows **arm64**
+**O-2 — Where does CI run?** *(2026-09-17: the gate is in the repository — `bootstrap/tests/gate/بوابة.py` with every golden suite — and the nightly scheduled task is written in its `README`, waiting for the machine's owner to register it.)* GitHub Actions has Linux x64 and macOS arm64 runners but Windows **arm64**
 runners are still limited. Options: a self-hosted runner on this laptop (simple, but the laptop must be
 awake), a scheduled local task that pushes results, or cross-verification of the fixpoint on x64 only.
 Recommendation: self-hosted runner on this laptop for the nightly fixpoint from M5, GitHub-hosted runners
 for everything else from M8. Decide at M5.
 
-**O-3 — Language server protocol scope.** *(2026-09-16: not started.)* A full LSP (completion, rename, references) is a project in
+**O-3 — Language server protocol scope.** *(2026-09-17: what this recommendation asked for is done without a separate server: the compiler itself emits `--تشخيص_json` and `--عند line:col` (type and definition for locals, parameters, globals and functions), and VS Code extension 0.3 uses them. Fields, types and completion not yet.)* A full LSP (completion, rename, references) is a project in
 itself. Recommendation: at M6 ship only diagnostics, hover types and go-to-definition, reusing the
 compiler's own front end in a `--خدمة` mode rather than writing a second parser. Decide at M6.
 
