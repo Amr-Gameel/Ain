@@ -396,6 +396,84 @@ class KernelRequests(unittest.TestCase):
         self.assertIn("خلص", self._output)
 
 
+GUARD_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "04_حارس_المكدس.عين")
+
+
+class StackGuard(unittest.TestCase):
+    """``--حارس_مكدس``: a kernel stack overflow is caught instead of silently stomping memory.
+
+    The same kernel is booted twice -- with the flag and without -- and that pair is the whole point.
+    With it, the prologue that crosses ``__ain_stack_limit`` disarms the limit and jumps to the kernel's
+    ``__ain_stack_overflow`` handler, which prints the depth it died at. Without it, the recursion runs off
+    the stack and the kernel dies with nothing to say, which is exactly the complaint.
+
+    The first line also guards a separate fix: a local array copied from an unaligned template. The
+    word-wise memory routines (M17) read 8 bytes from an odd address, which is fine under an OS and a Data
+    Abort in a kernel with the MMU off -- every byte of memory is Device-nGnRnE there.
+    """
+
+    _tmp: "tempfile.TemporaryDirectory | None" = None
+    _guarded = ""
+    _bare = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-guard-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        cls._guarded = cls.boot(exe, qemu, "محروسة", ["--حارس_مكدس"])
+        cls._bare = cls.boot(exe, qemu, "عريانة", [])
+
+    @classmethod
+    def boot(cls, exe: str, qemu: str, name: str, extra: "list[str]") -> str:
+        assert cls._tmp
+        image = os.path.join(cls._tmp.name, name + ".bin")
+        done = subprocess.run(
+            [exe, "ابني", GUARD_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)] + extra,
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        if done.returncode != 0 or not os.path.isfile(image):
+            raise AssertionError("نواة الحارس مش بتترجم:\n"
+                                 + done.stderr.decode("utf-8", "replace")[:2000])
+        argv = [qemu, "-machine", "virt", "-cpu", "cortex-a72", "-nographic", "-kernel", image]
+        try:
+            ran = subprocess.run(argv, capture_output=True, timeout=BOOT_SECONDS)
+            raw = ran.stdout
+        except subprocess.TimeoutExpired as expired:
+            raw = expired.stdout or b""
+        return raw.decode("utf-8", "replace")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_an_unaligned_local_copy_survives_with_the_mmu_off(self) -> None:
+        """Both builds print this: the memory routines fall back to bytes when either side is unaligned."""
+        self.assertIn("النسخة: 9", self._guarded)
+        self.assertIn("النسخة: 9", self._bare)
+
+    def test_the_guard_catches_the_overflow_and_names_the_depth(self) -> None:
+        """32 KiB of stack over ~208-byte frames is ~157 calls, and the handler says which one died."""
+        self.assertIn("فاض عند عمق", self._guarded)
+        self.assertIn("خلص", self._guarded)
+        depth = int(self._guarded.split("فاض عند عمق")[1].split()[0])
+        self.assertGreater(depth, 100, self._guarded)
+        self.assertLess(depth, 400, self._guarded)
+
+    def test_without_the_flag_the_kernel_dies_silently(self) -> None:
+        """The oracle: this is the behaviour the guard exists to replace, not a hypothetical."""
+        self.assertNotIn("فاض عند عمق", self._bare)
+        self.assertNotIn("ما فاضش", self._bare)
+
+
 X64_LOAD = 0x100000
 MULTIBOOT_MAGIC = 0x1BADB002
 

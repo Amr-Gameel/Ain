@@ -1224,6 +1224,33 @@ Three of them blocked ordinary kernel code; all three landed together and boot i
   now folded into the trap table at compile time and `__ain_trap` hands it to the `نظام.عند_الوقف` hook like
   any other trap; an interpolated message is a compile error that says why, instead of a link error.
 
+**Second batch (2026-09-18).** Three more, each judged by booting or running both ways -- with the thing
+and without:
+
+* **ق-٨ Stack guard (`--حارس_مكدس`).** Every prologue compares the bottom of its frame against
+  `__ain_stack_limit` (a slot the kernel fills) and, when it goes under, **disarms the limit** and jumps to
+  the handler in `__ain_stack_overflow`. Disarming is not a detail: the handler is itself a function with a
+  prologue, and the first version fell into itself. The judge
+  ([٠٤_حارس_المكدس.عين](../مترجم/اختبارات/نواة/04_حارس_المكدس.عين)) boots the same kernel twice: with the
+  flag it says "فاض عند عمق ١٥٦", without it the kernel dies with nothing to say.
+* **ق-٩ A boundary-crossing convention (`@نداء(حدود)`).** Returning from such a function zeroes every
+  caller-saved register except the one carrying the result -- on arm64 and x64. The proof is in
+  [٣٧_تصفية_الحدود.عين](../مترجم/اختبارات/هدف/37_تصفية_الحدود.عين): the same function without the
+  attribute leaves the secret (`0x5EC5E7`) sitting in the register.
+* **ق-١٤ Spawning a program from the library (`نظام.شغّل`).** Runs, waits, returns the exit code, with the
+  environment and standard handles inherited -- `CreateProcessW` on Windows, `clone(SIGCHLD)`+`execve`+
+  `wait4` on Linux (environment read from `/proc/self/environ`). The judge
+  ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
+  depends on no program being installed.
+
+**And a serious bug surfaced on the way -- the kernel is what exposed it.** The word-wise memory routines
+that landed in M17 (`__ain_memcpy`/`memset`/`memcmp`) read 8 bytes from a possibly odd address. Under an OS
+that is fine; in a kernel with the **MMU still off** every byte of memory is `Device-nGnRnE` and any
+unaligned access is a Data Abort (`ESR 0x96000021`). So **every array or struct copy in kernel code was
+dying**, silently. The routines now check alignment and fall back to bytes when either side is odd, leaving
+the common aligned case untouched. The witness is the first line of that same guard kernel: an unaligned
+copy, and if it faults nothing prints at all.
+
 **ق-٤ (link address ≠ load address) needed no change:** `--أساس_الصورة` already *is* the link address, and
 arm64 code is entirely PC-relative — the same program linked at `0x40080000` and at `0xFFFF800040080000`
 produced **identical bytes** apart from the output filename embedded in the image. A higher-half kernel can
