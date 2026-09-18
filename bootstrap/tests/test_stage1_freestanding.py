@@ -936,6 +936,55 @@ class Freestanding(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0, "«.long لافتة» اتقبلت في دالة ليها مقدمة")
         self.assertIn("@بدون_مقدمة", done.stderr.decode("utf-8", "replace"))
 
+    def test_a_freestanding_panic_message_must_be_a_literal(self) -> None:
+        """``وقّف("…")`` freestanding puts the literal in the trap table; an interpolated one is refused.
+
+        There is no output device to build a string on -- that is what a freestanding build *means* -- so the
+        old behaviour (emit the same write calls as ``اطبع``) failed the link on ``__ain_write`` instead of
+        saying so. A constant message now reaches ``نظام.عند_الوقف``; an interpolated one is a compile error.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "وقفة_مستوفاة.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('حط عدد: ص٦٤ = ٠\n\n@مش_بترجع\nدالة الرئيسية() {\n'
+                         '    لو عدد == ٠ { وقّف("الليد {عدد} مش بيرد") }\n    لف {}\n}\n')
+        done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--من_غير_نظام"],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertNotEqual(done.returncode, 0, "رسالة مستوفاة اتقبلت من غير نظام")
+        self.assertIn("نص ثابت", done.stderr.decode("utf-8", "replace"))
+
+    def test_a_naked_function_refuses_assembly_operands(self) -> None:
+        """A naked function has no frame, so ``@تجميع`` operands (which need a slot) are refused by name.
+
+        The parameters are still declarable -- they arrive in the convention's registers and the text reads
+        them there. What cannot work is computing an operand into a spill slot that does not exist.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "عارية_بمدخلات.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('@بدون_مقدمة\nعلى مسؤوليتي دالة بدّل(أ: مقاس): مقاس {\n'
+                         '    @تجميع("mov x0, {٠} ; ret"، مدخلات: [أ])\n}\n\n'
+                         'دالة ابدأ() { على مسؤوليتي { _ = بدّل(١) } }\n')
+        done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--من_غير_نظام"],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertNotEqual(done.returncode, 0, "«مدخلات» اتقبلت في دالة عارية")
+        self.assertIn("@بدون_مقدمة", done.stderr.decode("utf-8", "replace"))
+
+    def test_a_naked_function_may_take_parameters_and_return(self) -> None:
+        """The accepted half of the same rule: declared parameters and a return type build fine.
+
+        ``test_kernel_qemu.KernelRequests`` boots this shape and checks the arithmetic actually happened.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "عارية_بمعاملات.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('@بدون_مقدمة\nعلى مسؤوليتي دالة اجمع(أ: مقاس، ب: مقاس): مقاس {\n'
+                         '    @تجميع("add x0, x0, x1 ; ret")\n}\n\n'
+                         'دالة ابدأ() { على مسؤوليتي { _ = اجمع(١، ٢) } }\n')
+        done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--من_غير_نظام"],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-800:])
+
     def test_a_raw_image_starts_with_the_targets_own_jump(self) -> None:
         """``--خام`` puts a jump to ``_start`` at offset zero -- in the target's instruction set.
 

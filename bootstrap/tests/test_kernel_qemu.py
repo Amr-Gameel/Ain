@@ -322,6 +322,80 @@ class InterruptFrame(unittest.TestCase):
 
 
 X64_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "02_x64_مقاطعات_وخيط.عين")
+REQUESTS_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "03_طلبات_النواة.عين")
+
+
+class KernelRequests(unittest.TestCase):
+    """Three things a kernel asked the compiler for, booted together on ``qemu-system-aarch64``.
+
+    Each line of output is a thing that did not compile before: a naked function with parameters and a
+    return value (a context switch needs both), the section-bound symbols a kernel reads to give its own
+    ``.text`` and ``.data`` different permissions, and ``وقّف`` in a freestanding build -- which used to
+    drag in printing and fail the link on ``__ain_write`` even though the trap hook worked.
+    """
+
+    _tmp: "tempfile.TemporaryDirectory | None" = None
+    _output = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-requests-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        image = os.path.join(cls._tmp.name, "طلبات.bin")
+        done = subprocess.run(
+            [exe, "ابني", REQUESTS_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)],
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        if done.returncode != 0 or not os.path.isfile(image):
+            raise AssertionError("نواة الطلبات مش بتترجم:\n"
+                                 + done.stderr.decode("utf-8", "replace")[:2000])
+        argv = [qemu, "-machine", "virt", "-cpu", "cortex-a72", "-nographic", "-kernel", image]
+        try:
+            ran = subprocess.run(argv, capture_output=True, timeout=BOOT_SECONDS)
+            raw = ran.stdout
+        except subprocess.TimeoutExpired as expired:
+            raw = expired.stdout or b""
+        cls._output = raw.decode("utf-8", "replace")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_a_naked_function_takes_parameters_and_returns(self) -> None:
+        """``@بدون_مقدمة`` with parameters: the convention puts them in x0/x1 and the result in x0."""
+        self.assertIn("عارية: 42", self._output)
+
+    def test_a_naked_function_can_swap_through_a_pointer(self) -> None:
+        """The shape a context switch needs: read through a pointer parameter, write it, return the old."""
+        self.assertIn("بدّل: 7 99", self._output)
+
+    def test_section_bounds_are_readable_at_runtime(self) -> None:
+        """``__ain_sec_<name>_start|_end``: text is non-empty, the stack section is above it, both in the image.
+
+        Ordering is the point -- a kernel uses these to mark its code executable and its data writable, so
+        bounds that overlapped or ran backwards would hand it the wrong pages.
+        """
+        self.assertIn("النص: 1 1 1", self._output)
+
+    def test_panic_reaches_the_hook_with_its_message(self) -> None:
+        """``وقّف("…")`` freestanding: the literal goes in the trap table and the halt hook receives it.
+
+        Before this, the message was written with the same machinery as ``اطبع`` and the link failed on
+        ``__ain_write`` -- in a build that by definition has no output device.
+        """
+        self.assertIn("الخطّاف: الليد مش بيرد", self._output)
+        self.assertIn("خلص", self._output)
+
+
 X64_LOAD = 0x100000
 MULTIBOOT_MAGIC = 0x1BADB002
 

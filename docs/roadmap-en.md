@@ -1206,6 +1206,35 @@ crew is a function that joins, not a value whose cleanup waits. **D-30 — `&ث�
 **D-31 — `مخصص: مشترك`; the general allocator's lock word is measured, with a written fallback** (a
 `خيوط.مخصص_مشترك` wrapper) if self-build slows by more than 2%.
 
+### D-11-r — Kernel requests land in the compiler, not around it
+
+**First batch (2026-09-18).** The عويس kernel (an OS in عين) keeps a list of 17 requests on the compiler.
+Three of them blocked ordinary kernel code; all three landed together and boot in one kernel on QEMU
+([٠٣_طلبات_النواة.عين](../مترجم/اختبارات/نواة/03_طلبات_النواة.عين), judged by `test_kernel_qemu`):
+
+* **ق-١٦ A naked function may take parameters and return a value.** A context switch takes two and returns
+  the old one; without this they became per-core globals. They arrive in the convention's registers like any
+  other function, and since a naked function has no frame, `مدخلات`/`مخرجات` on `@تجميع` inside one are
+  **refused by name** (evaluating an operand needs a slot) — the text reads `x0`/`x1` itself.
+* **ق-١٥ Section bounds as symbols.** The compiler defines `__ain_sec_<name>_start` and `_end` for every
+  section it emits — `.text`, `.rdata`, `.data` and any `@قسم("…")` — so a kernel can give its own sections
+  different permissions instead of guessing where they end.
+* **ق-١٣ `وقّف` in a freestanding build.** It used to write its message with the same machinery as `اطبع`,
+  so the link failed on `__ain_write` in a build *defined* by having no output device. The literal message is
+  now folded into the trap table at compile time and `__ain_trap` hands it to the `نظام.عند_الوقف` hook like
+  any other trap; an interpolated message is a compile error that says why, instead of a link error.
+
+**ق-٤ (link address ≠ load address) needed no change:** `--أساس_الصورة` already *is* the link address, and
+arm64 code is entirely PC-relative — the same program linked at `0x40080000` and at `0xFFFF800040080000`
+produced **identical bytes** apart from the output filename embedded in the image. A higher-half kernel can
+link high and load low; only absolute addresses in data follow the base. The help text claimed the opposite
+("the load address") and was corrected.
+
+**The rest, ordered by effort:** ق-٨ stack guard, ق-٩ a boundary-crossing convention, ق-١٤ spawning a process
+from the library, ق-٥ PAC/BTI, ق-١٧ sockets, ق-٦ position-independent code, ق-٣ our own debug info, ق-٢ the
+عويس image format, ق-١٠ RV64, ق-١١ EL2/VMX, ق-١٢ contracts and proofs. ق-١ (macOS) waits on hardware on
+22 September.
+
 ### D-11-x64 — The x64 boot path is عين now, with no foreign toolchain
 
 **Done (2026-09-17).** The x64 kernel used to boot from **220 bytes assembled with GNU `as`** and pasted into
