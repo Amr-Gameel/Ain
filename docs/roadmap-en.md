@@ -1243,6 +1243,25 @@ and without:
   ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
   depends on no program being installed.
 
+**ق-٥ PAC and BTI (2026-09-18).** `--توقيع_الرجوع` makes the prologue sign `x30` with `paciasp` and the
+epilogue check it with `autiasp`; `--تعليم_الفروع` puts a `bti c` at every function entry; `--حماية_العتاد`
+turns on both. All four instructions are **hints**, so on a CPU without those features they execute as `nop`
+— one image runs on any arm64 and the protection engages by itself where the hardware has it.
+
+The judge ([٠٥_توقيع_الرجوع.عين](../مترجم/اختبارات/نواة/05_توقيع_الرجوع.عين)) is a kernel that forges its
+own return address (writing the "hacker" function over the saved `x30` — exactly the shape of a ROP gadget)
+and boots **three times**: on `-cpu max` with the flag the hacker never runs; without it the hacker prints,
+which is what proves the attack works at all; and on `cortex-a72` with the flag the kernel says "no PAC" and
+carries on — the same image running on a CPU without pointer authentication.
+
+**Two things learned while building it:** the routine that sets `EnIA` cannot itself be signed — its
+prologue signs while PAC is off and its epilogue authenticates while PAC is on, poisoning its own return —
+so it is written `@بدون_مقدمة`. And the stack guard's indirect branch now goes through `x16`: `br x16` is
+the only form BTI lets land on a `bti c`.
+
+**Enforcing BTI is half the kernel's job:** the compiler emits the landing pads, the kernel marks its pages
+`GP` and sets `SCTLR_EL1.BT`. So the test checks the pads in the image rather than their enforcement.
+
 **And a serious bug surfaced on the way -- the kernel is what exposed it.** The word-wise memory routines
 that landed in M17 (`__ain_memcpy`/`memset`/`memcmp`) read 8 bytes from a possibly odd address. Under an OS
 that is fine; in a kernel with the **MMU still off** every byte of memory is `Device-nGnRnE` and any

@@ -474,6 +474,109 @@ class StackGuard(unittest.TestCase):
         self.assertNotIn("ما فاضش", self._bare)
 
 
+PAC_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "05_توقيع_الرجوع.عين")
+#: ‏`BTI C` — تلميح رقم ٣٤، الكلمة اللي كل دالة بتبدأ بيها مع `--تعليم_الفروع`.
+BTI_C = 0xD503245F
+
+
+class PointerAuthentication(unittest.TestCase):
+    """ق-٥: ``--توقيع_الرجوع`` (PAC) stops a forged return address, and ``--تعليم_الفروع`` (BTI) emits
+    a landing pad at every function entry.
+
+    The kernel forges its own saved ``x30`` to point at a "hacker" function -- the shape of a ROP gadget --
+    and the three runs below are the whole argument:
+
+    * ``-cpu max`` with the flag: the hacker never runs. ``autiasp`` poisons the forged pointer.
+    * ``-cpu max`` without it: the hacker prints. This is the oracle -- the attack does work.
+    * ``cortex-a72`` with the flag: the hacker prints too, and the kernel runs *at all*, which is the
+      portability claim: PAC instructions are hints, so an image built with them still runs on a CPU
+      that has no pointer authentication.
+
+    BTI is checked on the image rather than by running: enforcement needs the kernel's own page tables to
+    mark pages Guarded and ``SCTLR_EL1.BT``, which is the kernel's half of the contract, not the compiler's.
+    """
+
+    _tmp: "tempfile.TemporaryDirectory | None" = None
+    _guarded_max = ""
+    _bare_max = ""
+    _guarded_old = ""
+    _bti_words = 0
+    _plain_words = 0
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-pac-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        signed = cls.build(exe, "موقّعة", ["--توقيع_الرجوع"])
+        plain = cls.build(exe, "عادية", [])
+        marked = cls.build(exe, "معلّمة", ["--تعليم_الفروع"])
+        cls._guarded_max = cls.boot(qemu, signed, "max")
+        cls._bare_max = cls.boot(qemu, plain, "max")
+        cls._guarded_old = cls.boot(qemu, signed, "cortex-a72")
+        cls._bti_words = cls.count_words(marked, BTI_C)
+        cls._plain_words = cls.count_words(plain, BTI_C)
+
+    @classmethod
+    def build(cls, exe: str, name: str, extra: "list[str]") -> str:
+        assert cls._tmp
+        image = os.path.join(cls._tmp.name, name + ".bin")
+        done = subprocess.run(
+            [exe, "ابني", PAC_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)] + extra,
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        if done.returncode != 0 or not os.path.isfile(image):
+            raise AssertionError("نواة PAC مش بتترجم:\n" + done.stderr.decode("utf-8", "replace")[:2000])
+        return image
+
+    @classmethod
+    def boot(cls, qemu: str, image: str, cpu: str) -> str:
+        argv = [qemu, "-machine", "virt", "-cpu", cpu, "-nographic", "-kernel", image]
+        try:
+            ran = subprocess.run(argv, capture_output=True, timeout=BOOT_SECONDS)
+            raw = ran.stdout
+        except subprocess.TimeoutExpired as expired:
+            raw = expired.stdout or b""
+        return raw.decode("utf-8", "replace")
+
+    @staticmethod
+    def count_words(image: str, word: int) -> int:
+        with open(image, "rb") as handle:
+            data = handle.read()
+        return sum(1 for off in range(0, len(data) - 3, 4)
+                   if struct.unpack_from("<I", data, off)[0] == word)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_a_forged_return_address_is_caught(self) -> None:
+        self.assertIn("PAC اتفعّل", self._guarded_max)
+        self.assertNotIn("اتسرقت", self._guarded_max)
+
+    def test_without_signing_the_forgery_works(self) -> None:
+        """The oracle. Without this run, "the hacker did not print" would prove nothing."""
+        self.assertIn("اتسرقت", self._bare_max)
+
+    def test_a_signed_image_still_runs_where_there_is_no_pac(self) -> None:
+        """PAC instructions are hints: on ``cortex-a72`` they are ``nop`` and the kernel runs unprotected."""
+        self.assertIn("مفيش PAC", self._guarded_old)
+        self.assertIn("اتسرقت", self._guarded_old)
+
+    def test_bti_lands_a_pad_at_every_function(self) -> None:
+        """``--تعليم_الفروع`` adds ``BTI C`` words; without it the image has none."""
+        self.assertEqual(self._plain_words, 0)
+        self.assertGreater(self._bti_words, 3, "مفيش علامات هدف نداء في الصورة")
+
+
 X64_LOAD = 0x100000
 MULTIBOOT_MAGIC = 0x1BADB002
 
