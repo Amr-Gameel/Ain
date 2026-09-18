@@ -1243,6 +1243,22 @@ and without:
   ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
   depends on no program being installed.
 
+**ق-١٧ Sockets (2026-09-18).** [نظام.شبكة](../مكتبة/نظام/شبكة.عين) is a client TCP socket — `اتصل`,
+`اكتب`, `اقرا`, `اقفل` — over IPv4 with a numeric address (no DNS, no server side yet). `socket`/`connect`
+from ws2_32 on Windows (with a lazy `WSAStartup` on first connect) and raw syscalls on Linux, where a socket
+is a file like any other so reads and writes are the ordinary calls. This is what lets the kernel's judge
+talk to QEMU's monitor and ask for a screenshot.
+
+The judge ([test_stage1_sockets.py](../bootstrap/tests/test_stage1_sockets.py)) opens a Python server on a
+random port and runs an عين program against it: the bytes go out, come back, and are compared -- not merely
+"the socket opened". Verified on Windows and on Linux under WSL.
+
+**On the way it turned out `ص٦٤.من_نص` had never compiled.** It read `.فاض` and `.قيمة` off `فيض[ت]`, and
+`فيض` is a **pair** (`نواة.عين` says so outright: `@جمع_بفيض(…).١` is the way) — so the function was a type
+error from the day it was written, and since nothing in the corpus called it the error simply lived there.
+Fixed to `.٠`/`.١`, and it now sits on the socket test's path (the program parses its port with it) so it
+cannot go quiet again.
+
 **ق-٥ PAC and BTI (2026-09-18).** `--توقيع_الرجوع` makes the prologue sign `x30` with `paciasp` and the
 epilogue check it with `autiasp`; `--تعليم_الفروع` puts a `bti c` at every function entry; `--حماية_العتاد`
 turns on both. All four instructions are **hints**, so on a CPU without those features they execute as `nop`
