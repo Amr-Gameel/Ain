@@ -1243,6 +1243,37 @@ and without:
   ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
   depends on no program being installed.
 
+**ق-٦ The relocation table (2026-09-18).** `--جدول_التموضع` with `--خام` makes the image carry **the
+location of every absolute pointer inside it**, so a kernel can load itself at any address. ق-٤ was half the
+story: عين's code is entirely PC-relative and already runs anywhere untouched. What does not move is a
+**pointer stored in data** — a `نص` global holds the address of its bytes, and the linker writes that address
+at link time. Move the image and the pointer still names the old copy.
+
+The contract lives in the image so a loader needs nothing external: a `ط٣٢` count at byte 8, a `ط٣٢` table
+offset at byte 12, then one `ط٣٢` per **64-bit word** that holds an address. Those bytes were free already —
+the jump stub is four or five bytes and the first section starts on a page. The table sits at the end, so its
+end is the image's end. A loader adds its delta to every word the table names, and that is all.
+
+The locations needed no inventing: the linker already collects them to build `PE`'s `.reloc`. ق-٦ passes them
+to the raw image instead of discarding them, which is why both machines arrive together — the same table comes
+out on `arm64` and on `x64` from the same linker.
+
+One thing changed on the way: "bytes 8-15 are free" was a **comment**. The existing check only refuses a
+section starting inside the jump stub (four or five bytes), so a section starting at byte 8 would have been
+silently overwritten. It is a check now: with the flag, a non-empty section below byte 16 stops the link with
+a message. No program can reach that state today (sections start on a page), so it was witnessed by raising
+the bound to 8192 for one build -- the message appeared and no image was written.
+
+The witness is a kernel that moves ([٠٦_جدول_التموضع.عين](../مترجم/اختبارات/نواة/06_جدول_التموضع.عين)), and
+it carries its own oracle in one boot: it copies itself from `0x4008_0000` to `0x4100_0000`, then **scribbles
+over the greeting's bytes in the old image**, then reads the greeting through the new copy's still-unfixed
+pointer — which prints question marks, because that pointer still aims at what was just scribbled. Only then
+does it add the delta and branch, and there the same string prints intact. The good line cannot happen by
+accident. On the way it searches the table for the entry that **names the greeting's pointer specifically**,
+rather than trusting an offset handed to it: a table missing that word prints «مش في الجدول» instead of
+sailing past. Without the flag the count is zero and the kernel says «مفيش جدول» — the other half of the
+oracle.
+
 **ق-١٧ Sockets (2026-09-18).** [نظام.شبكة](../مكتبة/نظام/شبكة.عين) is a client TCP socket — `اتصل`,
 `اكتب`, `اقرا`, `اقفل` — over IPv4 with a numeric address (no DNS, no server side yet). `socket`/`connect`
 from ws2_32 on Windows (with a lazy `WSAStartup` on first connect) and raw syscalls on Linux, where a socket
@@ -1293,9 +1324,10 @@ link high and load low; only absolute addresses in data follow the base. The hel
 ("the load address") and was corrected.
 
 **The rest, ordered by effort:** ق-٨ stack guard, ق-٩ a boundary-crossing convention, ق-١٤ spawning a process
-from the library, ق-٥ PAC/BTI, ق-١٧ sockets, ق-٦ position-independent code, ق-٣ our own debug info, ق-٢ the
-عويس image format, ق-١٠ RV64, ق-١١ EL2/VMX, ق-١٢ contracts and proofs. ق-١ (macOS) waits on hardware on
-22 September.
+from the library, ق-٥ PAC/BTI, ق-١٧ sockets, ق-٦ the relocation table -- all done. What is left: ق-٣ our own
+debug info, ق-٢ the عويس image format and with it ق-٧ (W^X guaranteed by the format -- a property of the
+format itself, so it cannot land before it), ق-١٠ RV64, ق-١١ EL2/VMX, ق-١٢ contracts and proofs. ق-١ (macOS)
+waits on hardware on 22 September.
 
 ### D-11-x64 — The x64 boot path is عين now, with no foreign toolchain
 

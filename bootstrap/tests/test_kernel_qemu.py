@@ -577,6 +577,164 @@ class PointerAuthentication(unittest.TestCase):
         self.assertGreater(self._bti_words, 3, "مفيش علامات هدف نداء في الصورة")
 
 
+RELOC_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "06_جدول_التموضع.عين")
+#: The kernel copies itself here, 0xF80000 above where ``-kernel`` put it.
+RELOC_TARGET = 0x41000000
+
+
+class RelocationTable(unittest.TestCase):
+    """ق-٦: ``--جدول_التموضع`` makes a raw image self-relocatable, and the kernel proves it by moving.
+
+    Code عين emits is PC-relative, so it already runs anywhere.  What does not move is an **absolute pointer
+    stored in data** -- a `نص` global holds the address of its bytes, and that address is baked in at link
+    time.  Copy the image elsewhere and every such pointer still names the old copy.  The table is the list
+    of those words: a ``ط٣٢`` count at byte 8, a ``ط٣٢`` table offset at byte 12, then one ``ط٣٢`` RVA per
+    64-bit word that holds an address.
+
+    The boot is the whole argument, and it carries its own oracle in one run.  The kernel copies itself to
+    ``RELOC_TARGET``, **scribbles ``?`` over the greeting's bytes in the old image**, then reads the greeting
+    through the new copy's still-unfixed pointer -- which prints question marks, because that pointer is still
+    aimed at the old bytes.  Only then does it add the delta to every word the table names and branch into the
+    new copy, where the same greeting prints intact.  Built without the flag the count is zero and the kernel
+    says so, which is the other half of the oracle: without the table it cannot move at all.
+
+    The search in step 3 matters too: the kernel does not trust an RVA handed to it, it scans the table for
+    the entry whose word equals the greeting's old address.  If the linker had left that pointer out, the
+    kernel would print ``مش في الجدول`` and this test would fail on a table that merely looked plausible.
+    """
+
+    _tmp: "tempfile.TemporaryDirectory | None" = None
+    _moved = ""
+    _plain = ""
+    _image = b""
+    _plain_image = b""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-reloc-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        cls._moved, cls._image = cls.boot(exe, qemu, "بجدول", ["--جدول_التموضع"])
+        cls._plain, cls._plain_image = cls.boot(exe, qemu, "عريانة", [])
+
+    @classmethod
+    def boot(cls, exe: str, qemu: str, name: str, extra: "list[str]") -> "tuple[str, bytes]":
+        assert cls._tmp
+        image = os.path.join(cls._tmp.name, name + ".bin")
+        done = subprocess.run(
+            [exe, "ابني", RELOC_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)] + extra,
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        if done.returncode != 0 or not os.path.isfile(image):
+            raise AssertionError("نواة التموضع مش بتترجم:\n"
+                                 + done.stderr.decode("utf-8", "replace")[:2000])
+        with open(image, "rb") as handle:
+            blob = handle.read()
+        argv = [qemu, "-machine", "virt", "-cpu", "cortex-a72", "-nographic", "-kernel", image]
+        try:
+            ran = subprocess.run(argv, capture_output=True, timeout=BOOT_SECONDS)
+            raw = ran.stdout
+        except subprocess.TimeoutExpired as expired:
+            raw = expired.stdout or b""
+        return raw.decode("utf-8", "replace"), blob
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_the_table_is_where_the_contract_says(self) -> None:
+        """Count at byte 8, offset at byte 12, and the table runs to the end of the image."""
+        count, offset = struct.unpack_from("<II", self._image, 8)
+        self.assertGreater(count, 0)
+        self.assertEqual(offset % 8, 0, "الجدول مش متحاذي")
+        self.assertEqual(offset + count * 4, len(self._image), "الجدول مش آخر حاجة في الصورة")
+
+    def test_every_entry_names_a_word_holding_an_image_address(self) -> None:
+        """Not "the table has entries" -- each RVA is read and the word there must point inside the image."""
+        count, offset = struct.unpack_from("<II", self._image, 8)
+        for rva in struct.unpack_from("<%dI" % count, self._image, offset):
+            self.assertLessEqual(rva + 8, len(self._image), f"مدخل بره الصورة: {rva:#x}")
+            word = struct.unpack_from("<Q", self._image, rva)[0]
+            self.assertTrue(LOAD_ADDRESS <= word < LOAD_ADDRESS + len(self._image),
+                            f"الكلمة عند {rva:#x} مش عنوان في الصورة: {word:#x}")
+
+    def test_the_kernel_runs_from_the_new_address(self) -> None:
+        """Two ``adr`` readings a whole image apart: the second line is the moved copy talking."""
+        self.assertIn("قبل النقل", self._moved)
+        self.assertIn("اتنقلت", self._moved)
+        found = re.findall(r"(?:قبل النقل|اتنقلت)\n([0-9a-f]{8})", self._moved)
+        self.assertEqual(len(found), 2, self._moved)
+        before, after = (int(x, 16) for x in found)
+        self.assertEqual(after - before, RELOC_TARGET - LOAD_ADDRESS, self._moved)
+
+    def test_the_unfixed_pointer_reads_the_scribbled_bytes(self) -> None:
+        """The oracle, in the same boot: before the delta is applied the copy still reads the old image."""
+        self.assertIn("?" * 20, self._moved, self._moved)
+
+    def test_the_fixed_pointer_reads_the_greeting(self) -> None:
+        """And after it: the same global, now resolving inside the new copy."""
+        self.assertIn("النسخة المنقولة بتتكلم", self._moved.split("اتنقلت")[1])
+        self.assertIn("خلص", self._moved)
+        self.assertNotIn("مش في الجدول", self._moved)
+
+    def test_x64_gets_the_same_table_from_the_same_linker(self) -> None:
+        """Parity: the table is written by the shared linker, and the x64 backend records the same fixups.
+
+        Also the reason the count sits at byte 8 and not byte 0: a multiboot image carries its magic,
+        flags and checksum in a header QEMU hunts for, and this asserts the image still boots after the
+        table was appended -- the header lives in a page-aligned section, well past byte 16.
+        """
+        qemu = find_qemu()
+        assert qemu is not None and self._tmp is not None
+        x64 = os.path.join(os.path.dirname(qemu), "qemu-system-x86_64.exe")
+        if not os.path.isfile(x64):
+            x64 = shutil.which("qemu-system-x86_64") or ""
+            if not x64:
+                self.skipTest("مفيش qemu-system-x86_64")
+        exe = os.environ.get("AIN") or os.path.join(self._tmp.name, "عين١.exe")
+        # ‏`qemu-system-x86_64` على ويندوز مش بيفتح مسار فيه حروف عربي (بخلاف `aarch64`
+        # اللي في نفس البناية) — فالاسم هنا لاتيني بالقصد.
+        image = os.path.join(self._tmp.name, "x64-reloc.bin")
+        done = subprocess.run(
+            [exe, "ابني", X64_KERNEL, "--مكتبة", LIBRARY, "--هدف", "x64", "--من_غير_نظام",
+             "--خام", "--أساس_الصورة", str(X64_LOAD), "--ناتج", image, "--جدول_التموضع"],
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+        with open(image, "rb") as handle:
+            blob = handle.read()
+        count, offset = struct.unpack_from("<II", blob, 8)
+        self.assertGreater(count, 0)
+        self.assertEqual(offset + count * 4, len(blob))
+        for rva in struct.unpack_from("<%dI" % count, blob, offset):
+            word = struct.unpack_from("<Q", blob, rva)[0]
+            self.assertTrue(X64_LOAD <= word < X64_LOAD + len(blob),
+                            f"الكلمة عند {rva:#x} مش عنوان في الصورة: {word:#x}")
+        argv = [x64, "-kernel", image, "-serial", "stdio", "-display", "none", "-monitor", "none",
+                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-no-reboot"]
+        try:
+            ran = subprocess.run(argv, capture_output=True, timeout=BOOT_SECONDS)
+            text = ran.stdout.decode("utf-8", "replace")
+        except subprocess.TimeoutExpired as expired:
+            text = (expired.stdout or b"").decode("utf-8", "replace")
+        self.assertIn("خلص", text, text[-1500:])
+
+    def test_without_the_flag_there_is_no_table_and_no_move(self) -> None:
+        """The other half of the oracle, and the image is smaller by exactly the table."""
+        self.assertIn("مفيش جدول", self._plain)
+        self.assertNotIn("اتنقلت", self._plain)
+        self.assertEqual(struct.unpack_from("<II", self._plain_image, 8), (0, 0))
+        count = struct.unpack_from("<I", self._image, 8)[0]
+        self.assertGreaterEqual(len(self._image) - len(self._plain_image), count * 4)
+
+
 X64_LOAD = 0x100000
 MULTIBOOT_MAGIC = 0x1BADB002
 
