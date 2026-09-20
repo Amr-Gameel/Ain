@@ -1243,6 +1243,22 @@ and without:
   ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
   depends on no program being installed.
 
+**The gate carries no exclusions now (2026-09-20).** The Linux ‑O1 stage builds every corpus program
+twice -- plain and at ‑O1 -- runs both on the box and compares stdout, stderr and exit code. One program,
+`31_ffi_writefile`, had been excluded from gate 29 through 37 on the written grounds that it "is refused at
+‑O0 and ‑O1 in two different forms, deliberately".
+
+The grounds were wrong. The program imports `kernel32` through `بره`, so Linux's loader refuses it -- and the
+loader's message begins with **the image's own path**, and the two images are necessarily `<hash>_0` and
+`<hash>_1`. The whole difference was byte 9, and it was in the judge, not the program. Worse, the exclusion
+was blanket: a *real* ‑O0/‑O1 difference in that program would have stayed invisible for as long as it stood.
+
+The fix is general rather than another exclusion: each image's own name is rewritten to `IMG` before the
+comparison, so what is compared is behaviour. That covers the whole class -- any program that prints its own
+path -- instead of one name. The stage now reports `same 199 diff 0` with nothing excluded, where it read
+`same 198 diff 1` before. And the judge was re-proved to discriminate: a pair that prints its own path comes
+back SAME, while pairs differing in stdout, in exit code, or in stderr each come back DIFF.
+
 **ق-٦ The relocation table (2026-09-18).** `--جدول_التموضع` with `--خام` makes the image carry **the
 location of every absolute pointer inside it**, so a kernel can load itself at any address. ق-٤ was half the
 story: عين's code is entirely PC-relative and already runs anywhere untouched. What does not move is a
