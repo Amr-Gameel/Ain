@@ -257,9 +257,12 @@ def linux_x64(frozen: str, work: str, report: Report) -> None:
         t.add(out, arcname="linx")
     subprocess.run(["scp", "-q", "-o", "BatchMode=yes", tar, LINUX_HOST + ":/tmp/ain_gate_linx.tar"], check=True)
     # من غير pty: الـpty بيقلب LF لـCRLF وكل سطر بيبان مختلف.
+    # الصورتين اسمهم مختلف بالضرورة (`_0` و`_1`)، فأي برنامج بيطبع مساره — أو المحمّل بيطبعه عنه —
+    # كان بيبان مختلف على طول. بنبدّل اسم كل صورة بـ`IMG` قبل المقارنة، فاللي بيتقارن هو السلوك.
     script = ("cd /tmp && rm -rf ain_gate && mkdir ain_gate && cd ain_gate && tar xf ../ain_gate_linx.tar && cd linx && "
               "for f in *_0; do b=${f%_0}; for t in 0 1; do chmod +x ${b}_$t; timeout 120 ./${b}_$t > $b.$t.out "
-              "2> $b.$t.err < /dev/null; echo $? > $b.$t.rc; done; if cmp -s $b.0.out $b.1.out && cmp -s $b.0.err "
+              "2> $b.$t.err < /dev/null; echo $? > $b.$t.rc; sed -i \"s|${b}_$t|IMG|g\" $b.$t.out $b.$t.err; done; "
+              "if cmp -s $b.0.out $b.1.out && cmp -s $b.0.err "
               "$b.1.err && cmp -s $b.0.rc $b.1.rc; then echo SAME $b; else echo DIFF $b; fi; done")
     r = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", LINUX_HOST, script], capture_output=True, timeout=3600)
     same, diffs = 0, []
@@ -269,9 +272,11 @@ def linux_x64(frozen: str, work: str, report: Report) -> None:
             same += 1
         else:
             diffs.append(names.get(h, h))
-    # `31_ffi_writefile` بينده `WriteFile` بتاع ويندوز: على لينكس بيترفض بالاسم في ‎-O0 و‎-O1 بشكلين مختلفين
-    # عن قصد، فاختلافه متوقّع ومش حكم على المحسّن.
-    real = [d for d in diffs if d != "31_ffi_writefile"]
+    # مفيش استثناءات هنا. `31_ffi_writefile` كان مستثنى من بوابة ٢٩ لـ٣٧ بحجة إنه «بيترفض بشكلين
+    # مختلفين»: هو بينده `kernel32` فالمحمّل بيرفضه على لينكس، والرسالة فيها **اسم الصورة** — واسم
+    # الصورتين مختلف بالضرورة. يعني الاختلاف كان في الحَكَم مش في البرنامج، والاستثناء كان بيخفي أي
+    # اختلاف حقيقي في البرنامج ده للأبد. تبديل الاسم بـ`IMG` فوق شال السبب، فالاستثناء اتشال.
+    real = diffs
     lines = [f"same {same} diff {len(diffs)} (built {len(names)})"] + [f"DIFF {d}" for d in diffs] + \
         [f"O1 BUILD FAILED {n}" for n in failed]
     report.add("لينكس x64 ‎-O1", not real and not failed, "\n".join(lines))
