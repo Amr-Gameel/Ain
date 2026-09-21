@@ -215,6 +215,9 @@ The three standard handles are the one place the Windows layer looks at *what* i
 | `نظام.بيئة(اسم: نص)` | `نص؟` | "environment" |
 | `نظام.اطلع(كود: ص٣٢)` [٠] | exits immediately; diverges | "leave" |
 | `نظام.عند_الوقف(ف: دالة(نص))` | installs the panic hook (kernels; also what the trap routine calls in a freestanding build) | |
+| `نظام.شغّل(path, args: []ثابت نص, alloc)` | `ص٣٢ والا ط٣٢` -- runs a program, waits for it to finish, returns its exit code (ق-١٤). The environment and standard handles are inherited; the error is the OS code | "run" |
+| `نظام.شغّل_بمهلة(path, args, timeout_ms: ط٣٢, alloc)` | `ص٣٢؟ والا ط٣٢` -- like `شغّل`, but a program that does not finish in time is **killed** (`TerminateProcess` / `SIGKILL`); the call returns only once it is really dead, with "none" (ق-١٨). "None" means the kill is what stopped it: a program that managed to finish on its own returns its code. Only the program itself is killed, not what it started | "run with a timeout" |
+| `نظام.شبكة.اتصل(address: ط٣٢, port: ط١٦)` | `مقبس والا ط٣٢` -- a TCP client socket over numeric IPv4 (ق-١٧); `شبكة.عنوان(a, b, c, d)` builds the address, and the socket has `.اكتب(data)` `.اقرا(buffer)` `.اقفل()`. No DNS, no server side | "connect" |
 | `وقت.دلوقتي()` | `ط٦٤` — monotonic nanoseconds | "now" |
 | `وقت.نام(ملي: ط٦٤)` | sleep | "sleep" |
 | `وقت.الساعة()` | wall clock as `تاريخ` | |

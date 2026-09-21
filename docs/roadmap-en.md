@@ -1243,6 +1243,33 @@ and without:
   ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
   depends on no program being installed.
 
+**ق-١٨ `شغّل` with a timeout (2026-09-21).** عويس's judge runs QEMU through `نظام.شغّل`, and if the
+kernel hangs the judge hangs with it for ever instead of saying "crashed" -- so mutations that hang the machine
+were never counted as caught. Now `نظام.شغّل_بمهلة(path, args, timeout_ms, alloc): ص٣٢؟ والا ط٣٢`: a program
+that does not finish in time is **killed**, the call returns only once it is really dead, and the result is
+"none". "None" rather than a reserved exit code, because QEMU can exit with any number.
+
+On Windows it is `WaitForSingleObject` with the timeout, then `TerminateProcess`. On Linux it is `wait4` with
+`WNOHANG` every 10 ms against the monotonic clock, then `SIGKILL` and `wait4` until it is dead -- and if the
+child managed to finish on its own between the last look and the kill, its real code is returned. Only the
+program itself is killed, not what it started; QEMU is عويس's direct child, so that is enough.
+
+**The judge** is a golden that runs **itself** twice
+([37_تشغيل_بمهلة](../مترجم/اختبارات/هدف/37_تشغيل_بمهلة.عين)): a child that exits with 7 (must come back as 7)
+and a child that spins for ever under a 300 ms timeout (must come back as "none"). It passes on arm64, x64 and
+Linux arm64; Linux x64 waits for `ainbox`. Alongside it,
+[test_run_timeout](../bootstrap/tests/test_run_timeout.py) judges what the output cannot show: the time, and
+that **no process from the image is still running** once the parent has returned. **It was shown to fail:**
+without `TerminateProcess` both Windows targets fail in 35 s ("the parent hung"), and without `kill` Linux
+fails in 16 s.
+
+**Two traps caught in the judge itself.** (1) The first version deleted the image after the run as proof that
+nothing was running from it -- but a freshly built x64 image stays locked for a moment after all its processes
+are gone (probably the emulation cache or the scanner), so the process list is now asked directly. (2) The
+second version **hung** on the broken build instead of failing: `subprocess.run` kills the parent when its
+timeout expires and then waits for the pipe to close -- and the still-spinning child inherited the pipe. The
+very fault ق-١٨ exists to fix, in its own judge. The output now goes to a file.
+
 **ق-١٩ Every system register by name (2026-09-21).** عويس was writing `s3_0_c14_c1_0` for
 `cntkctl_el1`, `s3_0_c0_c6_1` for `id_aa64isar1_el1` and `s3_0_c2_c1_0` for `apiakeylo_el1`, because the
 assembler knew only 32 names. `mrs`/`msr` now take **1252 names** -- everything LLVM knows -- in any letter case.
@@ -1371,7 +1398,7 @@ from the library, ق-٥ PAC/BTI, ق-١٧ sockets, ق-٦ the relocation table -- 
 debug info, ق-٢ the عويس image format and with it ق-٧ (W^X guaranteed by the format -- a property of the
 format itself, so it cannot land before it), ق-١٠ RV64, ق-١١ EL2/VMX, ق-١٢ contracts and proofs. ق-١ (macOS)
 waits on hardware on 22 September.
-Two new requests on 2026-09-21: ق-١٩ system-register names (done), and ق-١٨ `شغّل` with a timeout.
+Two new requests on 2026-09-21, both done: ق-١٩ system-register names, and ق-١٨ `شغّل` with a timeout.
 
 ### D-11-x64 — The x64 boot path is عين now, with no foreign toolchain
 
