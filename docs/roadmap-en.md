@@ -1243,6 +1243,17 @@ and without:
   ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
   depends on no program being installed.
 
+**Gate 39 over ق-١٨ and ق-١٩ (2026-09-21).** 36 stages passed, including the two new suites
+(`test_sysregs`, `test_run_timeout`), the kernels, the targets and native 32-bit; Linux x64 was skipped
+because `ainbox` does not answer. Two stages failed **on the same program** -- `كسور/فرق_الكسور` -- by timeout:
+the arm32 row (300 s) and the C route (60 s). The program is not slower: it takes 17-19 s natively with every
+frozen compiler from 09-17 to today, and its arm32 code is **the same bytes** that passed under 300 s in gate
+37. The two bounds sat within about 10 % of its run time, so they had started judging the machine's load. A
+timeout catches a hang, it does not measure speed, so both were widened **for everything** -- 900 for the row,
+180 for the C route -- not excepted for this one program (the exclusion lesson above). Both stages were rerun
+alone on the same frozen compiler and pass (176 agree, 0 differ). The program's own comment says "a second or
+two"; that is stale, it is 17 s.
+
 **ق-١٨ `شغّل` with a timeout (2026-09-21).** عويس's judge runs QEMU through `نظام.شغّل`, and if the
 kernel hangs the judge hangs with it for ever instead of saying "crashed" -- so mutations that hang the machine
 were never counted as caught. Now `نظام.شغّل_بمهلة(path, args, timeout_ms, alloc): ص٣٢؟ والا ط٣٢`: a program

@@ -178,6 +178,9 @@ def rows32(frozen: str, work: str, row: str, report: Report) -> None:
     machine = (["-M", "virt", "-bios", "none"] + (["-cpu", "rv32e,sv32=off"] if row == "ريسك٣٢-إ" else [])) \
         if risc else ["-M", "mps2-an385"]
     slow = row in ("أرم٣٢-م٠", "ريسك٣٢-إ")
+    # المهلة بتمسك التعليق، مش بتقيس السرعة. `كسور/فرق_الكسور` بياخد ٣١٠–٣٣٠ ثانية على أرم٣٢ تحت
+    # QEMU (كسور برمجية على m3) — ونفس الصورة عدّت في بوابة ٣٧ تحت ٣٠٠، فالحد القديم كان بيحكم على
+    # حِمل الجهاز. ٩٠٠ لسه بتمسك أي برنامج معلّق.
     # QEMU على ويندوز ما بيفتحش `-kernel` من مسار فيه عربي، فالمجلد اسمه لاتيني.
     out = os.path.join(work, "row%d" % ("ريسك٣٢", "ريسك٣٢-إ", "أرم٣٢", "أرم٣٢-م٠").index(row))
     os.makedirs(out, exist_ok=True)
@@ -197,7 +200,7 @@ def rows32(frozen: str, work: str, row: str, report: Report) -> None:
         try:
             got = subprocess.run([qemu, *machine, "-kernel", base + ".elf", "-display", "none", "-serial", "null",
                                   "-monitor", "none", "-semihosting-config", "enable=on,target=native"],
-                                 capture_output=True, timeout=1500 if slow else 300)
+                                 capture_output=True, timeout=1500 if slow else 900)
         except subprocess.TimeoutExpired:
             return name, "differs", "timeout"
         norm = lambda b: b.replace(b"\r\n", b"\n")  # noqa: E731

@@ -83,7 +83,9 @@ PROGRAMS = os.path.join(PROJECT, "bootstrap", "tests", "programs")
 LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
 BUILD_TIMEOUT = 600.0
 ZIG_TIMEOUT = 180.0
-RUN_TIMEOUT = 60.0
+#: Catches a hang, does not measure speed.  ``كسور/فرق_الكسور`` runs 17-19 s natively at -O0 and went
+#: past 60 s through the C route on a loaded machine (gate 39) -- the old bound judged the load.
+RUN_TIMEOUT = 180.0
 
 #: A floor, not a target.  The C backend currently reaches control flow,
 #: constants, virtual registers, scalar locals, loads/stores of whole scalar
