@@ -245,5 +245,42 @@ class SystemRegisters(unittest.TestCase):
                          "%d كلمة مختلفة" % len(bad))
 
 
+def regenerate() -> None:
+    """``--ولّد``: rewrite ``الجدول`` in place from LLVM.  Only that one line changes.
+
+    Run it when ``test_the_table_is_what_llvm_says`` fails because LLVM grew.
+    """
+    SystemRegisters.setUpClass = classmethod(lambda cls: None)  # no compiler needed
+    tools = find_llvm()
+    if tools is None:
+        raise SystemExit("مفيش clang وllvm-objdump")
+    probe = SystemRegisters("test_the_table_is_what_llvm_says")
+    with tempfile.TemporaryDirectory(prefix="ain-sysregs-gen-") as tmp:
+        clang, dump = tools
+        asm, obj = os.path.join(tmp, "all.s"), os.path.join(tmp, "all.o")
+        with open(asm, "w", encoding="ascii") as handle:
+            handle.write(".text\n" + "".join(".inst 0x%08x\n" % w for w in every_word()))
+        subprocess.run([clang, "--target=aarch64-linux-gnu", "-c", asm, "-o", obj], check=True)
+        out = subprocess.run([dump, "-d", "--mattr=+all", obj], check=True, capture_output=True)
+        SystemRegisters._llvm_text = [
+            re.sub(r"\s+", " ", m.group(1)).strip().lower()
+            for line in out.stdout.decode("utf-8").splitlines()
+            for m in [re.search(r"[0-9a-f]{8}\s+(m(?:rs|sr)\s.*)$", line)] if m
+        ]
+    rows = sorted(probe.llvm_rows().items())
+    literal = "".join("%s %04x%s\\n" % (name, code, d) for (name, code), d in rows)
+    with open(TABLE, encoding="utf-8") as handle:
+        text = handle.read()
+    count = str(len(rows)).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    text = re.sub(r'^ثابت الجدول: نص = ".*"$', lambda _: 'ثابت الجدول: نص = "%s"' % literal, text, flags=re.M)
+    text = re.sub(r"^/// الجدول: [٠-٩]+ اسم", "/// الجدول: %s اسم" % count, text, flags=re.M)
+    with open(TABLE, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+    print("الجدول: %d اسم" % len(rows))
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--ولّد"]:
+        regenerate()
+    else:
+        unittest.main()
