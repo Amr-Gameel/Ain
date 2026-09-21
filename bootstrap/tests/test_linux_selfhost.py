@@ -226,6 +226,24 @@ class LinuxArm64SelfHost(unittest.TestCase):
                      "build2=0", "build3=0", "build4=0", "same23", "same34"):
             self.assertIn(line, out, self._report)
 
+    def test_run_defaults_to_the_host(self) -> None:
+        """ط-١٤: مترجم لينكس بيشغّل من غير `--هدف` — الافتراضي هو المضيف، مش ويندوز arm64.
+
+        قبل كده: «الهدف arm64 ما بيتشغّلش هنا: ده ويندوز والمضيف لينكس».
+        """
+        here, lib = wsl_path(self._tmp.name), wsl_path(LIBRARY)
+        out = self._wsl_script("run_default.sh", [
+            "set -u",
+            'w=$(mktemp -d) && cd "$w"',
+            "cp '%s/ain1' ./ain1 && chmod +x ./ain1" % here,
+            "./ain1 شغّل '%s/h.عين' --مكتبة '%s'; echo \"run-default=$?\"" % (here, lib),
+            "./ain1 ابني '%s/h.عين' --مكتبة '%s' --ناتج h2; echo \"build-default=$?\"" % (here, lib),
+            "head -c 4 h2 | od -An -c | tr -d ' '",
+            'cd / && rm -rf "$w"',
+        ])
+        for line in ("أهلا من مترجم عين شغال على لينكس", "run-default=0", "build-default=0", "177ELF"):
+            self.assertIn(line, out, self._report)
+
     def test_the_compiler_through_c_builds_the_same_linux_compiler(self) -> None:
         clang = shutil.which("clang")
         if clang is None:
