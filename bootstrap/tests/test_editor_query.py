@@ -53,7 +53,7 @@ class EditorQuery(unittest.TestCase):
         if cls._tmp is not None:
             cls._tmp.cleanup()
 
-    def ask(self, source: str, line: int, col: int) -> dict:
+    def ask(self, source: str, line: "int | str", col: "int | str") -> dict:
         assert self._tmp
         file = os.path.join(self._tmp.name, "برنامج.عين")
         with open(file, "w", encoding="utf-8", newline="\n") as handle:
@@ -86,6 +86,11 @@ class EditorQuery(unittest.TestCase):
         r = self.ask(PROGRAM, 6, 26)
         self.assertEqual((r["kind"], r["name"]), ("عام", "العدد"))
         self.assertEqual(r["def"]["line"], 2)
+
+    def test_arabic_digits(self) -> None:
+        """ط-١٢: `--عند ٦:١٨` زي `--عند 6:18` بالظبط — المحرر بيكتب الأرقام اللي شايفها."""
+        self.assertEqual(self.ask(PROGRAM, "٦", "١٨"), self.ask(PROGRAM, 6, 18))
+        self.assertEqual(self.ask(PROGRAM, "۶", "۱۸"), self.ask(PROGRAM, 6, 18))
 
     def test_nothing_there(self) -> None:
         self.assertEqual(self.ask(PROGRAM, 1, 1), {"found": False})
