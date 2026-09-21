@@ -1243,6 +1243,33 @@ and without:
   ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
   depends on no program being installed.
 
+**ق-١٩ Every system register by name (2026-09-21).** عويس was writing `s3_0_c14_c1_0` for
+`cntkctl_el1`, `s3_0_c0_c6_1` for `id_aa64isar1_el1` and `s3_0_c2_c1_0` for `apiakeylo_el1`, because the
+assembler knew only 32 names. `mrs`/`msr` now take **1252 names** -- everything LLVM knows -- in any letter case.
+
+**The table is generated, not hand-written.** Every possible `mrs` and `msr` word (65536) was put through
+`llvm-objdump --mattr=+all`, and every encoding that came back with a name was recorded with its direction:
+read, write, or both. Found on the way: there were **two hand-kept tables that disagreed** -- 32 names in the
+assembler, 14 in the disassembler (and a third copy of 14 in the Python decoder). So a name the assembler
+accepted came back from the disassembler as a number. Now both read
+[مسجلات_النظام](../مترجم/مسجلات_النظام.عين), and so does the Python decoder. All 32 old entries matched LLVM.
+
+**Direction is checked now.** The old assembler silently accepted `msr midr_el1, x0` -- a write to a
+read-only register. That is now a compile error, and so is `mrs` from a write-only one (`oslar_el1`). The
+generic `s…` form is not checked, so it remains the way out for anything the table does not know.
+
+**The judge** ([test_sysregs](../bootstrap/tests/test_sysregs.py)) re-disassembles all 65536 words with LLVM on
+every run and compares three things: the table itself (same names, encodings, directions); the assembler (every
+name in every allowed direction produces the word LLVM decodes to that name, and the forbidden direction is
+refused); and the disassembler (all 65536 words print exactly as LLVM prints them). **It was shown to fail:**
+the old frozen compiler (g37) fails all three assembler checks -- including accepting `msr midr_el1` -- and the
+old disassembler disagreed with LLVM on 2203 words.
+
+**A trap caught:** the first version of the table was a `"""…"""` literal, which stage 0 (Python) does not
+support -- so the compiler would have stopped building on a fresh machine, and the gate would not have noticed,
+since it starts from a frozen compiler. `test_stage1_disasm`, which builds its tools with stage 0, caught it;
+the table is now an ordinary literal with `\n`.
+
 **The gate carries no exclusions now (2026-09-20).** The Linux ‑O1 stage builds every corpus program
 twice -- plain and at ‑O1 -- runs both on the box and compares stdout, stderr and exit code. One program,
 `31_ffi_writefile`, had been excluded from gate 29 through 37 on the written grounds that it "is refused at
@@ -1344,6 +1371,7 @@ from the library, ق-٥ PAC/BTI, ق-١٧ sockets, ق-٦ the relocation table -- 
 debug info, ق-٢ the عويس image format and with it ق-٧ (W^X guaranteed by the format -- a property of the
 format itself, so it cannot land before it), ق-١٠ RV64, ق-١١ EL2/VMX, ق-١٢ contracts and proofs. ق-١ (macOS)
 waits on hardware on 22 September.
+Two new requests on 2026-09-21: ق-١٩ system-register names (done), and ق-١٨ `شغّل` with a timeout.
 
 ### D-11-x64 — The x64 boot path is عين now, with no foreign toolchain
 

@@ -29,7 +29,7 @@
 // يطلع: dmb ish | dmb ish
 // يطلع: isb | isb
 // يطلع: mrs x0, mpidr_el1 | mrs x0, mpidr_el1
-// يطلع: msr s3_0_c2_c0_0, x2 | msr s3_0_c2_c0_0, x2
+// يطلع: msr ttbr0_el1, x2 | msr ttbr0_el1, x2
 // يطلع: svc #0 | svc #0
 // يطلع: eret | eret
 // يطلع: wfi | wfi

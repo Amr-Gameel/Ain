@@ -62,7 +62,7 @@
 دالة فيه_pac(): منطقي {
     حط ناتج: ص٦٤ = ٠
     على مسؤوليتي {
-        @تجميع("mrs {٠}, s3_0_c0_c6_1 ; lsr {٠}, {٠}, #4 ; and {٠}, {٠}, #0xff"، مخرجات: [ناتج])
+        @تجميع("mrs {٠}, id_aa64isar1_el1 ; lsr {٠}, {٠}, #4 ; and {٠}, {٠}, #0xff"، مخرجات: [ناتج])
     }
     رجّع ناتج ≠ ٠
 }
@@ -76,8 +76,8 @@
         @تجميع("""
             mov x0, #0x1234
             movk x0, #0xabcd, lsl #16
-            msr s3_0_c2_c1_0, x0
-            msr s3_0_c2_c1_1, x0
+            msr apiakeylo_el1, x0
+            msr apiakeyhi_el1, x0
             mrs x1, sctlr_el1
             mov x2, #1
             lsl x2, x2, #31

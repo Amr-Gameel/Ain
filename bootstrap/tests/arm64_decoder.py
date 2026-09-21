@@ -324,22 +324,35 @@ def _dp_imm(w: int) -> Optional[Decoded]:
 # Branches, exception generating and system instructions   (bits 28:25 = 101x)
 # ----------------------------------------------------------------------------------------
 
-_SYSREG_NAMES: Dict[Tuple[int, int, int, int, int], str] = {
-    (3, 3, 13, 0, 2): "tpidr_el0",
-    (3, 3, 13, 0, 3): "tpidrro_el0",
-    (3, 0, 13, 0, 4): "tpidr_el1",
-    (3, 3, 4, 2, 0): "nzcv",
-    (3, 3, 4, 2, 1): "daif",
-    (3, 3, 4, 4, 0): "fpcr",
-    (3, 3, 4, 4, 1): "fpsr",
-    (3, 3, 0, 0, 1): "ctr_el0",
-    (3, 3, 0, 0, 7): "dczid_el0",
-    (3, 3, 14, 0, 0): "cntfrq_el0",
-    (3, 3, 14, 0, 1): "cntpct_el0",
-    (3, 3, 14, 0, 2): "cntvct_el0",
-    (3, 0, 0, 0, 0): "midr_el1",
-    (3, 0, 0, 0, 5): "mpidr_el1",
-}
+def _load_sysreg_names() -> Dict[Tuple[int, int, int, int, int, bool], str]:
+    """System-register names, keyed by (op0, op1, CRn, CRm, op2, is_write).
+
+    Read from ``مترجم/مسجلات_النظام.عين``, the table the عين assembler and
+    disassembler share.  This is the one place this decoder is *not* an
+    independent opinion -- a name is a label, not an encoding, and the table is
+    itself generated from LLVM and judged against it by ``test_sysregs.py``.
+    Two hand-kept copies (14 names here, 32 in the assembler) had drifted apart.
+    """
+    import os
+    import re
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__)))), "مترجم", "مسجلات_النظام.عين")
+    names: Dict[Tuple[int, int, int, int, int, bool], str] = {}
+    with open(path, encoding="utf-8") as handle:
+        literal = re.search(r'^ثابت الجدول: نص = "(.*)"$', handle.read(), re.M).group(1)
+    for row in literal.split("\\n"):
+        m = re.fullmatch(r"([a-z0-9_]+) ([0-9a-f]{4})([rwb])", row)
+        if m:
+            code = int(m.group(2), 16)
+            key = (code >> 14, (code >> 11) & 7, (code >> 7) & 15, (code >> 3) & 15, code & 7)
+            if m.group(3) in "rb":
+                names[key + (False,)] = m.group(1)
+            if m.group(3) in "wb":
+                names[key + (True,)] = m.group(1)
+    return names
+
+
+_SYSREG_NAMES = _load_sysreg_names()
 
 _HINT_NAMES: Dict[int, str] = {
     0: "nop", 1: "yield", 2: "wfe", 3: "wfi", 4: "sev", 5: "sevl", 7: "xpaclri",
@@ -373,8 +386,8 @@ _EXCEPTION_NAMES: Dict[Tuple[int, int], str] = {
 }
 
 
-def _sysreg_name(op0: int, op1: int, crn: int, crm: int, op2: int) -> str:
-    name = _SYSREG_NAMES.get((op0, op1, crn, crm, op2))
+def _sysreg_name(op0: int, op1: int, crn: int, crm: int, op2: int, write: bool) -> str:
+    name = _SYSREG_NAMES.get((op0, op1, crn, crm, op2, write))
     if name is None:
         name = "s%d_%d_c%d_c%d_%d" % (op0, op1, crn, crm, op2)
     return name
@@ -436,7 +449,7 @@ def _branch_sys(w: int) -> Optional[Decoded]:
         op2 = _bits(w, 7, 5)
         rt = _bits(w, 4, 0)
         if sop0 >= 2:
-            name = _sysreg_name(sop0, op1, crn, crm, op2)
+            name = _sysreg_name(sop0, op1, crn, crm, op2, not l_bit)
             ops = {"rt": rt, "sysreg": name, "op0": sop0, "op1": op1, "crn": crn,
                    "crm": crm, "op2": op2}
             if l_bit:

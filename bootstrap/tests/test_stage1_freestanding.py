@@ -343,7 +343,7 @@ class Freestanding(unittest.TestCase):
             [
                 "stp x29, x30, [sp, #-16]!",
                 "stp x0, x1, [sp, #-16]!",
-                "mrs x0, s3_0_c5_c2_0",
+                "mrs x0, esr_el1",
                 "ldp x0, x1, [sp], #16",
                 "ldp x29, x30, [sp], #16",
                 "eret",
@@ -371,7 +371,7 @@ class Freestanding(unittest.TestCase):
             arm64_decoder.disasm(struct.unpack_from("<I", data, start + i)[0])
             for i in range(0, min(vect.virtual_size, 8), 4)
         ]
-        self.assertEqual(words, ["mrs x0, s3_0_c5_c2_0", "eret"])
+        self.assertEqual(words, ["mrs x0, esr_el1", "eret"])
         # And the entry stays in .text, not in the section we just carved out.
         text = next(s for s in image.sections if s.name == ".text")
         entry = image.optional.address_of_entry_point
@@ -797,11 +797,12 @@ class Freestanding(unittest.TestCase):
         self.assertEqual(words[1], "stp x0, x1, [sp]")
         self.assertEqual(words[15], "stp x28, x29, [sp, #224]")
         self.assertEqual(words[16], "str x30, [sp, #240]")
-        # ELR_EL1 is s3_0_c4_c0_1 and SPSR_EL1 is s3_0_c4_c0_0.
-        self.assertEqual(words[17], "mrs x0, s3_0_c4_c0_1")
-        self.assertEqual(words[18], "mrs x1, s3_0_c4_c0_0")
-        self.assertIn("msr s3_0_c4_c0_1, x0", words)
-        self.assertIn("msr s3_0_c4_c0_0, x1", words)
+        # ELR_EL1 is s3_0_c4_c0_1 and SPSR_EL1 is s3_0_c4_c0_0; the decoder names them
+        # from the shared table (ق-١٩), so the words read as their names.
+        self.assertEqual(words[17], "mrs x0, elr_el1")
+        self.assertEqual(words[18], "mrs x1, spsr_el1")
+        self.assertIn("msr elr_el1, x0", words)
+        self.assertIn("msr spsr_el1, x1", words)
         self.assertEqual(words[-1], "eret")
         self.assertEqual(words[-2], "add sp, sp, #272")
         # x0/x1 hold ELR/SPSR during the restore, so they come back last.
