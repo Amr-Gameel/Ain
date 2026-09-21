@@ -137,7 +137,7 @@ The format specification `مواصفة` is `[fill][align][width][.precision][rad
 | `<` `>` `^` then width: `{س:>٦}` | align left / right / centre in the field (logical order) |
 | `.٢` | 2 fraction digits for floats (rounded to nearest, ties to even, on the exact binary value — the same digits as C's `printf("%.2f")`) |
 | `x` `X` `b` `o` | hexadecimal (lower/upper), binary, octal for integers |
-| `ع` | render digits as Arabic-Indic `٠–٩` |
+| `ع` | render digits as Arabic-Indic `٠–٩`. Without it digits come out Latin `0–9`, even when the expression itself is written with Arabic digits: `اطبع("{٢ + ٢}")` prints `4` and `{٢ + ٢:ع}` prints `٤` -- output is often read by other programs, so the default is the one everything understands (ط-١٣) |
 
 *Decision (stage 1):* **how a float is rendered.** The table above defines `.ن` and `ع` and nothing else; this is what fixes the rest:
 
