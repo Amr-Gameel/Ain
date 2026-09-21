@@ -95,6 +95,34 @@ class EditorQuery(unittest.TestCase):
     def test_nothing_there(self) -> None:
         self.assertEqual(self.ask(PROGRAM, 1, 1), {"found": False})
 
+    def test_answers_mid_edit_with_a_parse_error(self) -> None:
+        """ط-٦ (محرر عين): السطر لسه بيتكتب والتحليل وقع — الاستعلام بيجاوب على الشجرة المتعافية.
+
+        قبل كده السواق كان بيرجع قبل المدقق عند أي غلط تحليل، فالإجابة كانت ``{"found": false}``.
+        """
+        broken = PROGRAM.replace('اطبع("{ك}")', 'خلي ناقص = ضعّف(')
+        self.assertIn("ضعّف(", broken)
+        r = self.ask(broken, 6, 18)
+        self.assertTrue(r["found"], r)
+        self.assertEqual((r["kind"], r["name"]), ("محلي", "ن"))
+
+    def test_json_diagnostics_include_type_errors_after_a_parse_error(self) -> None:
+        assert self._tmp
+        source = ('دالة ابدأ() {\n    خلي س: نص = ٥\n    خلي ك = (\n}\n')
+        file = os.path.join(self._tmp.name, "برنامج.عين")
+        with open(file, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source)
+        done = subprocess.run([self._exe, "افحص", "برنامج.عين", "--مكتبة", LIBRARY, "--تشخيص_json"],
+                              capture_output=True, cwd=self._tmp.name, timeout=120)
+        # التشخيصات (JSON أو نص) على مجرى الأغلاط؛ ومجرى الخرج للاستعلام بس.
+        text = (done.stdout + done.stderr).decode("utf-8")
+        codes = [json.loads(l)["code"] for l in text.splitlines() if l.startswith("{")]
+        self.assertIn("type-mismatch", codes, codes)
+        # و«افحص» العادي زي ما هو: بيقف عند غلط التحليل، زي المرحلة صفر.
+        plain = subprocess.run([self._exe, "افحص", "برنامج.عين", "--مكتبة", LIBRARY],
+                               capture_output=True, cwd=self._tmp.name, timeout=120)
+        self.assertNotIn("type mismatch", plain.stderr.decode("utf-8", "replace"))
+
     def test_answers_despite_errors(self) -> None:
         broken = PROGRAM.replace('اطبع("{ك}")', 'خلي غلط_هنا: نص = ك')
         r = self.ask(broken, 6, 18)
