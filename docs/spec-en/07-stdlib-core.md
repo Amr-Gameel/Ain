@@ -191,6 +191,7 @@ The three `_خام` methods are the required, object-safe ones and form the vtab
 | `ملفات.امسح(مسار)` | `فاضي والا مشكلة_ملف` | "erase" |
 | `ملفات.اقرا_كله(مسار، مخ)` | `[]بايت والا مشكلة_ملف` | "read all of it" |
 | `ملفات.اكتب_كله(مسار، بيانات: []ثابت بايت)` | `فاضي والا مشكلة_ملف` | |
+| `ملفات.اقرا_مجلد(path, alloc, target: &قايمة[عنصر_مجلد])` | `فاضي والا مشكلة_ملف` -- appends the directory's entries to `target`, `عنصر_مجلد { الاسم: نص_مملوك، مجلد: منطقي }`, **sorted by bytes** (the same result on every system), without `.` and `..`; a link to a directory counts as a directory, and each name is released with `.الاسم.سيب()` (ط-١٠) | "read directory" |
 | `ملف.اقرا(&ده، مخزن: []بايت)` | `مقاس والا مشكلة_ملف` — 0 at end | "read" |
 | `ملف.اكتب(&ده، بيانات: []ثابت بايت)` | `مقاس والا مشكلة_ملف` | "write" |
 | `ملف.حجم(ده)` | `ط٦٤ والا مشكلة_ملف` | "size" |
@@ -212,7 +213,8 @@ The three standard handles are the one place the Windows layer looks at *what* i
 | Function | Signature | Reads as |
 |---|---|---|
 | `نظام.وسيطات(مخ)` [٠] | `[]نص والا مشكلة_ذاكرة` — argv (UTF-16 → UTF-8 on Windows); `وسيط` is the CS word for an argument, `وسائط` would read as "media". *Decision (stage 0):* the slice is the **whole** command line as `CommandLineToArgvW` splits it: element `٠` is the program's own path and the user's arguments start at `١`, so a program run with no arguments sees `.طول == ١`. The `[]نص` itself is one allocation from `مخ` and is released with `مخ.سيب(كلها)`; the UTF-8 text the strings point into is converted once, on the first call, into a buffer that lives for the rest of the process (a documented one-time allocation, at most the command line's size), so the strings stay valid after the slice is freed | "arguments" |
-| `نظام.بيئة(اسم: نص)` | `نص؟` | "environment" |
+| `نظام.بيئة(اسم: نص)` | `نص؟` -- the environment is read once and lives until the process ends; the name is case-insensitive on Windows and exact elsewhere, and always "none" without an OS (ط-٢) | "environment" |
+| `نظام.مجلد_مؤقت()` | `نص` with no trailing separator: `GetTempPathW` on Windows, `TMPDIR` or `/tmp` on Linux | "temp directory" |
 | `نظام.اطلع(كود: ص٣٢)` [٠] | exits immediately; diverges | "leave" |
 | `نظام.عند_الوقف(ف: دالة(نص))` | installs the panic hook (kernels; also what the trap routine calls in a freestanding build) | |
 | `نظام.شغّل(path, args: []ثابت نص, alloc)` | `ص٣٢ والا ط٣٢` -- runs a program, waits for it to finish, returns its exit code (ق-١٤). The environment and standard handles are inherited; the error is the OS code | "run" |
