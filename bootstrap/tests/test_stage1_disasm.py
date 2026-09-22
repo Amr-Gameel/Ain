@@ -572,6 +572,23 @@ def stage0_build(entry: str, out_path: str) -> None:
         handle.write(image)
 
 
+def build_tool(entry: str, out_path: str) -> None:
+    """الأداة بالمترجم الجاهز لو فيه (`AIN`، زي البوابة)، وإلا بالمرحلة صفر.
+
+    الأداتين بيتبنوا بمكتبة المرحلة صفر في الحالتين، فالمقارنة هي هي. ومن غيره البوابة ما كانتش
+    تقدر تشغّل الحزمة دي: `بمترجم_جاهز` بيبدّل `stage0_build` بـ«انسخ المترجم».
+    """
+    ready = os.environ.get("AIN")
+    if not ready:
+        stage0_build(entry, out_path)
+        return
+    done = subprocess.run([ready, "ابني", entry, "--مكتبة", os.path.join(BOOTSTRAP, "مكتبة٠"), "--ناتج", out_path],
+                          capture_output=True, timeout=TIMEOUT)
+    if done.returncode != 0 or not os.path.isfile(out_path):
+        err = done.stderr.decode("utf-8", "replace")[-2000:]
+        raise AssertionError(f"«{os.path.basename(entry)}» مش بيتبني: {err}")
+
+
 class Stage1Disassembler(unittest.TestCase):
     maxDiff = None
     _tmp: tempfile.TemporaryDirectory | None = None
@@ -587,9 +604,9 @@ class Stage1Disassembler(unittest.TestCase):
                 raise unittest.SkipTest(f"مفيش {tool}")
         cls._tmp = tempfile.TemporaryDirectory(prefix="ain-stage1-dis-")
         cls._disasm = os.path.join(cls._tmp.name, "فكّك.exe")
-        stage0_build(DISASM_TOOL, cls._disasm)
+        build_tool(DISASM_TOOL, cls._disasm)
         cls._encode = os.path.join(cls._tmp.name, "اطبع_ترميز.exe")
-        stage0_build(ENCODE_TOOL, cls._encode)
+        build_tool(ENCODE_TOOL, cls._encode)
 
     @classmethod
     def tearDownClass(cls) -> None:
