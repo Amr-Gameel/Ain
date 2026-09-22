@@ -1336,8 +1336,11 @@ programs with zero differences, and `test_c32_corpus` joined the gate.
 **Gate 44 over all of it (2026-09-22, `7328ec7`): 59 stages passed**, including the thirteen suites that joined
 tonight; Linux x64 was skipped because `ainbox` does not answer.
 
-**Still red outside the gate:** `test_stage1_runtime`, which compares stage 1's runtime bytes with stage 0's; they
-drifted long ago, and it needs re-basing rather than a fix.
+**And the last red one, `test_stage1_runtime`** (stage 1's runtime against stage 0's, byte for byte): the two had drifted
+at exactly one place -- M17 made `__ain_memcpy/memset/memcmp/memeq` word-wise and then alignment-checked in stage 1,
+while stage 0 still emitted the byte loops, so all six configurations differed at byte 676 by 208 bytes. The four
+routines were ported to stage 0 instruction for instruction; the suite is 23/23 and in the gate, and a fresh-host
+bootstrap (stage 0 → compiler → compiler) reaches the same bytes as before. **Nothing known is red outside the gate.**
 
 **And a compiler bug caught on the way -- silently empty method tables.** The ط-٣ test failed on Windows with "OS
 error 998", for a far-away reason: the first coercion to `&أي مخصص` happened inside a dead `لينكس` arm, a call
