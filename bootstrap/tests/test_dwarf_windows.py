@@ -138,6 +138,24 @@ class DwarfInPE(unittest.TestCase):
         ran = subprocess.run([self.path("t64.exe")], capture_output=True, timeout=60)
         self.assertEqual(ran.stdout.decode("utf-8").replace("\r\n", "\n"), "42\nخلصنا\n")
 
+    def test_x64_variables_sit_where_the_code_keeps_them(self) -> None:
+        """ط-٢٣: المتغيرات على x64 كمان، بمكان `DW_OP_breg7` (`rsp`). lldb بتاع arm64 مابيعرفش يصحّح عملية x64
+        تحت المحاكاة، فالحَكَم هنا تركيبي: إزاحة المعامل `س` في DWARF هي هي الخانة اللي الكود بيحط فيها `rcx`
+        (أول معامل في اصطلاح ويندوز x64) في أول الدالة."""
+        llvm = find_llvm()
+        if llvm is None:
+            self.skipTest("مفيش llvm")
+        dump = os.path.join(os.path.dirname(llvm[1]), "llvm-dwarfdump.exe")
+        info = subprocess.run([dump, "--debug-info", self.path("t64.exe")], capture_output=True,
+                              timeout=60).stdout.decode("utf-8", "replace")
+        found = re.search(r'DW_AT_name\s+\("\\330\\263"\)\s+DW_AT_type[^\n]*\n\s+DW_AT_location\s+\(DW_OP_breg7 RSP\+(\d+)\)',
+                          info)
+        self.assertTrue(found, info[-3000:])
+        offset = int(found.group(1))
+        code = subprocess.run([llvm[1], "-d", "--no-show-raw-insn", self.path("t64.exe")], capture_output=True,
+                              timeout=60).stdout.decode("utf-8", "replace")
+        self.assertIn("movq\t%%rcx, 0x%x(%%rsp)" % offset, code)
+
     def test_without_the_flag_nothing_changes(self) -> None:
         with open(self.path("t.exe"), "rb") as handle:
             with_dwarf = pe_inspect.parse_pe(handle.read())
