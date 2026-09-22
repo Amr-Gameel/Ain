@@ -1182,8 +1182,9 @@
         ده.المخرج.ضيف("    return d;\n")
         ده.المخرج.ضيف("}}\n\n")
         // و`memmove` كمان: لفة النسخ اللي بتراعي التداخل (نسخ لورا لما الهدف بعد المصدر) clang بيحوّلها
-        // لنداء عليها، فمن غيرها المترجم نفسه ما كانش بيتربط عبر `C` (test_c_selfhost).
-        ده.المخرج.ضيف("void* memmove(void* d, const void* s, size_t n) {{\n")
+        // لنداء عليها، فمن غيرها المترجم نفسه ما كانش بيتربط عبر `C` (test_c_selfhost). **ضعيفة**: اللي بيربط
+        // مع libc أو بيئة تشغيل بتعرّفها (`arm_crt.c` في test_c32_corpus) تعريفه هو اللي بيكسب.
+        ده.المخرج.ضيف("__attribute__((weak)) void* memmove(void* d, const void* s, size_t n) {{\n")
         ده.المخرج.ضيف("    unsigned char* a = (unsigned char*)d;\n")
         ده.المخرج.ضيف("    const unsigned char* b = (const unsigned char*)s;\n")
         ده.المخرج.ضيف("    size_t i;\n")
