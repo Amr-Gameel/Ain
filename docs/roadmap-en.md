@@ -1291,6 +1291,11 @@ The second batch (2026-09-22), each also failing on the old compiler:
   (long names through the COFF string table, addresses at the preferred base with no relocation). lldb stops, steps
   and reads locals on Windows; llvm-dwarfdump verifies arm64 and x64; without the flag the image is unchanged.
 
+* **ط-٢٢** `--اعتمادية name=dir` (repeatable) and the `عين_اعتماديات` environment variable override `عين.حزمة` and the
+  lock -- the editor's judge builds against `git archive` snapshots, where a path written in the manifest is wrong.
+* **ط-٢٣** variables on x64 too (`DW_OP_breg7`, `rsp`). arm64 lldb cannot debug an emulated x64 process, so the judge
+  is structural: the parameter's DWARF offset is the slot the code spills `rcx` into.
+
 ط-٩ (Mach-O) remains, waiting for the Mac.
 
 **A sweep of every suite outside the gate (2026-09-22): 11 red, none of them known.** Three causes, none a
@@ -1322,10 +1327,14 @@ objects. It stopped at 0x80001ffc. The triple now starts on a 16-byte boundary a
 so 12 bytes can never straddle a page wherever they land. `test_dwarf_linux`, `test_dwarf_windows`,
 `test_c_selfhost` and `test_elf32_object` joined the gate.
 
-**Still red outside the gate:** `test_c32_corpus`, RV32 C row, one program -- `خيوط/11_حضّر` traps with an
-overflow in `حضّر` (`مكتبة/خيوط.عين:136`, pointer + length) on 32 bits; the program lists no 32-bit target, but the
-row compares every program arm64 accepts. And `test_stage1_runtime` still compares stage 1's runtime bytes with stage
-0's, which drifted long ago; it needs re-basing, not a fix.
+And the last one: on the RV32 C row `خيوط/11_حضّر` trapped with an overflow in `حضّر` (pointer + length). GCC
+**sign-extends** a 32-bit pointer converted to a wider integer, the emitted C computes in `int64_t`, and RV32 RAM on
+QEMU sits above 0x80000000 -- so an address became negative and the range check fired (Arm32's RAM is below, which is
+why only one row saw it). Pointer-to-integer conversions now go through `uintptr_t`; the RV32 C row agrees on 116
+programs with zero differences, and `test_c32_corpus` joined the gate.
+
+**Still red outside the gate:** `test_stage1_runtime`, which compares stage 1's runtime bytes with stage 0's; they
+drifted long ago, and it needs re-basing rather than a fix.
 
 **And a compiler bug caught on the way -- silently empty method tables.** The ط-٣ test failed on Windows with "OS
 error 998", for a far-away reason: the first coercion to `&أي مخصص` happened inside a dead `لينكس` arm, a call
