@@ -170,13 +170,14 @@ class DwarfOnLinux(unittest.TestCase):
                "--معلومات_تصحيح"], "t64")
 
         here, lib = wsl_path(d), wsl_path(LIBRARY)
-        gdb = "gdb -nx -batch -ex 'set pagination off' "
+        gdb = "gdb -nx -batch -ex 'set pagination off' -ex 'set width 0' "
         script = "\n".join([
             "export LANG=C.UTF-8",
             'w=$(mktemp -d) && cd "$w"',
             "cp '%s/ain1' ./ain1 && chmod +x ./ain1 && cp '%s/t.عين' ./t.عين" % (here, here),
             "./ain1 ابني t.عين --مكتبة '%s' --هدف لينكس-arm64 --معلومات_تصحيح --ناتج t" % lib,
             "./ain1 ابني t.عين --مكتبة '%s' --هدف لينكس-arm64 --ناتج t_bare" % lib,
+            "./ain1 ابني t.عين --مكتبة '%s' --هدف لينكس-arm64 --معلومات_تصحيح -O1 --ناتج t_o1" % lib,
             "cp t t_bare '%s/'" % here,
             "echo '==== decoded ===='",
             "readelf --debug-dump=decodedline t",
@@ -187,6 +188,11 @@ class DwarfOnLinux(unittest.TestCase):
             "echo '==== gdb ===='",
             gdb + "-ex \"break 't.ضعف'\" -ex 'break t.عين:12' -ex run -ex bt -ex next "
                   "-ex 'info line' -ex continue -ex bt -ex continue ./t 2>&1",
+            "echo '==== locals ===='",
+            gdb + "-ex \"break 't.ضعف'\" -ex run -ex next -ex 'info args' -ex 'info locals' -ex up "
+                  "-ex 'p أ' ./t 2>&1",
+            "echo '==== o1-variables ===='",
+            "readelf -wi t_o1 | grep -c 'DW_TAG_variable\\|DW_TAG_formal_parameter'",
             "echo '==== bare ===='",
             gdb + "-ex \"break 't.ضعف'\" -ex run -ex bt -ex continue ./t_bare 2>&1",
             "echo '==== addr2line ===='",
@@ -230,13 +236,26 @@ class DwarfOnLinux(unittest.TestCase):
 
     def test_gdb_stops_on_lines_and_names_the_caller(self) -> None:
         g = self.section("gdb")
-        self.assertRegex(g, r"Breakpoint 1, t\.ضعف \(\) at \S*t\.عين:2\n", g)
+        self.assertRegex(g, r"Breakpoint 1, t\.ضعف \(س=21\) at \S*t\.عين:2\n", g)
         self.assertRegex(g, r"#1  0x[0-9a-f]+ in t\.ابدا \(\) at \S*t\.عين:8\n", g)
         # `next` بعد نقطة الوقوف: السطر ٣.
         self.assertRegex(g, r"\n3\t\s*رجّع ن\n", g)
         self.assertRegex(g, r"Breakpoint 2, t\.ابدا \(\) at \S*t\.عين:12\n", g)
         self.assertIn("42\n", g)
         self.assertIn("exited normally", g)
+
+    def test_gdb_shows_arguments_and_locals(self) -> None:
+        """ط-١٩ (محرر عين): `DW_TAG_formal_parameter` و`DW_TAG_variable` بأماكنها — `info args` و`info locals`
+        بيقولوا القيم، و`print` بالاسم زي ما اتكتب (`أ` مش المطبّع `ا`) في الإطار اللي فوق."""
+        g = self.section("locals")
+        self.assertRegex(g, r"\nس = 21\n", g)
+        self.assertRegex(g, r"\nن = 42\n", g)
+        self.assertRegex(g, r"\n\$1 = 21\n", g)
+        self.assertNotIn("No symbol table info", g)
+
+    def test_no_variables_after_optimisation(self) -> None:
+        """مع `-O1` مرور الخانات بيسيب القيمة في رجيستر، فمكان الخانة ممكن يكذب — مفيش متغيرات أحسن."""
+        self.assertEqual(self.section("o1-variables").strip(), "0", self.report)
 
     def test_addr2line_agrees_with_gdb(self) -> None:
         a = self.section("addr2line").split("\n")
@@ -257,7 +276,7 @@ class DwarfOnLinux(unittest.TestCase):
 
     def test_the_compiler_under_gdb_every_frame_line_calls_the_frame_inside_it(self) -> None:
         g = self.section("compiler")
-        frames = re.findall(r"^#(\d+)\s+(?:0x[0-9a-f]+ in )?(\S+) \(\) at (\S+):(\d+)$", g, re.M)
+        frames = re.findall(r"^#(\d+)\s+(?:0x[0-9a-f]+ in )?(\S+) \(.*\) at (\S+):(\d+)$", g, re.M)
         self.assertGreaterEqual(len(frames), 5, g)
         self.assertEqual(frames[0][1], "محلل_لفظي.حلل", g)
         for (_, inner, _, _), (_, outer, path, line) in zip(frames, frames[1:]):
