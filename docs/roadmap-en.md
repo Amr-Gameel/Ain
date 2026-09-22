@@ -52,7 +52,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > 3. ~~**x64:** the NaN payload differs between the two generators~~ — **fixed in `47d4986`** (the tree generator
 >    now evaluates left then right) and `test_vectorize` checks it in the gate; this line had been left here stale.
 > 4. **Tooling:** O-2 the gate exists and needs a scheduled task set up by the machine's owner; O-3 diagnostics,
->    hover types and go-to-definition work (`--تشخيص_json`, `--عند`), fields/types/completion not yet; O-4 an RTL
+>    hover types, go-to-definition and completion work (`--تشخيص_json`, `--عند`, `--اللي_ينفع`); O-4 an RTL
 >    panel only (not an editor).
 
 ---
@@ -1265,7 +1265,39 @@ judge shown to fail on the old compiler:
 * **ط-١٣** a question whose answer was in the spec: `{٢ + ٢:ع}` prints `٤`, the default is Latin -- now said
   explicitly.
 
-ط-٥ (packages), ط-٦ proper (the front end as a library) and ط-٩ (Mach-O) remain design items or wait for the Mac.
+The second batch (2026-09-22), each also failing on the old compiler:
+
+* **ط-٥** a module inside a dependency resolves its `هات` from **its own package** first, keyed `dep.path` -- the same
+  key the root uses (`هات مترجم.مصدر`), so one file loads once and its types are one type. Before, `هات مصدر` inside
+  the compiler, imported by the editor, looked in the editor's root: "unknown name".
+* **ط-١٦** recovery inside a function: after `ن +` the lexer drops the newline, so the error landed on the next
+  line's `رجّع` and recovery ate it too. An error on a statement-only keyword that starts a line now stops recovery
+  before it; `--عند` answers in the same function as the broken line.
+* **ط-١٧** `--اللي_ينفع line:col`: completion from the compiler -- after `a.b.` the fields and methods (or a module's
+  public items), otherwise everything in scope, one JSON line each with kind, type, prefix and definition.
+* **ط-١٨** comment tokens after a BOM were one character late at the start.
+
+ط-٦ proper (the front end as a library -- it is written against `مكتبة٠`, so it does not build on `مكتبة`) and ط-٩
+(Mach-O) remain; ط-١٩..٢١ (DWARF locals, debug info on Windows, `-O1` line rows) are new.
+
+**A sweep of every suite outside the gate (2026-09-22): 11 red, none of them known.** Three causes, none a
+regression of the day:
+
+* **The harness.** `بمترجم_جاهز` replaced `stage0_build` with a copy of the compiler **for any entry**, so the x64
+  suites that build a tool ran the compiler instead ("unknown command"). Now only the compiler's own entry is
+  copied and tools are built with `$AIN` on `مكتبة٠`. Three suites went green without touching the compiler.
+* **The two overlays** (Linux and WASI) had not followed the library since `&أي مخصص` entered the host surface
+  (`180d825`): the WASI platform had no `ساعة_نانو`, so the compiler **did not build for WASI at all**. The copies
+  now carry `&مخصص` (the frozen `مكتبة٠` has a concrete allocator), and the tests compare after exactly that
+  substitution. The WASI chain on node and the Linux chain are green again.
+* **Imports.** A threads program imported `ws2_32.dll`: the diagnostics pass, which also checks dead functions,
+  still marked the `بره` they call as reachable on Windows -- for stage-0 parity. Since sockets landed every
+  program, "hello" included, loaded ws2_32 at startup. It no longer marks anything: "hello" went from 49 imports
+  across three DLLs to 9 from kernel32.
+
+One more was stale, not broken: `test_x64_selector` insisted 64-bit saturation must be refused, and the backend had
+finished it; it now compares both targets' results at the limits. All of them are in the gate now, with
+`test_packages`.
 
 **And a compiler bug caught on the way -- silently empty method tables.** The ط-٣ test failed on Windows with "OS
 error 998", for a far-away reason: the first coercion to `&أي مخصص` happened inside a dead `لينكس` arm, a call
@@ -1516,7 +1548,7 @@ awake), a scheduled local task that pushes results, or cross-verification of the
 Recommendation: self-hosted runner on this laptop for the nightly fixpoint from M5, GitHub-hosted runners
 for everything else from M8. Decide at M5.
 
-**O-3 — Language server protocol scope.** *(2026-09-17: what this recommendation asked for is done without a separate server: the compiler itself emits `--تشخيص_json` and `--عند line:col` (type and definition for locals, parameters, globals and functions), and VS Code extension 0.3 uses them. Fields, types and completion not yet.)* A full LSP (completion, rename, references) is a project in
+**O-3 — Language server protocol scope.** *(2026-09-17: what this recommendation asked for is done without a separate server: the compiler itself emits `--تشخيص_json` and `--عند line:col` (type and definition for locals, parameters, globals and functions), and VS Code extension 0.3 uses them. 2026-09-22: completion too -- `--اللي_ينفع line:col` lists fields and methods after a dot, and everything in scope otherwise.)* A full LSP (completion, rename, references) is a project in
 itself. Recommendation: at M6 ship only diagnostics, hover types and go-to-definition, reusing the
 compiler's own front end in a `--خدمة` mode rather than writing a second parser. Decide at M6.
 
