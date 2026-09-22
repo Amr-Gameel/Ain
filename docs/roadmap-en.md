@@ -1340,7 +1340,9 @@ tonight; Linux x64 was skipped because `ainbox` does not answer.
 at exactly one place -- M17 made `__ain_memcpy/memset/memcmp/memeq` word-wise and then alignment-checked in stage 1,
 while stage 0 still emitted the byte loops, so all six configurations differed at byte 676 by 208 bytes. The four
 routines were ported to stage 0 instruction for instruction; the suite is 23/23 and in the gate, and a fresh-host
-bootstrap (stage 0 → compiler → compiler) reaches the same bytes as before. **Nothing known is red outside the gate.**
+bootstrap (stage 0 → compiler → compiler) reaches the same bytes as before. **Nothing known is red outside the gate:** a
+second sweep of all 65 non-gated suites is 65/65, and **gate 45 (`e29e4f6`) passed all 61 stages with none skipped** --
+`ainbox` answered again, and Linux x64 built and ran 199 programs the same as arm64, 0 different.
 
 **And a compiler bug caught on the way -- silently empty method tables.** The ط-٣ test failed on Windows with "OS
 error 998", for a far-away reason: the first coercion to `&أي مخصص` happened inside a dead `لينكس` arm, a call
