@@ -1333,6 +1333,9 @@ QEMU sits above 0x80000000 -- so an address became negative and the range check 
 why only one row saw it). Pointer-to-integer conversions now go through `uintptr_t`; the RV32 C row agrees on 116
 programs with zero differences, and `test_c32_corpus` joined the gate.
 
+**Gate 44 over all of it (2026-09-22, `7328ec7`): 59 stages passed**, including the thirteen suites that joined
+tonight; Linux x64 was skipped because `ainbox` does not answer.
+
 **Still red outside the gate:** `test_stage1_runtime`, which compares stage 1's runtime bytes with stage 0's; they
 drifted long ago, and it needs re-basing rather than a fix.
 
