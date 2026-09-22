@@ -468,30 +468,25 @@ class X64Selector(unittest.TestCase):
         with open(image, "rb") as handle:
             self.assertEqual(pe_inspect.parse_pe(handle.read()).machine_name, "AMD64")
 
-    # -- what the slice does not cover refuses, loudly --------------------- #
+    # -- the last construct on the refusal list is ported ------------------ #
 
-    def test_an_unported_construct_refuses_on_x64_instead_of_miscompiling(self) -> None:
-        """Saturating arithmetic at 64 bits is not ported yet; it must refuse.
-
-        The seam turns every un-ported emission into a loud refusal, so no image
-        is written -- rather than one with arm64 instructions in a x64 section.
-        Narrower saturating widths *are* ported -- 64 is the width that still
-        falls off the end -- so the program below picks ص٦٤ deliberately.
-        Retarget this whenever the named construct gets ported: pick anything
-        still on the refusal list (saturating at 64 bits, print padding,
-        non-decimal or Arabic-numeral formatting, union comparison, rotating at
-        a width other than 32/64).
-        """
-        source = ("دالة ابدأ(): ص٣٢ {\n    حط أ: ص٦٤ = ٧\n"
-                  "    حط ب: ص٦٤ = ٥\n    رجّع (أ +| ب) زي ص٣٢\n}\n")
-        rc, image, err = self._compile(source, "x64", "satwide")
-        self.assertNotEqual(rc, 0, "x64 قبل برنامج لسه مش متغطّى")
-        self.assertIsNone(image, "x64 كتب صورة لبرنامج المفروض يترفض")
-        self.assertIn("x64", err, "الرفض المفروض يقول السبب: %r" % err)
-        # The same program on arm64 builds fine -- it is the target that is
-        # unfinished, not the program.
-        rc_a, img_a, err_a = self._compile(source, "arm64", "satwide")
-        self.assertEqual(rc_a, 0, "arm64 برضه رفض البرنامج: %s" % err_a)
+    def test_saturating_at_64_bits_is_ported_and_agrees_with_arm64(self) -> None:
+        """التشبّع على ٦٤ بت كان آخر حاجة في قايمة الرفض (والاختبار ده كان «لازم يرفض»)؛ الخلفية
+        x64 كملت، فالاختبار بقى بيقارن الناتج: الجمع العادي، والتشبّع فوق وتحت، على الهدفين."""
+        source = ("دالة ابدأ(): ص٣٢ {\n"
+                  "    حط أ: ص٦٤ = ٧\n    حط ب: ص٦٤ = ٥\n"
+                  "    حط كبير: ص٦٤ = ٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٠\n    حط صغير: ص٦٤ = -كبير\n"
+                  "    حط ن: ص٣٢ = (أ +| ب) زي ص٣٢\n"
+                  "    لو كبير +| ١٠ == ٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٧ { ن += ١٠ }\n"
+                  "    لو صغير -| ١٠ == -٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٧ - ١ { ن += ٢٠ }\n"
+                  "    رجّع ن\n}\n")
+        codes = []
+        for target in ("x64", "arm64"):
+            rc, image, err = self._compile(source, target, "satwide")
+            self.assertEqual(rc, 0, err)
+            assert image
+            codes.append(self._run(image))
+        self.assertEqual(codes, [42, 42])
 
 
 if __name__ == "__main__":
