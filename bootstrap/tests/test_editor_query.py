@@ -144,6 +144,18 @@ class EditorQuery(unittest.TestCase):
         self.assertEqual(got, [span("/// دالة", "///"), span("// تعليق", "//"),
                                span("/* جوه /* متداخل */ */", "/*"), span("//! آخر", "//!")])
 
+    def test_comment_tokens_after_a_bom(self) -> None:
+        """ط-١٨: بعد الـBOM أول التعليق كان بيعدّه وآخره لأ (``تعليق 11 14`` والصح ``10 14``)."""
+        assert self._tmp
+        file = os.path.join(self._tmp.name, "علامة.عين")
+        with open(file, "wb") as handle:
+            handle.write(b"\xef\xbb\xbf" + "خلي س = ١ // ت\n".encode("utf-8"))
+        done = subprocess.run([self._exe, "افحص", "علامة.عين", "--اطبع_الرموز"],
+                              capture_output=True, cwd=self._tmp.name, timeout=120)
+        lines = [l.split("\t")[:3] for l in done.stdout.decode("utf-8").splitlines()]
+        self.assertIn(["خلي", "0", "3"], lines)
+        self.assertIn(["تعليق", "10", "14"], lines)
+
     def test_query_diagnostics_are_json(self) -> None:
         """مع ``--عند`` التشخيصات بتطلع JSON كمان (على مجرى الأغلاط)، مش نص."""
         assert self._tmp
