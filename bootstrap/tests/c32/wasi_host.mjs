@@ -175,6 +175,12 @@ const wasi = {
     try { fs.unlinkSync(p); } catch (e) { return errno(e); }
     return E.SUCCESS;
   },
+  // الساعة الرتيبة (١) والحقيقية (٠) بالنانوثانية؛ `--وقّت` في المترجم بيستعملها.
+  clock_time_get(id, precision, timePtr) {
+    const ns = id === 0 ? BigInt(Date.now()) * 1000000n : process.hrtime.bigint();
+    dv().setBigUint64(timePtr, ns, true);
+    return E.SUCCESS;
+  },
   proc_exit(code) { throw new Exit(code); },
 };
 

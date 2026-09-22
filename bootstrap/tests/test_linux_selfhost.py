@@ -56,7 +56,6 @@ match their originals.
 
 from __future__ import annotations
 
-import filecmp
 import io
 import os
 import shutil
@@ -89,15 +88,21 @@ CLANG_LINUX = ["-O2", "-nostdlib", "-static", "-ffreestanding", "-fno-builtin",
                "-fno-sanitize=undefined", "-fuse-ld=lld", "-w"]
 
 
+def for_library0(text: str) -> str:
+    """النسخة زي ما التراكب بيشيلها: `مكتبة٠` المتجمّدة فيها `مخصص` نوع مش صفة، فـ`&أي مخصص` بتبقى `&مخصص`."""
+    return text.replace("&أي مخصص", "&مخصص")
+
+
 class OverlayCopies(unittest.TestCase):
-    """M-8: التراكب فيه سطح خاص بيه وبدايل مطابقة بالبايت لنسخ المكتبة."""
+    """M-8: التراكب فيه سطح خاص بيه وبدايل مطابقة لنسخ المكتبة (بعد `for_library0`)."""
 
     def test_the_overlay_linux_modules_match_the_library(self) -> None:
         for name in ("لينكس.عين", "لينكس_arm64.عين", "لينكس_x64.عين", "نواة_لينكس.عين"):
-            original = os.path.join(LIBRARY, "نظام", name)
-            copy = os.path.join(OVERLAY, "مكتبة", "نظام", name)
-            self.assertTrue(filecmp.cmp(original, copy, shallow=False),
-                            "نسخة التراكب من %s اتفرقت عن المكتبة" % name)
+            with open(os.path.join(LIBRARY, "نظام", name), encoding="utf-8") as handle:
+                original = for_library0(handle.read())
+            with open(os.path.join(OVERLAY, "مكتبة", "نظام", name), encoding="utf-8") as handle:
+                copy = handle.read()
+            self.assertTrue(copy == original, "نسخة التراكب من %s اتفرقت عن المكتبة" % name)
 
     @staticmethod
     def _surface_elements(path: str) -> "list[str]":
@@ -109,7 +114,7 @@ class OverlayCopies(unittest.TestCase):
         return body
 
     def test_the_overlay_surface_has_the_shipped_elements(self) -> None:
-        shipped = self._surface_elements(os.path.join(LIBRARY, "نظام", "مضيف.عين"))
+        shipped = [for_library0(e) for e in self._surface_elements(os.path.join(LIBRARY, "نظام", "مضيف.عين"))]
         overlay = self._surface_elements(os.path.join(OVERLAY, "مكتبة", "نظام", "مضيف.عين"))
         self.assertEqual(overlay, shipped)
         with open(os.path.join(OVERLAY, "مكتبة", "نظام", "مضيف.عين"), encoding="utf-8") as handle:

@@ -12,6 +12,7 @@ Defender بيحجز صور المرحلة صفر أحيانا (إنذار كاذ
 import importlib
 import os
 import shutil
+import subprocess
 import sys
 import unittest
 
@@ -23,9 +24,21 @@ sys.path.insert(0, os.path.dirname(TESTS))
 import test_spec_samples  # noqa: E402
 
 
-def copy_ain(entry, out):
-    shutil.copyfile(os.environ["AIN"], out)
-    return True, ""
+COMPILER_ENTRY = os.path.normcase(os.path.join(os.path.dirname(os.path.dirname(TESTS)), "مترجم", "عين.عين"))
+# مكتبة المرحلة صفر: الأدوات مكتوبة عليها، زي ما `stage0_build` كانت بتبنيها.
+LIBRARY = os.path.join(os.path.dirname(TESTS), "مكتبة٠")
+
+
+def copy_ain(entry, out, *_args, **_kwargs):
+    """المترجم نفسه: نسخة من `$AIN`. أي برنامج تاني (أداة الحزمة — مشفّر، كاتب صور…): `$AIN` بيبنيه.
+    قبل كده النسخة كانت بتترجع لأي مدخل، فحزم x64 كانت بتشغّل المترجم مكان أداتها («أمر مش معروف»)."""
+    if os.path.normcase(os.path.abspath(entry)) == COMPILER_ENTRY:
+        shutil.copyfile(os.environ["AIN"], out)
+        return True, ""
+    done = subprocess.run([os.environ["AIN"], "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out],
+                          capture_output=True, timeout=1200)
+    text = (done.stdout + done.stderr).decode("utf-8", "replace")
+    return done.returncode == 0 and os.path.exists(out), text
 
 
 def about_stage0(test_id: str) -> bool:

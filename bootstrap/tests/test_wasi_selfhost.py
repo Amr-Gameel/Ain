@@ -32,7 +32,6 @@ What is checked
 
 from __future__ import annotations
 
-import filecmp
 import os
 import shutil
 import subprocess
@@ -59,11 +58,18 @@ TIMEOUT = 1800.0
 HELLO = 'دالة ابدأ() {\n    اطبع("أهلا من مترجم عين شغال على واسي {٦ * ٧}")\n}\n'
 
 
+def for_library0(text: str) -> str:
+    """النسخة زي ما التراكب بيشيلها: `مكتبة٠` المتجمّدة فيها `مخصص` نوع مش صفة، فـ`&أي مخصص` بتبقى `&مخصص`."""
+    return text.replace("&أي مخصص", "&مخصص")
+
+
 class OverlayCopies(unittest.TestCase):
     def test_the_alternative_matches_the_library(self) -> None:
-        self.assertTrue(filecmp.cmp(os.path.join(LIBRARY, "نظام", "واسي.عين"),
-                                    os.path.join(OVERLAY, "مكتبة", "نظام", "واسي.عين"), shallow=False),
-                        "نسخة التراكب من واسي.عين اتفرقت عن المكتبة")
+        with open(os.path.join(LIBRARY, "نظام", "واسي.عين"), encoding="utf-8") as handle:
+            shipped = for_library0(handle.read())
+        with open(os.path.join(OVERLAY, "مكتبة", "نظام", "واسي.عين"), encoding="utf-8") as handle:
+            overlay = handle.read()
+        self.assertTrue(overlay == shipped, "نسخة التراكب من واسي.عين اتفرقت عن المكتبة")
 
     @staticmethod
     def _surface_elements(path: str) -> "list[str]":
@@ -73,7 +79,7 @@ class OverlayCopies(unittest.TestCase):
                 if ln.strip() and not ln.lstrip().startswith("//") and "هات" not in ln]
 
     def test_the_surface_is_the_shipped_one_with_one_selector(self) -> None:
-        shipped = self._surface_elements(os.path.join(LIBRARY, "نظام", "مضيف.عين"))
+        shipped = [for_library0(e) for e in self._surface_elements(os.path.join(LIBRARY, "نظام", "مضيف.عين"))]
         overlay = self._surface_elements(os.path.join(OVERLAY, "مكتبة", "نظام", "مضيف.عين"))
         self.assertEqual(overlay, shipped)
         with open(os.path.join(OVERLAY, "مكتبة", "نظام", "مضيف.عين"), encoding="utf-8") as handle:
