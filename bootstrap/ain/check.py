@@ -3654,7 +3654,8 @@ class Body:
         if isinstance(node, ast.Unary) and node.op is ast.UnaryOp.DEREF:
             ty = node.operand.ty
             if isinstance(ty, (types.RefType, types.PointerType)):
-                return not ty.is_const, "*", node.span, ""
+                # Named like stage 1 does: «*ع», not a bare «*».
+                return not ty.is_const, "*" + self._place_name(node.operand, ""), node.span, ""
             # the operand is already broken; one diagnostic is enough
             return True, "*", node.span, ""
         if isinstance(node, ast.Field):
@@ -3667,12 +3668,21 @@ class Body:
             return self.mutability(node.base)
         if isinstance(node, ast.Index):
             base_ty = node.base.ty
+            # Named after the indexed binding like stage 1 («ش»), «العنصر» when it has no name.
             if isinstance(base_ty, (types.SliceType, types.PointerType)):
-                return not base_ty.is_const, "العنصر", node.span, ""
+                return not base_ty.is_const, self._place_name(node.base, "العنصر"), node.span, ""
             if isinstance(base_ty, types.RefType):
-                return not base_ty.is_const, "العنصر", node.span, ""
+                return not base_ty.is_const, self._place_name(node.base, "العنصر"), node.span, ""
             return self.mutability(node.base)
         return False, "", None, ""
+
+    def _place_name(self, node: ast.Expr, fallback: str) -> str:
+        """The name a mutability message quotes for a place reached through ``node``."""
+        while isinstance(node, ast.Paren):
+            node = node.inner
+        if isinstance(node, ast.Ident):
+            return self.c.spelling(node.name, node.span)
+        return fallback
 
     def _owns_global(self, var: GlobalVar) -> bool:
         """``عام(قراءة)`` globals are writable only inside the declaring module."""

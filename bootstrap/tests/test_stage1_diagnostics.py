@@ -79,11 +79,16 @@ TIMEOUT = 300.0
 #: ``مترجم/اختبارات/هدف/`` are M11 target programs (``مكتبة/هدف.عين``, ``@مدمج``
 #: constants with no value, target branches): stage 0 has none of it.  Their runner
 #: is ``test_target.py``, which builds each one per target.
+#: ``مترجم/اختبارات/نواة/`` are QEMU kernels (``@تجميع("""…""")``, naked functions with
+#: parameters, ``--خام``): stage 0 rejects ``"""…"""`` on line one, so the first
+#: difference was always "stage 0 refuses the subset".  Their runner is
+#: ``test_kernel_qemu.py``, which boots each one.
 SKIP_DIRS = {
     "لقيمات", "صفات", "إغلاقات", "كسور", "كائنات", "أزواج",
     "اتحادات", "تصدير", "وسائط",
     "مخصص", "تنسيق", "نصوص", "ربط", "اشتقاق", "استنتاج",
     "مكرّرات", "اختبر", "حواجز", "تجميع", "بدون_نظام", "هدف", "مستقبل_ثابت", "ذرّيات", "علامات", "خيوط", "لوحات", "متجهات", "اصطلاح",
+    "نواة",
 }
 
 #: A floor under the exact assertion, so a shrunken corpus cannot pass silently.
