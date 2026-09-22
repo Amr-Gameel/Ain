@@ -1277,8 +1277,21 @@ The second batch (2026-09-22), each also failing on the old compiler:
   public items), otherwise everything in scope, one JSON line each with kind, type, prefix and definition.
 * **ط-١٨** comment tokens after a BOM were one character late at the start.
 
-ط-٦ proper (the front end as a library -- it is written against `مكتبة٠`, so it does not build on `مكتبة`) and ط-٩
-(Mach-O) remain; ط-١٩..٢١ (DWARF locals, debug info on Windows, `-O1` line rows) are new.
+* **ط-٦** the front end as a library: the lexer, parser and checker now build **and run** on `مكتبة` too. Nothing in
+  the logic changed -- the name `أي_مخصص` exists in `ذاكرة.عين` in both libraries (the concrete allocator in
+  `مكتبة٠`, `&أي مخصص` in `مكتبة`), the lexer stopped using `@…_بفيض` (a struct in one library, a pair in the other),
+  and two modules split with `رموز.اقسم_عند`. The judge is a package that depends on the compiler's folder and lexes
+  and parses a broken file in the same process. The driver is not part of it.
+* **ط-١٩** parameters and locals in DWARF (`DW_TAG_formal_parameter`/`DW_TAG_variable`, names as written, base and
+  pointer types, `DW_OP_breg31` from `sp`) -- `info args`/`info locals` in gdb. Without optimisation only: at `-O1`
+  the value may live in a register, and a wrong location is worse than none.
+* **ط-٢١** `-O1` line rows: the low-IR selectors record a row wherever the source node changes, so rows go only
+  with the code the optimiser removed, and gdb stops on a line inside an optimised function.
+* **ط-٢٠** DWARF in PE images, MinGW-style: the four sections appended after the last one once the image is linked
+  (long names through the COFF string table, addresses at the preferred base with no relocation). lldb stops, steps
+  and reads locals on Windows; llvm-dwarfdump verifies arm64 and x64; without the flag the image is unchanged.
+
+ط-٩ (Mach-O) remains, waiting for the Mac.
 
 **A sweep of every suite outside the gate (2026-09-22): 11 red, none of them known.** Three causes, none a
 regression of the day:
