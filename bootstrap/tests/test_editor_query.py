@@ -123,6 +123,41 @@ class EditorQuery(unittest.TestCase):
                                capture_output=True, cwd=self._tmp.name, timeout=120)
         self.assertNotIn("type mismatch", plain.stderr.decode("utf-8", "replace"))
 
+    def test_token_stream_has_comments(self) -> None:
+        """``--اطبع_الرموز`` بيطلّع التعليقات كرموز ``تعليق`` بعلامتها — المحرر كان بيستنتجها من الفجوات.
+
+        المدايات بالحروف زي باقي الرموز، و``//`` جوه نص مش تعليق.
+        """
+        assert self._tmp
+        source = ('/// دالة\nدالة ابدأ() { // تعليق\n    /* جوه /* متداخل */ */ اطبع("http://x") //! آخر\n}\n')
+        file = os.path.join(self._tmp.name, "رموز.عين")
+        with open(file, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source)
+        done = subprocess.run([self._exe, "افحص", "رموز.عين", "--اطبع_الرموز"],
+                              capture_output=True, cwd=self._tmp.name, timeout=120)
+        got = [tuple(l.split("\t")) for l in done.stdout.decode("utf-8").splitlines() if l.startswith("تعليق\t")]
+
+        def span(text: str, mark: str) -> tuple:
+            a = source.index(text)
+            return ("تعليق", str(a), str(a + len(text)), mark)
+
+        self.assertEqual(got, [span("/// دالة", "///"), span("// تعليق", "//"),
+                               span("/* جوه /* متداخل */ */", "/*"), span("//! آخر", "//!")])
+
+    def test_query_diagnostics_are_json(self) -> None:
+        """مع ``--عند`` التشخيصات بتطلع JSON كمان (على مجرى الأغلاط)، مش نص."""
+        assert self._tmp
+        broken = PROGRAM.replace('اطبع("{ك}")', 'خلي غلط_هنا: نص = ك')
+        file = os.path.join(self._tmp.name, "برنامج.عين")
+        with open(file, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(broken)
+        done = subprocess.run([self._exe, "افحص", "برنامج.عين", "--مكتبة", LIBRARY, "--عند", "6:18"],
+                              capture_output=True, cwd=self._tmp.name, timeout=120)
+        err = [l for l in done.stderr.decode("utf-8").splitlines() if l.strip()]
+        self.assertTrue(err, "مفيش تشخيصات")
+        for line in err:
+            self.assertEqual(json.loads(line)["code"], "type-mismatch")
+
     def test_answers_despite_errors(self) -> None:
         broken = PROGRAM.replace('اطبع("{ك}")', 'خلي غلط_هنا: نص = ك')
         r = self.ask(broken, 6, 18)
