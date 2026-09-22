@@ -1312,6 +1312,21 @@ One more was stale, not broken: `test_x64_selector` insisted 64-bit saturation m
 finished it; it now compares both targets' results at the limits. All of them are in the gate now, with
 `test_packages`.
 
+The second half of the sweep found two more, both older than the day. **The compiler no longer linked through C**
+(`test_c_selfhost`): clang turns the overlap-safe copy loop into a call to `memmove`, and under `-nostdlib` only
+`memcpy` and `memset` were defined. `memmove` is defined now -- **weak**, because the first version collided with the
+32-bit test runtime's own (`test_c32_corpus` caught that within the hour). And **an RV32 `--كائن` image hung under
+QEMU**: QEMU recognises the semihosting triple only inside one 4 KiB page, and the padding measured the offset from
+the section's start -- right in a full image, whose section starts on a page, wrong in an object linked after other
+objects. It stopped at 0x80001ffc. The triple now starts on a 16-byte boundary and the object's `.text` is 16-aligned,
+so 12 bytes can never straddle a page wherever they land. `test_dwarf_linux`, `test_dwarf_windows`,
+`test_c_selfhost` and `test_elf32_object` joined the gate.
+
+**Still red outside the gate:** `test_c32_corpus`, RV32 C row, one program -- `خيوط/11_حضّر` traps with an
+overflow in `حضّر` (`مكتبة/خيوط.عين:136`, pointer + length) on 32 bits; the program lists no 32-bit target, but the
+row compares every program arm64 accepts. And `test_stage1_runtime` still compares stage 1's runtime bytes with stage
+0's, which drifted long ago; it needs re-basing, not a fix.
+
 **And a compiler bug caught on the way -- silently empty method tables.** The ط-٣ test failed on Windows with "OS
 error 998", for a far-away reason: the first coercion to `&أي مخصص` happened inside a dead `لينكس` arm, a call
 through a table has no edge, so the table's methods were marked tentative and never reached -- and were emitted
