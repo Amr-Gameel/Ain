@@ -185,7 +185,7 @@ class Stage1Diagnostics(unittest.TestCase):
         )
         return done.returncode, done.stderr.decode("utf-8", "replace")
 
-    def test_messages_match_stage0_over_the_corpus(self) -> None:
+    def test_messages_match_the_python_checker_over_the_corpus(self) -> None:
         """Every message, span, caret and note, on every file, in both stages."""
         if not can_run():
             self.skipTest("running a PE needs a Windows arm64 host")
