@@ -49,8 +49,8 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 >    vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV).
 > 2. **Borrow checker:** a loop using the reference before the mutation in the same body, references stored in a
 >    struct or returned, `شوف`; library containers do not implement `تنضيف`.
-> 3. **x64:** the NaN *payload* (the bits, not the value) differs between the tree generator and the low IR for
->    `+` and `*` — the comparison itself is fixed (it used to say `NaN == NaN`).
+> 3. ~~**x64:** the NaN payload differs between the two generators~~ — **fixed in `47d4986`** (the tree generator
+>    now evaluates left then right) and `test_vectorize` checks it in the gate; this line had been left here stale.
 > 4. **Tooling:** O-2 the gate exists and needs a scheduled task set up by the machine's owner; O-3 diagnostics,
 >    hover types and go-to-definition work (`--تشخيص_json`, `--عند`), fields/types/completion not yet; O-4 an RTL
 >    panel only (not an editor).
@@ -1242,6 +1242,53 @@ and without:
   `wait4` on Linux (environment read from `/proc/self/environ`). The judge
   ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
   depends on no program being installed.
+
+**Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
+per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a
+judge shown to fail on the old compiler:
+
+* **ط-١** `--رسومي`: a Windows image with no black console (the linker knew the subsystem; the flag was missing).
+* **ط-٣** `ملفات.اقرا_كله` reads to EOF: `/proc` files and pipes report size zero.
+* **ط-١٤** the default target is the host: a Linux-built compiler refused `شغّل` without `--هدف`.
+* **ط-١٢** Arabic digits in command-line options (`--عند ٦:١٨`).
+* **ط-١٥ and ط-٨** an error inside `{…}` in a string points at `{{`, and a raw control character in a string is an
+  error.
+* **ط-٢, ط-١٠, ط-٤** `نظام.بيئة`, `نظام.مجلد_مؤقت` and `ملفات.اقرا_مجلد` (sorted by bytes -- the same result on NTFS
+  and ext4), and the `pipe2`/`dup3`/`fcntl`/`ppoll` numbers.
+* **ط-١١** `نظام.شغّل_وامسك` and `نظام.ابدأ_عملية`: stdout and stderr on one pipe, non-blocking, with a timeout, and
+  no console window on Windows.
+* **ط-٧** a warning for `&ده زي *نوعه` in a method with a reference receiver: that is the address of the reference's
+  slot, not the object.
+* **ط-٦ (first step)** the editor's `افحص` goes on to the checker after a parse error (fuzzed on 1287 cut programs:
+  zero crashes), the front end's one mutable global became a field, and the tree's out-of-memory flag is read.
+  Also comment tokens in `--اطبع_الرموز`, and JSON diagnostics with `--عند`.
+* **ط-١٣** a question whose answer was in the spec: `{٢ + ٢:ع}` prints `٤`, the default is Latin -- now said
+  explicitly.
+
+ط-٥ (packages), ط-٦ proper (the front end as a library) and ط-٩ (Mach-O) remain design items or wait for the Mac.
+
+**And a compiler bug caught on the way -- silently empty method tables.** The ط-٣ test failed on Windows with "OS
+error 998", for a far-away reason: the first coercion to `&أي مخصص` happened inside a dead `لينكس` arm, a call
+through a table has no edge, so the table's methods were marked tentative and never reached -- and were emitted
+**with empty bodies**. The live coercion after it called a table of empty functions: `احجز_خام` returned garbage and
+the read wrote to a bad address. No error, no warning, and it could hit any program with `شوف النظام`. The fix: an
+existing table records its edges from every coercion. The judge is a golden with a RISC-V arm dead on every target:
+the old compiler printed "قال 1629485392".
+
+**ق-٢, ق-٧ and ق-٣: `--صيغة عويس` (2026-09-22).** عويس built its programs raw, split them with a tool that
+searched for a magic number, and every program wrote its own symbol table by hand with names packed into 8 bytes.
+Now the compiler writes its format ([صيغة_عويس](../مترجم/صيغة_عويس.عين)): sections **with permissions from each
+section's characteristics**, W^X enforced (a writable+executable section stops the link), a symbol table with
+function names, and a line table instead of DWARF whose address sits in the header slot that used to be "reserved".
+The judge is an independent reader: the program's sections are **byte-identical to `--خام`**, the entry is the raw
+stub's target, and the write-into-code row is at its line. On عويس's own `مرحبا.عين`: `خرّب_نفسه` at
+مرحبا.عين:74 -- the line that faults. On عويس's side: the loader reads 32-byte symbol entries, and the lines from
+the last header slot.
+
+**ق-١١: VMX (2026-09-22).** EL2 on arm64 was already there without anyone saying so (`hvc`, `eret`, `tlbi …e2`, `at
+s1e2…`, and the EL2 registers from the ق-١٩ table). What was missing was the x64 assembler: `vmxon/vmclear/
+vmptrld/vmptrst`, `vmread/vmwrite`, `invept/invvpid`, `vmlaunch/vmresume/vmxoff/vmcall/vmfunc` -- 18 forms byte for
+byte as LLVM. Still open: the `@نداء(مقاطعة)` frame saves `ELR_EL1`, so an EL2 handler is written naked.
 
 **Gate 39 over ق-١٨ and ق-١٩ (2026-09-21).** 36 stages passed, including the two new suites
 (`test_sysregs`, `test_run_timeout`), the kernels, the targets and native 32-bit; Linux x64 was skipped
