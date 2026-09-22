@@ -653,17 +653,40 @@ class Runtime:
 
     # -- memory --------------------------------------------------------------
 
+    # Word-wise (8 bytes) up to the last multiple of eight, then byte by byte -- the same bytes stage 1's
+    # ``بيئة_التشغيل.عين`` emits (M17: byte loops were 57% of an -O1 self-build).  **Alignment is a
+    # requirement, not an optimisation:** under an OS an unaligned 8-byte access works, but in a kernel with the
+    # MMU off all memory is Device memory and it is a Data Abort, so when either side is not 8-aligned the
+    # routine goes byte by byte.  ``_AND_NOT_7`` clears the low three bits: ``n & -8``.
+
+    _AND_NOT_7 = 0xFFFF_FFFF_FFFF_FFF8
+
     def _emit_memcpy(self) -> None:
-        """``__ain_memcpy(dst, src, n) -> dst``; the ranges must not overlap."""
+        """``__ain_memcpy(dst, src, n) -> dst``; the ranges must not overlap.  Touches x9-x11 only."""
         a = self._begin(MEMCPY_SYMBOL)
         done = a.new_label(MEMCPY_SYMBOL + ".done")
+        words = a.new_label(MEMCPY_SYMBOL + ".words")
+        tail = a.new_label(MEMCPY_SYMBOL + ".bytes")
         loop = a.new_label(MEMCPY_SYMBOL + ".loop")
-        a.emit(enc.mov_reg(9, 0))
-        a.cbz(2, done)
+        a.emit(enc.and_imm(9, 2, self._AND_NOT_7))
         _mov(a, 10, 0)
+        a.cbz(9, tail)
+        a.emit(enc.and_imm(11, 0, 7))
+        a.cbnz(11, tail)
+        a.emit(enc.and_imm(11, 1, 7))
+        a.cbnz(11, tail)
+        a.bind(words)
+        a.emit(enc.ldr_reg(11, 1, 10, 8))
+        a.emit(enc.str_reg(11, 0, 10, 8))
+        a.emit(enc.add_imm(10, 10, 8))
+        a.emit(enc.cmp_reg(10, 9))
+        a.b_cond("lo", words)
+        a.bind(tail)
+        a.emit(enc.cmp_reg(10, 2))
+        a.b_cond("hs", done)
         a.bind(loop)
         a.emit(enc.ldr_reg(11, 1, 10, 1))
-        a.emit(enc.str_reg(11, 9, 10, 1))
+        a.emit(enc.str_reg(11, 0, 10, 1))
         a.emit(enc.add_imm(10, 10, 1))
         a.emit(enc.cmp_reg(10, 2))
         a.b_cond("lo", loop)
@@ -671,15 +694,31 @@ class Runtime:
         a.emit(enc.ret())
 
     def _emit_memset(self) -> None:
-        """``__ain_memset(dst, byte, n) -> dst``."""
+        """``__ain_memset(dst, byte, n) -> dst``: the byte repeated in a word (x11), eight at a time."""
         a = self._begin(MEMSET_SYMBOL)
         done = a.new_label(MEMSET_SYMBOL + ".done")
+        words = a.new_label(MEMSET_SYMBOL + ".words")
+        tail = a.new_label(MEMSET_SYMBOL + ".bytes")
         loop = a.new_label(MEMSET_SYMBOL + ".loop")
-        a.emit(enc.mov_reg(9, 0))
-        a.cbz(2, done)
+        a.emit(enc.and_imm(9, 2, self._AND_NOT_7))
         _mov(a, 10, 0)
+        a.cbz(9, tail)
+        a.emit(enc.and_imm(11, 0, 7))
+        a.cbnz(11, tail)
+        a.emit(enc.and_imm(11, 1, 0xFF))
+        _mov(a, 10, 0x0101010101010101)
+        a.emit(enc.mul(11, 11, 10))
+        _mov(a, 10, 0)
+        a.bind(words)
+        a.emit(enc.str_reg(11, 0, 10, 8))
+        a.emit(enc.add_imm(10, 10, 8))
+        a.emit(enc.cmp_reg(10, 9))
+        a.b_cond("lo", words)
+        a.bind(tail)
+        a.emit(enc.cmp_reg(10, 2))
+        a.b_cond("hs", done)
         a.bind(loop)
-        a.emit(enc.str_reg(1, 9, 10, 1))
+        a.emit(enc.str_reg(1, 0, 10, 1))
         a.emit(enc.add_imm(10, 10, 1))
         a.emit(enc.cmp_reg(10, 2))
         a.b_cond("lo", loop)
@@ -689,14 +728,32 @@ class Runtime:
     def _emit_memcmp(self) -> None:
         """``__ain_memcmp(a, b, n)``: 0, else ``a[i] - b[i]`` at the first difference.
 
-        Ruling 41 / Part 7 §6: unsigned bytes subtracted as ``ص٣٢``, so the
-        result is in -255..255 and only its sign is an ordering.
+        Ruling 41 / Part 7 §6: unsigned bytes subtracted as ``ص٣٢``, so the result is in -255..255 and only its
+        sign is an ordering.  Equal words are skipped eight at a time; the first differing word falls through to
+        the byte loop from the same place, so the result is still the first differing byte.
         """
         a = self._begin(MEMCMP_SYMBOL)
         loop = a.new_label(MEMCMP_SYMBOL + ".loop")
         same = a.new_label(MEMCMP_SYMBOL + ".same")
+        words = a.new_label(MEMCMP_SYMBOL + ".words")
+        tail = a.new_label(MEMCMP_SYMBOL + ".bytes")
         a.emit(enc.mov_reg(9, 0))
         _mov(a, 10, 0)
+        a.emit(enc.and_imm(13, 2, self._AND_NOT_7))
+        a.cbz(13, tail)
+        a.emit(enc.and_imm(14, 9, 7))
+        a.cbnz(14, tail)
+        a.emit(enc.and_imm(14, 1, 7))
+        a.cbnz(14, tail)
+        a.bind(words)
+        a.emit(enc.ldr_reg(11, 9, 10, 8))
+        a.emit(enc.ldr_reg(12, 1, 10, 8))
+        a.emit(enc.cmp_reg(11, 12))
+        a.b_cond("ne", tail)
+        a.emit(enc.add_imm(10, 10, 8))
+        a.emit(enc.cmp_reg(10, 13))
+        a.b_cond("lo", words)
+        a.bind(tail)
         a.bind(loop)
         a.emit(enc.cmp_reg(10, 2))
         a.b_cond("hs", same)
@@ -713,12 +770,30 @@ class Runtime:
         a.emit(enc.ret())
 
     def _emit_memeq(self) -> None:
-        """``__ain_memeq(a, b, n) -> 1`` when the ranges are equal, else 0."""
+        """``__ain_memeq(a, b, n) -> 1`` when the ranges are equal, else 0 -- words first, then bytes."""
         a = self._begin(MEMEQ_SYMBOL)
         loop = a.new_label(MEMEQ_SYMBOL + ".loop")
         same = a.new_label(MEMEQ_SYMBOL + ".same")
+        diff = a.new_label(MEMEQ_SYMBOL + ".diff")
+        words = a.new_label(MEMEQ_SYMBOL + ".words")
+        tail = a.new_label(MEMEQ_SYMBOL + ".bytes")
         a.emit(enc.mov_reg(9, 0))
         _mov(a, 10, 0)
+        a.emit(enc.and_imm(13, 2, self._AND_NOT_7))
+        a.cbz(13, tail)
+        a.emit(enc.and_imm(14, 9, 7))
+        a.cbnz(14, tail)
+        a.emit(enc.and_imm(14, 1, 7))
+        a.cbnz(14, tail)
+        a.bind(words)
+        a.emit(enc.ldr_reg(11, 9, 10, 8))
+        a.emit(enc.ldr_reg(12, 1, 10, 8))
+        a.emit(enc.cmp_reg(11, 12))
+        a.b_cond("ne", diff)
+        a.emit(enc.add_imm(10, 10, 8))
+        a.emit(enc.cmp_reg(10, 13))
+        a.b_cond("lo", words)
+        a.bind(tail)
         a.bind(loop)
         a.emit(enc.cmp_reg(10, 2))
         a.b_cond("hs", same)
@@ -727,6 +802,7 @@ class Runtime:
         a.emit(enc.add_imm(10, 10, 1))
         a.emit(enc.cmp_reg(11, 12, is64=False))
         a.b_cond("eq", loop)
+        a.bind(diff)
         _mov(a, 0, 0)
         a.emit(enc.ret())
         a.bind(same)

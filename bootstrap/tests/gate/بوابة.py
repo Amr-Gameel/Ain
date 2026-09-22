@@ -311,6 +311,7 @@ GOLDEN_SUITES = (
     "test_stage1_disasm", "test_objdump_agreement", "test_packages", "test_x64_encoder", "test_x64_image",
     "test_x64_runtime", "test_wasi_selfhost", "test_linux_selfhost", "test_x64_selector", "test_host_threads",
     "test_dwarf_linux", "test_dwarf_windows", "test_c_selfhost", "test_elf32_object", "test_c32_corpus",
+    "test_stage1_runtime",
 )
 
 
