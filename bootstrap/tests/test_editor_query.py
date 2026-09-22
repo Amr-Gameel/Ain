@@ -106,6 +106,14 @@ class EditorQuery(unittest.TestCase):
         self.assertTrue(r["found"], r)
         self.assertEqual((r["kind"], r["name"]), ("محلي", "ن"))
 
+    def test_answers_in_the_same_function_as_the_broken_line(self) -> None:
+        """ط-١٦: السطر المكسور في **نفس** الدالة. «ن +» بيعدّي آخر السطر، والغلطة بتطلع عند «رجّع»
+        اللي بعدها؛ التعافي كان بياكل «رجّع ن» كمان، فالاستعلام يقول مفيش والمدقق يشتكي من آخر الدالة."""
+        broken = "دالة ابدأ(): ص٣٢ {\n    خلي ن: ص٣٢ = ٣\n    خلي م = ن +\n    رجّع ن\n}\n"
+        r = self.ask(broken, 4, 10)
+        self.assertTrue(r["found"], r)
+        self.assertEqual((r["kind"], r["name"], r["type"]), ("محلي", "ن", "ص٣٢"))
+
     def test_json_diagnostics_include_type_errors_after_a_parse_error(self) -> None:
         assert self._tmp
         source = ('دالة ابدأ() {\n    خلي س: نص = ٥\n    خلي ك = (\n}\n')
