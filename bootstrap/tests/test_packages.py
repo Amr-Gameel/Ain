@@ -216,6 +216,38 @@ class Packages(unittest.TestCase):
         done = self.ain("افحص", os.path.join(app, "فحص.عين"), "--مكتبة", LIBRARY)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-3000:])
 
+    def test_a_dependency_folder_from_the_command_line_or_the_environment(self) -> None:
+        """ط-٢٢ (محرر عين): حَكَم المحرر بيبني على نسخة `git archive` في مجلد مؤقت، فالمسار اللي في `عين.حزمة`
+        غلط هناك. `--اعتمادية اسم=مجلد` (أو `عين_اعتماديات=اسم=مجلد;…`) بيكسب على المانيفست والقفل — ومن غيره
+        البناء بيقع لأن المسار المكتوب مش موجود."""
+        assert self._tmp
+        app = os.path.join(self._tmp.name, "ط٢٢", "محرر")
+        write(os.path.join(app, "عين.حزمة"), 'الاسم = "محرر"\nاعتمادية مترجم = "مسار ../مش_هنا/مترجم"\n')
+        write(os.path.join(app, "ابدأ.عين"),
+              "هات نظام\nهات مترجم.مصدر\nهات مترجم.تشخيص\nهات مترجم.محلل_لفظي\n\n"
+              "دالة ابدأ() {\n"
+              "    حط مخ = نظام.مخصص_عام {}\n"
+              '    حط ملف = مصدر.ملف_مصدر.جديد("ت.عين"، "خلي س = ١"، ٠، "ت"، &مخ) والا { رجّع }\n'
+              "    حط كيس = تشخيص.كيس_تشخيصات.جديد(&مخ)\n"
+              "    خلي رموزه = محلل_لفظي.حلل(&ملف، &كيس، &مخ) والا { رجّع }\n"
+              '    اطبع("{رموزه.عدد()}")\n'
+              "}\n")
+        exe = os.path.join(self._tmp.name, "ط٢٢.exe")
+        entry = os.path.join(app, "ابدأ.عين")
+        compiler = os.path.join(PROJECT, "مترجم")
+        done = self.ain("ابني", entry, "--مكتبة", LIBRARY, "--ناتج", exe)
+        self.assertNotEqual(done.returncode, 0, "المسار المكتوب غلط والبناء عدّى؟")
+        done = self.ain("ابني", entry, "--مكتبة", LIBRARY, "--اعتمادية", "مترجم=" + compiler, "--ناتج", exe)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-3000:])
+        ran = subprocess.run([exe], capture_output=True, timeout=60).stdout.decode("utf-8").strip()
+        self.assertEqual(ran, "5")
+        os.remove(exe)
+        assert self._exe
+        env = dict(os.environ, **{"عين_اعتماديات": "غيرها=C:/x;مترجم=" + compiler})
+        done = subprocess.run([self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", exe],
+                              capture_output=True, timeout=600, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-3000:])
+
 
 if __name__ == "__main__":
     unittest.main()
