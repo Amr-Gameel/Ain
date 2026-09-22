@@ -206,7 +206,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
         <span class="badge on">wasm32: المترجم بيبني نفسه في المتصفح</span>
         <span class="badge on">لوحات: RV32 وThumb-2 وCortex-M0 أصلي</span>
         <span class="badge on">نواة arm64 على QEMU</span>
-        <span class="badge">ماك: ٢٢ سبتمبر</span>
+        <span class="badge">ماك: من طريق سي</span>
       </div>
     </div>
 
@@ -815,7 +815,7 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
     </div>
     <div class="mile">
       <div class="mile-id">M9</div>
-      <div class="mile-b"><div class="mile-t">لينكس وماك</div><div class="mile-d">لينكس خلص، و<b>الحَكَم نواة حقيقية</b>: المدوّنة بتتبني <span class="lat">ELF</span> ثابت على طول لـarm64 وx86-64 (مقطع لكل قسم، ونداءات نظام من غير <span class="lat">libc</span>)، وبتتشغّل تحت WSL وعلى صندوق x86-64 حقيقي، وبتطلّع نفس خرج ويندوز بالبايت. ومن غير ترجمة شرطية في اللغة: المدقق بيربط <span class="lat">نظام.مضيف</span> بويندوز أو لينكس حسب الهدف. و<b>المترجم نفسه شغال على لينكس</b> وبيبني نفسه لنقطة ثابتة — حتى في حاوية <span class="lat">x86-64</span> فيها ٥١٢ ميجا، بعد ما ذروة ذاكرته نزلت من ١٫٢ جيجا لـ٣١١ ميجا — وطريق الإقلاع من سي اتثبت هناك: clang بيبنيه، والناتج بيبني المترجم مطابق بالبايت. ومعلومات <span class="lat">DWARF</span> اتكتبت جنب قرّائها — <span class="lat">gdb</span> بيقف على سطر عين ويمشي على المكدس بالأسامي والسطور. وماك مستني عتاده (سبتمبر ٢٠٢٦): صيغة تتكتب من غير حاجة تقراها بتطلع غلط في سكات.</div></div>
+      <div class="mile-b"><div class="mile-t">لينكس وماك</div><div class="mile-d">لينكس خلص، و<b>الحَكَم نواة حقيقية</b>: المدوّنة بتتبني <span class="lat">ELF</span> ثابت على طول لـarm64 وx86-64 (مقطع لكل قسم، ونداءات نظام من غير <span class="lat">libc</span>)، وبتتشغّل تحت WSL وعلى صندوق x86-64 حقيقي، وبتطلّع نفس خرج ويندوز بالبايت. ومن غير ترجمة شرطية في اللغة: المدقق بيربط <span class="lat">نظام.مضيف</span> بويندوز أو لينكس حسب الهدف. و<b>المترجم نفسه شغال على لينكس</b> وبيبني نفسه لنقطة ثابتة — حتى في حاوية <span class="lat">x86-64</span> فيها ٥١٢ ميجا، بعد ما ذروة ذاكرته نزلت من ١٫٢ جيجا لـ٣١١ ميجا — وطريق الإقلاع من سي اتثبت هناك: clang بيبنيه، والناتج بيبني المترجم مطابق بالبايت. ومعلومات <span class="lat">DWARF</span> اتكتبت جنب قرّائها — <span class="lat">gdb</span> بيقف على سطر عين ويمشي على المكدس بالأسامي والسطور. و<b>٢٠٢٦-٠٩-٢٣ ماك</b>: المترجم بيقلع على الماك من المصدر لوحده — محمّل صغير بيشغّل صورة المرحلة صفر أصلي — وبيتبني من خلال بديل <span class="lat">libSystem</span> لسطح المضيف لـ<span class="lat">Mach-O</span> بيوصل لنقطة ثابتة، ومرجعيات الخيوط بتعدّي أصلي. الجاي كاتب <span class="lat">Mach-O</span> بتوقيعه، عشان الحلقة على الماك تبقى عين كلها.</div></div>
       <div class="mile-e">لينكس خلص</div>
     </div>
     <div class="mile is-done">
@@ -876,7 +876,7 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
     </div>
   </div>
 
-  <p class="note" style="margin-top:18px; max-width:var(--measure)">المراحل الجاية مرتّبة بترتيب الشغل مش بالرقم، وكل خطوة بتتحكم على الجهاز ده قبل اللي بعدها. وماك في M9 مستني عتاده (٢٢ سبتمبر ٢٠٢٦). الخطط التلاتة في <span class="lat">مترجم/خطة-الهدف.md</span> و<span class="lat">خطة-الخيوط.md</span> و<span class="lat">خطة-اللوحات.md</span>، وكل واحدة اتراجعت مراجعة معادية واتصلّحت قبل ما تتسجّل.</p>
+  <p class="note" style="margin-top:18px; max-width:var(--measure)">المراحل الجاية مرتّبة بترتيب الشغل مش بالرقم، وكل خطوة بتتحكم على الجهاز ده قبل اللي بعدها. وماك في M9 وصل وطريق سي عليه خلص، والجاي كاتب <span class="lat">Mach-O</span> (<span class="lat">مترجم/خطة-ماك.md</span>). الخطط التلاتة في <span class="lat">مترجم/خطة-الهدف.md</span> و<span class="lat">خطة-الخيوط.md</span> و<span class="lat">خطة-اللوحات.md</span>، وكل واحدة اتراجعت مراجعة معادية واتصلّحت قبل ما تتسجّل.</p>
 
   <h3 class="plan-head">نفس المصدر على كل هدف</h3>
   <div class="snip">

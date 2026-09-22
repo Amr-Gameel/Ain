@@ -42,8 +42,13 @@ HELLO = os.path.join(PROJECT, "examples", "أهلا.عين")
 FREESTANDING = os.path.join(PROJECT, "مترجم", "اختبارات", "بدون_نظام", "01_نواة_بتنام.عين")
 BUILD_TIMEOUT = 600.0
 
-BUILT_IN = ["arm64", "x64", "لينكس-arm64", "لينكس-x64", "سي", "سي-لينكس-arm64", "سي-لينكس-x64", "واسم٣٢"]
+BUILT_IN = ["arm64", "x64", "لينكس-arm64", "لينكس-x64", "سي", "سي-لينكس-arm64", "سي-لينكس-x64", "سي-ماك-arm64",
+            "واسم٣٢"]
 
+
+#: طريق سي لماك (خطة-ماك.md): من غير `-nostdlib` — `libSystem` هي العقد هناك. والمكدس ٦٤ ميجا زي
+#: `STACK_COMMIT` على ويندوز، لإن المترجم بيتعمّق.
+CLANG_MAC = ["-O1", "-w", "-fno-sanitize=undefined", "-Wl,-stack_size,0x4000000"]
 
 _SHARED: "dict[str, object]" = {}
 
@@ -408,6 +413,19 @@ class TargetGoldens(_Compiler):
         finally:
             os.remove(image)
 
+    def _run_c_mac(self, source: str) -> "tuple[int, str] | None":
+        """سي لماك arm64 بـclang الجهاز، وبعدين تشغيل أصلي. «مفيش» لو مش على ماك أو مفيش clang."""
+        import shutil
+        clang = shutil.which("clang")
+        if sys.platform != "darwin" or not clang:
+            return None
+        exe = source + ".mac"
+        done = subprocess.run([clang, *CLANG_MAC, source, "-o", exe], capture_output=True, timeout=300)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+        ran = subprocess.run([exe], capture_output=True, timeout=60)
+        os.remove(exe)
+        return ran.returncode, ran.stdout.decode("utf-8", "replace")
+
     def test_every_golden_on_every_target(self) -> None:
         assert self._tmp
         # الملف مرجعي لوحده؛ والمجلد اللي فيه «main.عين» حزمة مرجعية (سطح وبدايله، W-7).
@@ -465,6 +483,15 @@ class TargetGoldens(_Compiler):
                         got = self._run_c_linux(out, target)
                         if got is None:
                             self.skipTest("مفيش مكان يشغّل %s" % target)
+                        self.assertEqual(got[0], 0, got[1])
+                        self.assertEqual(got[1].replace("\r\n", "\n").splitlines(), expected)
+                        continue
+                    if target == "سي-ماك-arm64" and any(tag == target for kind, tag, _ in marks if kind == "يطلع"):
+                        # طريق سي لماك (خطة-ماك.md): clang بتاع الجهاز بيربط بـ`libSystem` ويشغّل أصلي.
+                        # على أي جهاز تاني البناء بس هو اللي بيتحكم (زي صفوف لينكس من غير WSL).
+                        got = self._run_c_mac(out)
+                        if got is None:
+                            self.skipTest("مش على ماك")
                         self.assertEqual(got[0], 0, got[1])
                         self.assertEqual(got[1].replace("\r\n", "\n").splitlines(), expected)
                         continue

@@ -30,10 +30,10 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M6 language completion | ✅ spec samples 23 of 23; supertraits enforced; a default overridden by the type is visible through `&أي`; O-5 closed |
 > | M7 Windows quality | ✅ done (`DWARF` on Linux only) |
 > | M8 | ✅ done |
-> | M9 | ◐ Linux done; macOS waits for the Mac mini (2026-09-22) |
+> | M9 | ◐ Linux done; **macOS through C done** (2026-09-23: the compiler bootstraps from source alone on the Mac and reaches a fixed point); the Mach-O writer is next (`مترجم/خطة-ماك.md`) |
 > | M10 | ✓ except a run on real x64 Windows (`ainwin` is off: the name `amr-pc` still resolves to 192.168.1.185 but the machine answers neither LLMNR, ping nor SSH) |
 > | M11 | ✅ done |
-> | M12 | ✅ A, B and C; macOS threads wait for Mach-O |
+> | M12 | ✅ A, B and C; macOS threads run through C (`pthread`, `os_sync`); the native image waits for Mach-O |
 > | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) — and **the boot path itself is عين now** (2026-09-17): a 32-bit mode in the assembler, memory protection, and a timer interrupt |
 > | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. Left: 17-e wasm on the low IR, SWAR scanning, and range information through memory and across calls |
 > | Year-two ownership (Part 4 §13.2) | ✅ `تنضيف` and linear moves; ◐ local borrow checker (4 rules; found 21 sites in the compiler itself) |
@@ -604,7 +604,7 @@ named, is `مترجم/خطة-لينكس.md`.
   clang-built caller is the oracle exactly as `test_abi.py` is on Windows. Writing it before then is D-18.
 - **`bootstrap-c/` and CI from a gcc-only container:** no release to regenerate it for, and no CI — the work
   is local. The route itself is proven with clang above.
-- **Mach-O, code signing, `libSystem`:** the Mac mini is due on 22 September 2026.
+- **Mach-O, code signing:** step M-3 of `مترجم/خطة-ماك.md` — the all-عين route. `libSystem` itself is done (below).
 
 1. **Bootstrap through C.** On a fresh Linux or macOS box, `cc عين.c -o عين`, where `عين.c` is the C
    backend's output for the whole compiler, checked into `bootstrap-c/` (regenerated per release, not per
@@ -636,13 +636,24 @@ output is a static ELF with no libc at all (Part 4 §19), so nothing needs to be
 compiler, no Python. Build on the laptop, copy the image over, run it there. (512 MB and two slow cores
 are irrelevant to that job — and, since the allocator change in Status, the compiler rebuilds itself there too.)
 
-**macOS is coming.** An M6 `Mac mini` is **expected to arrive on 22 September 2026** — the oracle Mach-O and
-code signing have been waiting for. Until it is actually here, that half stays deferred for the D-18 reason.
+**The Mac arrived (2026-09-22), and the C route on it is done (2026-09-23).** The record is in `مترجم/خطة-ماك.md`:
+
+- **From source alone** (`bootstrap/إقلاع_ماك`): stage 0 emits Windows arm64 only, so a small PE loader binds
+  the 29 `kernel32` imports to POSIX and that compiler runs natively — same CPU, same calling convention. No
+  binary carried over from another machine.
+- **`سي-ماك-arm64`, `نظام.ماك` and `تراكب_ماك`:** the host surface over `libSystem` (files, arguments,
+  environment, directories, `posix_spawn`, sockets, `pthread`, `os_sync_wait_on_address`) and a bootstrap
+  overlay shaped like Linux's. Through it the compiler builds to a Mach-O linked to `libSystem.B.dylib`
+  alone, **`م٢.c == م٣.c`**, and the thread, atomics and target goldens pass natively
+  (`test_mac_selfhost.py` and the `سي-ماك-arm64` rows in `test_target`).
+- **Next, M-3:** the Mach-O writer (`ماك-arm64`) with an ad-hoc signature written in عين, and the compiler
+  rebuilding itself on the Mac **with no `clang`**.
 
 **The C bootstrap route's wall is gone.** The generated C's runtime used to declare `GetStdHandle`,
 `WriteFile` and `ExitProcess` from `kernel32` directly, so `عين.c` could not build on Linux. The Linux
 flavour keeps the same names — `ExitProcess` became a small function over `exit_group` — and adds the
-assembly stub D-8 made necessary. (macOS will need a `libSystem` flavour instead.)
+assembly stub D-8 made necessary. (macOS now has a `libSystem` flavour: `write` and `_exit` under private
+names, and a `main` that calls `ain_entry`.)
 
 **A measured trap in the transport:** the corpora compare stdout **byte for byte**, and `ssh -t` turns
 `LF` into `CRLF` — so every program that prints a line looks like a differ when it is correct. No tty,

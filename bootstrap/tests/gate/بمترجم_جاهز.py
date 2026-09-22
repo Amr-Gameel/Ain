@@ -33,7 +33,8 @@ def copy_ain(entry, out, *_args, **_kwargs):
     """المترجم نفسه: نسخة من `$AIN`. أي برنامج تاني (أداة الحزمة — مشفّر، كاتب صور…): `$AIN` بيبنيه.
     قبل كده النسخة كانت بتترجع لأي مدخل، فحزم x64 كانت بتشغّل المترجم مكان أداتها («أمر مش معروف»)."""
     if os.path.normcase(os.path.abspath(entry)) == COMPILER_ENTRY:
-        shutil.copyfile(os.environ["AIN"], out)
+        # `copy` مش `copyfile`: على ماك ولينكس النسخة لازم تاخد صلاحية التشغيل كمان.
+        shutil.copy(os.environ["AIN"], out)
         return True, ""
     done = subprocess.run([os.environ["AIN"], "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out],
                           capture_output=True, timeout=1200)
