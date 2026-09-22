@@ -191,6 +191,10 @@ class DwarfOnLinux(unittest.TestCase):
             "echo '==== locals ===='",
             gdb + "-ex \"break 't.ضعف'\" -ex run -ex next -ex 'info args' -ex 'info locals' -ex up "
                   "-ex 'p أ' ./t 2>&1",
+            "echo '==== o1-decoded ===='",
+            "readelf --debug-dump=decodedline t_o1",
+            "echo '==== o1-gdb ===='",
+            gdb + "-ex 'break t.عين:12' -ex run -ex continue ./t_o1 2>&1",
             "echo '==== o1-variables ===='",
             "readelf -wi t_o1 | grep -c 'DW_TAG_variable\\|DW_TAG_formal_parameter'",
             "echo '==== bare ===='",
@@ -252,6 +256,19 @@ class DwarfOnLinux(unittest.TestCase):
         self.assertRegex(g, r"\nن = 42\n", g)
         self.assertRegex(g, r"\n\$1 = 21\n", g)
         self.assertNotIn("No symbol table info", g)
+
+    def test_optimised_code_keeps_the_rows_of_the_code_that_survives(self) -> None:
+        """ط-٢١: مع `-O1` خريطة السطور كان فيها أول كل دالة بس، فـgdb ماكانش بيقف على سطر جوّه دالة. دلوقتي
+        المسار المنخفض بيسجّل صف لما عقدة التعليمة بتتغيّر: اللي التحسين شاله (٧–٩ اتحسبوا وقت الترجمة)
+        صفوفه راحت، والباقي موجود — ووقفة على السطر ١٢ بتقف عليه."""
+        sequences = decoded_sequences(self.section("o1-decoded"))
+        start = [q for q in sequences if q and q[0] == 6]
+        self.assertTrue(start, self.section("o1-decoded"))
+        self.assertIn(10, start[0], self.section("o1-decoded"))
+        self.assertIn(12, start[0], self.section("o1-decoded"))
+        g = self.section("o1-gdb")
+        self.assertRegex(g, r"Breakpoint 1, t\.ابدا \(\) at \S*t\.عين:12\n", g)
+        self.assertIn("exited normally", g)
 
     def test_no_variables_after_optimisation(self) -> None:
         """مع `-O1` مرور الخانات بيسيب القيمة في رجيستر، فمكان الخانة ممكن يكذب — مفيش متغيرات أحسن."""
