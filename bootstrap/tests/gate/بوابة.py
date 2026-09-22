@@ -308,7 +308,8 @@ GOLDEN_SUITES = (
     "test_stage1_iterators", "test_stage1_floats", "test_stage1_backtrace", "test_editor_query",
     "test_vectorize", "test_ranges", "test_stage1_sockets", "test_repo_formatted", "test_sysregs",
     "test_run_timeout", "test_stage1_gui", "test_string_diagnostics", "test_reference_address", "test_owais_format", "test_vmx", "test_stage1_diagnostics",
-    "test_stage1_disasm", "test_objdump_agreement", "test_packages",
+    "test_stage1_disasm", "test_objdump_agreement", "test_packages", "test_x64_encoder", "test_x64_image",
+    "test_x64_runtime", "test_wasi_selfhost", "test_linux_selfhost",
 )
 
 
