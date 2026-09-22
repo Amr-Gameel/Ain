@@ -114,6 +114,51 @@ class EditorQuery(unittest.TestCase):
         self.assertTrue(r["found"], r)
         self.assertEqual((r["kind"], r["name"], r["type"]), ("محلي", "ن", "ص٣٢"))
 
+    COMPLETING = ("هات نظام.ملفات\n\nنوع نقطة {\n    عام السين: ص٦٤\n    عام الصاد: ص٦٤\n}\n\n"
+                  "طبّق على نقطة {\n    دالة طولها(ده): ص٦٤ = ده.السين + ده.الصاد\n}\n\n"
+                  "ثابت حد: ص٦٤ = ١٠\n\ndالة ضعّف(ن: ص٦٤): ص٦٤ = ن * ٢\n\n"
+                  "دالة ابدأ() {\n    خلي نق = نقطة { السين: ١، الصاد: ٢ }\n    خلي عدد = ضعّف(نق.طولها())\n"
+                  "    خلي س = @@\n    اطبع(\"{عدد}\")\n}\n").replace("dالة", "دالة")
+
+    def complete(self, typed: str) -> "list[dict]":
+        """``--اللي_ينفع`` والمؤشر بعد ``typed`` في سطر ١٩ (السطر اللي لسه بيتكتب)."""
+        assert self._tmp
+        file = os.path.join(self._tmp.name, "تكملة.عين")
+        with open(file, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(self.COMPLETING.replace("@@", typed))
+        col = len("    خلي س = " + typed) + 1
+        done = subprocess.run([self._exe, "افحص", "تكملة.عين", "--مكتبة", LIBRARY, "--اللي_ينفع", f"19:{col}"],
+                              capture_output=True, cwd=self._tmp.name, timeout=120)
+        lines = [l for l in done.stdout.decode("utf-8").splitlines() if l.startswith("{")]
+        self.assertTrue(lines, done.stdout.decode("utf-8") + done.stderr.decode("utf-8"))
+        return [json.loads(l) for l in lines]
+
+    def test_completion_members_after_a_dot(self) -> None:
+        """ط-١٧: بعد ``نق.`` (سطر مكسور) الحقول والطرق بأنواعها — من الشجرة المتعافية (ط-١٦)."""
+        got = {(r["name"], r["kind"], r["type"]) for r in self.complete("نق.")}
+        self.assertEqual(got, {("السين", "حقل", "ص٦٤"), ("الصاد", "حقل", "ص٦٤"),
+                               ("طولها", "طريقة", "دالة(تكملة.نقطة):ص٦٤")})
+        self.assertEqual({r["prefix"] for r in self.complete("نق.ال")}, {"ال"})
+        self.assertEqual({r["name"] for r in self.complete("نق.ال")}, {"السين", "الصاد"})
+
+    def test_completion_in_scope_with_a_prefix(self) -> None:
+        """المدى: المحليات اللي قبل المؤشر ومش اللي بيتعرّف في نفس السطر، وعناصر الوحدة بكتابتها في المصدر
+        (``ضعّف`` مش المطبّع ``ضعف``)، واللي ``هات`` جابه — والبادئة بتصفّي."""
+        every = {r["name"]: r for r in self.complete("")}
+        self.assertEqual(set(every), {"عدد", "نق", "نقطة", "حد", "ضعّف", "ابدأ", "ملفات"})
+        self.assertEqual((every["عدد"]["kind"], every["عدد"]["type"]), ("محلي", "ص٦٤"))
+        self.assertEqual((every["حد"]["kind"], every["حد"]["type"]), ("ثابت", "ص٦٤"))
+        self.assertEqual((every["ضعّف"]["kind"], every["ضعّف"]["type"]), ("دالة", "دالة(ص٦٤):ص٦٤"))
+        self.assertEqual(every["ضعّف"]["def"]["line"], 14)
+        self.assertEqual(every["ملفات"]["kind"], "وحدة")
+        self.assertEqual([r["name"] for r in self.complete("ض")], ["ضعّف"])
+
+    def test_completion_module_members(self) -> None:
+        """بعد ``ملفات.`` عناصر الوحدة العامة؛ الدالة اللي ماحدش ندهها توقيعها زي ما هو مكتوب."""
+        got = {r["name"]: r["type"] for r in self.complete("ملفات.اقرا")}
+        self.assertIn("اقرا_كله", got)
+        self.assertTrue(got["اقرا_كله"].startswith("دالة(مسار: نص"), got["اقرا_كله"])
+
     def test_json_diagnostics_include_type_errors_after_a_parse_error(self) -> None:
         assert self._tmp
         source = ('دالة ابدأ() {\n    خلي س: نص = ٥\n    خلي ك = (\n}\n')
