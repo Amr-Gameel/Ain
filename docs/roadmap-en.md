@@ -28,12 +28,12 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M3 tooling | ✅ done, and **the whole repository is formatted** (306 files, 2026-09-17); `test_repo_formatted.py` in the gate catches any file that drifts |
 > | M4–M5 | ✅ done |
 > | M6 language completion | ✅ spec samples 23 of 23; supertraits enforced; a default overridden by the type is visible through `&أي`; O-5 closed |
-> | M7 Windows quality | ✅ done (`DWARF` on Linux only) |
+> | M7 Windows quality | ✅ done (`DWARF` on Linux, Windows and macOS) |
 > | M8 | ✅ done |
-> | M9 | ✓ Linux and macOS: **native Mach-O written by عين** (2026-09-23) — the compiler is a signed Mac image that rebuilds itself `ن١ == ن٢ == ن٣` with no `clang`; from zero, `clang` builds only the loader; native `@محلي_للخيط` done too (`مترجم/خطة-ماك.md`) |
+> | M9 | ✓ Linux and macOS: **native Mach-O written by عين** (2026-09-23) — the compiler is a signed Mac image that rebuilds itself `ن١ == ن٢ == ن٣` with no `clang`; from zero, `clang` builds only the loader; native `@محلي_للخيط` done too; and **the Mac plan is finished**: macOS is a full host (the default target, `شغّل`/`اختبر`, the whole gate runs there) and lldb reads the native image's `DWARF` (`مترجم/خطة-ماك.md`) |
 > | M10 | ✓ except a run on real x64 Windows (`ainwin` is off: the name `amr-pc` still resolves to 192.168.1.185 but the machine answers neither LLMNR, ping nor SSH) |
 > | M11 | ✅ done |
-> | M12 | ✅ A, B and C; macOS threads run through C (`pthread`, `os_sync`); the native image waits for Mach-O |
+> | M12 | ✅ A, B and C; macOS threads run natively and through C (`pthread`, `os_sync`) |
 > | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) — and **the boot path itself is عين now** (2026-09-17): a 32-bit mode in the assembler, memory protection, and a timer interrupt |
 > | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. Left: 17-e wasm on the low IR, SWAR scanning, and range information through memory and across calls |
 > | Year-two ownership (Part 4 §13.2) | ✅ `تنضيف` and linear moves; ◐ local borrow checker (4 rules; found 21 sites in the compiler itself) |
@@ -651,6 +651,19 @@ are irrelevant to that job — and, since the allocator change in Status, the co
   `clang`**: `ن١ == ن٢ == ن٣`, and Apple's judges (`codesign --strict`, `dyld_info`, `otool`) accept it. On
   the way it caught an old code-generator bug (a float zero in `x0` instead of `d0`) that Windows and
   Linux never showed.
+- **M-4:** native `@محلي_للخيط` through TLV descriptors (`__thread_vars`, bound to `_tlv_bootstrap`), and
+  Apple's calling-convention guards refuse by name what the native row cannot pass (more than 8 register
+  arguments, variadic externs).
+- **M-5: the Mac is a full host.** `ماك-arm64` is the default target, so `عين شغّل` and `عين اختبر` work with no
+  `--هدف`; the harnesses know the host (Windows-only runs are skipped by name); `test_c_corpus` compares
+  `سي-ماك-arm64` through the Mac's clang with native `ماك-arm64` (62 agree, 139 more in the suites, none
+  differ); and `بوابة.py` has a Mac profile: seeded self-host through `تراكب_ماك` (O0 same bytes, O1 fixed
+  point), every suite through the ready compiler, plus `test_mac_selfhost`.
+- **M-6: `DWARF` inside Mach-O.** The same four sections as Linux and Windows in a file-only `__DWARF` segment
+  of the executable itself (as Go does; no dSYM), addresses at the link base with lldb applying the slide.
+  `dwarfdump --verify` passes, and lldb with no process resolves the breakpoint line and the variables
+  (`test_dwarf_mac.py`) — for the whole compiler too. The live lldb session needs Developer Mode and is
+  skipped by name until `DevToolsSecurity -enable`.
 
 **The C bootstrap route's wall is gone.** The generated C's runtime used to declare `GetStdHandle`,
 `WriteFile` and `ExitProcess` from `kernel32` directly, so `عين.c` could not build on Linux. The Linux
