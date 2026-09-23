@@ -70,6 +70,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("aliased-borrow", " متاخدين بمرجع في نفس النداء"),
     ("iterator-invalidation", " جوّه «لكل» بتلف على "),
     ("dangling-borrow", " اتغيّرت بعد ما اتاخد"),
+    ("dangling-borrow", " بعد القراية دي — اللفّة الجاية بتقراه"),
 ]
 
 
