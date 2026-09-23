@@ -53,6 +53,12 @@ LIBRARY = os.path.join(PROJECT, "مكتبة")
 LIBRARY0 = os.path.join(BOOTSTRAP, "مكتبة٠")
 OVERLAY = os.path.join(BOOTSTRAP, "تراكب_واسي")
 LINUX_OVERLAY = os.path.join(BOOTSTRAP, "تراكب_لينكس")
+#: الصورة الأصلية للمضيف اللي الاختبار بيشغّله: ويندوز arm64 (الافتراضي)، وعلى الماك `ماك-arm64` — والمترجم نفسه
+#: بتراكب ماك (مكتبة٠ نظامها ويندوز). اللي بيتكتب من node (WASI) مالوش بت التشغيل، فبيتحط بعده.
+ON_MAC = sys.platform == "darwin"
+HOST_TARGET = ("--هدف", "ماك-arm64") if ON_MAC else ()
+HOST_SELF = ("--تراكب", os.path.join(BOOTSTRAP, "تراكب_ماك"), "--هدف", "ماك-arm64") if ON_MAC else ()
+HOST_SELF_REL = ("--تراكب", "ain/bootstrap/تراكب_ماك", "--هدف", "ماك-arm64") if ON_MAC else ()
 HOST = os.path.join(HERE, "c32", "wasi_host.mjs")
 TIMEOUT = 1800.0
 HELLO = 'دالة ابدأ() {\n    اطبع("أهلا من مترجم عين شغال على واسي {٦ * ٧}")\n}\n'
@@ -113,15 +119,22 @@ class SelfHostOnNode(unittest.TestCase):
         # المسارات جوه الوحدة نسبية للمجلد المفتوح: وصلة للمشروع جوه مجلد الشغل.
         cls.work = os.path.join(cls._tmp.name, "شغل")
         os.makedirs(cls.work)
-        subprocess.run(["cmd", "/c", "mklink", "/J", os.path.join(cls.work, "ain"), PROJECT],
-                       check=True, capture_output=True)
+        # وصلة (junction) على ويندوز، ورابط رمزي على ماك ولينكس.
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", os.path.join(cls.work, "ain"), PROJECT],
+                           check=True, capture_output=True)
+        else:
+            os.symlink(PROJECT, os.path.join(cls.work, "ain"))
 
     @classmethod
     def tearDownClass(cls) -> None:
         if cls._tmp is not None:
             junction = os.path.join(cls.work, "ain")
-            if os.path.isdir(junction):
-                os.rmdir(junction)          # الوصلة بس، مش المشروع
+            # الوصلة/الرابط بس، مش المشروع — وقبل التنضيف عشان ما يمشيش جوّاه.
+            if os.path.islink(junction):
+                os.unlink(junction)
+            elif os.path.isdir(junction):
+                os.rmdir(junction)
             cls._tmp.cleanup()
 
     def node(self, module: str, *args: str) -> subprocess.CompletedProcess:
@@ -147,8 +160,9 @@ class SelfHostOnNode(unittest.TestCase):
         with open(os.path.join(self.work, "أهلا.عين"), "w", encoding="utf-8") as handle:
             handle.write(HELLO)
         expected = "أهلا من مترجم عين شغال على واسي 42\n".encode("utf-8")
-        done = self.node("و٣.wasm", "ابني", "أهلا.عين", "--مكتبة", "ain/مكتبة", "--ناتج", "أهلا.exe")
+        done = self.node("و٣.wasm", "ابني", "أهلا.عين", "--مكتبة", "ain/مكتبة", *HOST_TARGET, "--ناتج", "أهلا.exe")
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        os.chmod(os.path.join(self.work, "أهلا.exe"), 0o755)
         ran = subprocess.run([os.path.join(self.work, "أهلا.exe")], capture_output=True, timeout=60)
         self.assertEqual((ran.returncode, ran.stdout.replace(b"\r\n", b"\n")), (0, expected))
         done = self.node("و٣.wasm", "ابني", "أهلا.عين", "--مكتبة", "ain/مكتبة", "--هدف", "واسم٣٢",
@@ -158,12 +172,14 @@ class SelfHostOnNode(unittest.TestCase):
         self.assertEqual((ran.returncode, ran.stdout), (0, expected))
 
         # المترجم الأصلي من المترجم اللي على node، وبعدين بيبني نفسه أصلي زي عين١ بالظبط.
-        self.wasi_build("و٣.wasm", "أ.exe")
+        self.wasi_build("و٣.wasm", "أ.exe", *HOST_SELF_REL)
         native_a = os.path.join(self.work, "أ.exe")
+        os.chmod(native_a, 0o755)
         b = os.path.join(self.work, "ب.exe")
         n = os.path.join(self.work, "ن.exe")
         for compiler, out in ((native_a, b), (self.native, n)):
-            done = subprocess.run([compiler, "ابني", ENTRY, "--مكتبة", LIBRARY0, "--ناتج", out],
+            done = subprocess.run([compiler, "ابني", ENTRY, "--مكتبة", LIBRARY0, *HOST_SELF, "--من_غير_مخزن",
+                                   "--ناتج", out],
                                   capture_output=True, timeout=TIMEOUT)
             self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-3000:])
         with open(b, "rb") as fb, open(n, "rb") as fn:
