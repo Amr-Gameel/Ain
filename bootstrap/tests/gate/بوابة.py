@@ -343,7 +343,7 @@ def main() -> int:
     args = ap.parse_args()
 
     started = time.time()
-    work = args.work or tempfile.mkdtemp(prefix="ain-gate-")
+    work = os.path.abspath(args.work or tempfile.mkdtemp(prefix="ain-gate-"))
     os.makedirs(work, exist_ok=True)
     report = Report()
     frozen = freeze(args.seed, work, report)
