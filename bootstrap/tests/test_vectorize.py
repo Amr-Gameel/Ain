@@ -101,6 +101,27 @@ class Vectorize(unittest.TestCase):
                     got, _ = self.build_run(entry, f"conv{i}{tag}", *flags)
                     self.assertEqual(got, expect.stdout, tag)
 
+    def test_fill_loops_become_memset(self) -> None:
+        """لفّة الملا (١٧): اللفّة اللي بتكتب بايت ثابت بتبقى نداء ``__ain_memset`` — من الأول، ومن النص، ومن بعد
+        الحد، والعدّاد بعدها هو هو. نفس الخرج بـ‎-O0 و‎-O1 ومن غير المرور، والنداءات في مجمّع ‎-O1 بس."""
+        entry = os.path.join(HERE, "data", "لفة_ملا.عين")
+        expect = Expectations(entry)
+        o0, _ = self.build_run(entry, "fill_o0")
+        o1, _ = self.build_run(entry, "fill_o1", "-O1")
+        off, _ = self.build_run(entry, "fill_off", "-O1", "--من_غير", "المتجهات")
+        self.assertEqual(o0, expect.stdout)
+        self.assertEqual(o1, expect.stdout)
+        self.assertEqual(off, expect.stdout)
+
+        def calls(*flags: str) -> int:
+            assert self._tmp
+            done = subprocess.run([self._exe, "ابني", entry, "--مكتبة", LIBRARY, *flags, "--اطبع_المجمع",
+                                   "--ناتج", os.path.join(self._tmp.name, "fill_asm")], capture_output=True, timeout=300)
+            return (done.stdout + done.stderr).decode("utf-8", "replace").count("BRANCH26 __ain_memset")
+
+        self.assertEqual(calls("-O1"), 3, "اللفّات التلاتة اللي من غير فخ (من الأول، ومن ٥٠، ومن ١٢٠)")
+        self.assertEqual(calls("-O1", "--من_غير", "المتجهات"), 0)
+
     def test_nan_payload_order(self) -> None:
         """الحارة بتاخد NaN من المعامل الأول زي العددي على arm64 (البتات نفسها، مش «مش رقم» بس)."""
         entry = os.path.join(HERE, "data", "متجهات_NaN.عين")

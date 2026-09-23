@@ -2,7 +2,8 @@
 
     python bench/قيس.py AIN.exe [--مرات N] [--اعلام "-O1"] [--بس اسم]
 
-بيبني النسخة السي بـ clang -O2 (مكتبة سي بتاعة MSVC) والنسخة العين بالمترجم المدّي، وبيتأكد إن
+بيبني النسخة السي بـ clang -O2 (مكتبة سي بتاعة MSVC على ويندوز، وSDK الجهاز على ماك) والنسخة العين
+بالمترجم المدّي (للمضيف، من غير «--هدف»)، وبيتأكد إن
 الخرجين زي بعض (وإلا الرقم مالوش معنى)، وبيشغّل كل واحد N مرات وبياخد الأقل. وفي الآخر وقت
 المترجم وهو بيبني نفسه. القبول: كل نسبة ≤ ١٫٥، والبناء الذاتي < ٣٠ ثانية.
 """
@@ -25,6 +26,10 @@ SDKV = "10.0.26100.0"
 
 
 def clang(source: str, out: str) -> None:
+    if sys.platform == "darwin":
+        # على ماك: clang الجهاز وlibSystem، زي ما المترجم بيبني الصورة الأصلية للمضيف.
+        subprocess.run(["clang", "-O2", source, "-o", out], check=True, capture_output=True, timeout=300)
+        return
     cmd = ["clang", "-O2", "--target=aarch64-pc-windows-msvc",
            "-isystem", os.path.join(VC, "include"),
            "-isystem", os.path.join(SDK, "Include", SDKV, "ucrt"),
@@ -93,10 +98,15 @@ def main() -> int:
         print("الوسط الهندسي ×%.2f، والأسوأ ×%.2f" % (product ** (1.0 / len(rows)), worst))
     if not args.noself and not args.only:
         out = os.path.join(tmp, "عين.exe")
+        # على ماك المترجم بيتبني للمضيف من خلال التراكب (خطة-ماك.md).
+        host = []
+        if sys.platform == "darwin":
+            out = os.path.join(tmp, "عين")
+            host = ["--تراكب", os.path.join(PROJECT, "bootstrap", "تراكب_ماك"), "--هدف", "ماك-arm64"]
         start = time.perf_counter()
         done = subprocess.run([ain, "ابني", os.path.join(PROJECT, "مترجم", "عين.عين"), "--مكتبة",
-                               os.path.join(PROJECT, "bootstrap", "مكتبة٠"), *args.flags.split(), "--من_غير_مخزن",
-                               "--ناتج", out],
+                               os.path.join(PROJECT, "bootstrap", "مكتبة٠"), *host, *args.flags.split(),
+                               "--من_غير_مخزن", "--ناتج", out],
                               capture_output=True, timeout=900, cwd=PROJECT)
         took = time.perf_counter() - start
         print("المترجم بيبني نفسه (%s): %.2f ث%s" % (args.flags, took, "" if done.returncode == 0 else " — فشل"))
