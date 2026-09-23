@@ -329,7 +329,7 @@ GOLDEN_SUITES = (
     "test_run_timeout", "test_stage1_gui", "test_string_diagnostics", "test_reference_address", "test_owais_format", "test_vmx", "test_stage1_diagnostics",
     "test_stage1_disasm", "test_objdump_agreement", "test_packages", "test_x64_encoder", "test_x64_image",
     "test_x64_runtime", "test_wasi_selfhost", "test_linux_selfhost", "test_x64_selector", "test_host_threads",
-    "test_dwarf_linux", "test_dwarf_windows", "test_dwarf_mac", "test_c_selfhost", "test_elf32_object", "test_c32_corpus",
+    "test_dwarf_linux", "test_dwarf_windows", "test_dwarf_mac", "test_mac_entitlements", "test_c_selfhost", "test_elf32_object", "test_c32_corpus",
     "test_stage1_runtime",
 )
 
