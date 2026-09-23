@@ -124,6 +124,8 @@ class DwarfInMachO(unittest.TestCase):
         self.assertRegex(g, r"LineEntry: \[0x[0-9a-f]+-0x[0-9a-f]+\): \S*t\.عين:1", g)
         self.assertRegex(g, r'Variable: id = \{0x[0-9a-f]+\}, name = "س", type = "ص٦٤"', g)
         self.assertRegex(g, r'Variable: id = \{0x[0-9a-f]+\}, name = "ن", type = "ص٦٤"', g)
+        # ط-٢٥ (محرر عين): المتغير المحلي معاه سطر تعريفه، فالمصحح يخبّيه قبل السطر ده؛ والمعامل من غير.
+        self.assertRegex(g, r'name = "ن", type = "ص٦٤", [^\n]*decl = t\.عين:2', g)
 
     def test_the_parameter_sits_where_the_code_keeps_it(self) -> None:
         """من غير عملية شغّالة الحَكَم تركيبي (زي x64 في ط-٢٣): مكان `س` في DWARF من `x29` (عشان المصحح يلاقيه في
