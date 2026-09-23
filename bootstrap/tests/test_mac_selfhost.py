@@ -259,6 +259,19 @@ class MacSelfHost(unittest.TestCase):
             self.assertIn(symbol, text)
         self.assertIn("rebase", text)
 
+    def test_no_code_touches_x18(self) -> None:
+        """آبل حاجزة `x18` للنظام (خطة-ماك.md، م-٤): ولا تعليمة في المترجم كله — بـ‎-O0 وبـ‎-O1 — بتلمسه."""
+        import re
+        d = self._tmp.name
+        optimised = os.path.join(d, "ن_O1", "عين")
+        os.makedirs(os.path.dirname(optimised), exist_ok=True)
+        self.sh([self.n[3], "ابني", ENTRY, *NATIVE_BUILD, "-O1", "--ناتج", optimised])
+        for image in (self.n[3], optimised):
+            done = subprocess.run(["otool", "-tvV", image], capture_output=True, timeout=600)
+            text = done.stdout.decode("utf-8", "replace")
+            self.assertGreater(text.count("\n"), 100000)
+            self.assertEqual(re.findall(r"\b[xw]18\b", text), [], image)
+
     def test_the_native_compiler_builds_what_the_c_one_builds(self) -> None:
         d = self._tmp.name
         for target in ("arm64", "x64", "سي-ماك-arm64"):

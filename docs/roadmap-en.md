@@ -30,7 +30,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M6 language completion | ✅ spec samples 23 of 23; supertraits enforced; a default overridden by the type is visible through `&أي`; O-5 closed |
 > | M7 Windows quality | ✅ done (`DWARF` on Linux only) |
 > | M8 | ✅ done |
-> | M9 | ✓ Linux and macOS: **native Mach-O written by عين** (2026-09-23) — the compiler is a signed Mac image that rebuilds itself `ن١ == ن٢ == ن٣` with no `clang`; from zero, `clang` builds only the loader; native `@محلي_للخيط` remains (`مترجم/خطة-ماك.md`) |
+> | M9 | ✓ Linux and macOS: **native Mach-O written by عين** (2026-09-23) — the compiler is a signed Mac image that rebuilds itself `ن١ == ن٢ == ن٣` with no `clang`; from zero, `clang` builds only the loader; native `@محلي_للخيط` done too (`مترجم/خطة-ماك.md`) |
 > | M10 | ✓ except a run on real x64 Windows (`ainwin` is off: the name `amr-pc` still resolves to 192.168.1.185 but the machine answers neither LLMNR, ping nor SSH) |
 > | M11 | ✅ done |
 > | M12 | ✅ A, B and C; macOS threads run through C (`pthread`, `os_sync`); the native image waits for Mach-O |
