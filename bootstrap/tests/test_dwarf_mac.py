@@ -126,17 +126,21 @@ class DwarfInMachO(unittest.TestCase):
         self.assertRegex(g, r'Variable: id = \{0x[0-9a-f]+\}, name = "ن", type = "ص٦٤"', g)
 
     def test_the_parameter_sits_where_the_code_keeps_it(self) -> None:
-        """من غير عملية شغّالة الحَكَم تركيبي (زي x64 في ط-٢٣): إزاحة `س` من `sp` في DWARF هي الخانة اللي الكود
-        بيكتب فيها قبل العنوان اللي lldb اختاره للوقفة على السطر ٢."""
+        """من غير عملية شغّالة الحَكَم تركيبي (زي x64 في ط-٢٣): مكان `س` في DWARF من `x29` (عشان المصحح يلاقيه في
+        أي إطار من سلسلة الإطارات)، وبعد `sub sp, sp, #الإطار` في المقدمة هو خانة `sp` اللي الكود بيكتب فيها قبل
+        العنوان اللي lldb اختاره للوقفة على السطر ٢."""
         g = self.lldb_batch("breakpoint set -n t.ضعف", "image lookup -v -n t.ضعف")
         stop = re.search(r"at t\.عين:2(?::\d+)?, address = (0x[0-9a-f]+)", g)
-        where = re.search(r'name = "س", type = "ص٦٤", valid ranges = <block>, location = DW_OP_breg31 WSP\+(\d+)', g)
+        where = re.search(r'name = "س", type = "ص٦٤", valid ranges = <block>, location = DW_OP_breg29 W29-(\d+)', g)
         self.assertTrue(stop and where, g)
-        offset = int(where.group(1))
-        slot = "[sp]" if offset == 0 else "[sp, #0x%x]" % offset
         code = subprocess.run([self.otool, "-tvV", self.path("dwarf", "t")], capture_output=True,
                               timeout=60).stdout.decode("utf-8", "replace")
         body = code.split("\nt.ضعف:\n", 1)[1]
+        frame = re.search(r"\tsub\tsp, sp, #(0x[0-9a-f]+)", body.split("\n\n", 1)[0])
+        self.assertTrue(frame, body[:600])
+        offset = int(frame.group(1), 16) - int(where.group(1))
+        self.assertGreaterEqual(offset, 0)
+        slot = "[sp]" if offset == 0 else "[sp, #0x%x]" % offset
         before = []
         for line in body.splitlines():
             address, _, instruction = line.partition("\t")
