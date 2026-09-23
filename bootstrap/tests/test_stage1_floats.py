@@ -52,7 +52,7 @@ for _path in (BOOTSTRAP, HERE):
 from ain import driver  # noqa: E402
 
 import floats_compare  # noqa: E402
-from test_programs import Expectations, can_run, normalize  # noqa: E402
+from test_programs import HOST_LIBRARY0_FLAGS, Expectations, can_run, normalize  # noqa: E402
 
 STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
@@ -144,7 +144,7 @@ class Stage1Floats(unittest.TestCase):
     def build(self, entry: str, out_path: str) -> subprocess.CompletedProcess:
         assert self._exe
         return subprocess.run(
-            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out_path],
+            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, *HOST_LIBRARY0_FLAGS, "--ناتج", out_path],
             capture_output=True,
             timeout=BUILD_TIMEOUT,
         )

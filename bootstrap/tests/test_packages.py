@@ -68,6 +68,8 @@ class Packages(unittest.TestCase):
         if shutil.which("git") is None:
             raise unittest.SkipTest("مفيش git")
         cls._tmp = tempfile.TemporaryDirectory(prefix="ain-pkgs-", ignore_cleanup_errors=True)
+        # على ماك `/var` رابط لـ`/private/var`، و`..` بيتحل في النظام بعد الرابط — المسار الحقيقي من الأول.
+        cls._tmp.name = os.path.realpath(cls._tmp.name)
         cls._exe = os.environ.get("AIN") or os.path.join(cls._tmp.name, "عين١.exe")
         if not os.environ.get("AIN"):
             ok, text = stage0_build(ENTRY, cls._exe)

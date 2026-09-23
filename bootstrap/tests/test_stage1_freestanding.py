@@ -180,7 +180,8 @@ class Freestanding(unittest.TestCase):
         self, entry: str, out_path: str, freestanding: bool
     ) -> subprocess.CompletedProcess:
         assert self._exe
-        argv = [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out_path]
+        # الحزمة كلها بتقرا «PE»: الهدف صريح، عشان مضيف ماك هدفه الافتراضي `ماك-arm64` (خطة-ماك.md، م-٥).
+        argv = [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--هدف", "arm64", "--ناتج", out_path]
         if freestanding:
             argv.append("--بدون_نظام")
         return subprocess.run(argv, capture_output=True, timeout=BUILD_TIMEOUT)
@@ -549,8 +550,8 @@ class Freestanding(unittest.TestCase):
         names = [s.name for s in image.sections]
         self.assertIn(".ptr", names)
         self.assertIn(".rw", names)
-        if platform.machine().lower() not in ("arm64", "aarch64"):
-            self.skipTest("مش arm64، فمش هنشغّل")
+        if sys.platform != "win32" or platform.machine().lower() not in ("arm64", "aarch64"):
+            self.skipTest("صورة ويندوز arm64 — بتشتغل على ويندوز بس")
         ran = subprocess.run([out_path], capture_output=True, timeout=60.0)
         self.assertEqual(ran.returncode, 0, ran.stderr.decode("utf-8", "replace"))
         text = ran.stdout.decode("utf-8", "replace")

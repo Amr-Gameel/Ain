@@ -161,6 +161,10 @@ class Stage1Diagnostics(unittest.TestCase):
         if not os.path.isfile(ENTRY):
             raise unittest.SkipTest(f"مفيش {ENTRY}")
         cls._tmp = tempfile.TemporaryDirectory(prefix="ain-stage1-diag-")
+        # على ماك صورة المرحلة صفر مش بتشتغل: المترجم الجاهز (`AIN`) من نفس المصدر هو المرحلة ١.
+        if sys.platform != "win32" and os.environ.get("AIN"):
+            cls._exe = os.environ["AIN"]
+            return
         exe = os.path.join(cls._tmp.name, "عين١.exe")
         opts = driver.Options(verb=driver.BUILD, entry=ENTRY, out=exe)
         result, image = driver.compile_program(opts, out=io.StringIO())

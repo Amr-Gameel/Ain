@@ -29,7 +29,7 @@ for path in (BOOTSTRAP, HERE):
         sys.path.insert(0, path)
 
 import pe_inspect  # noqa: E402
-from test_programs import can_run  # noqa: E402
+from test_programs import can_run, can_run_pe  # noqa: E402
 from test_spec_samples import stage0_build  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
@@ -72,7 +72,7 @@ class Stage1Gui(unittest.TestCase):
         assert self._tmp and self._exe
         out = os.path.join(self._tmp.name, name)
         done = subprocess.run(
-            [self._exe, "ابني", self._source, "--مكتبة", LIBRARY, "--ناتج", out, *extra],
+            [self._exe, "ابني", self._source, "--مكتبة", LIBRARY, "--هدف", "arm64", "--ناتج", out, *extra],
             capture_output=True, timeout=BUILD_TIMEOUT)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
         return out
@@ -95,6 +95,8 @@ class Stage1Gui(unittest.TestCase):
         self.assertEqual(self.subsystem(self.build("طرفية.exe")), CUI)
 
     def test_gui_image_still_runs_and_prints(self) -> None:
+        if not can_run_pe():
+            self.skipTest("صورة ويندوز رسومية — بتشتغل على ويندوز بس")
         exe = self.build("شغال.exe", "--رسومي")
         done = subprocess.run([exe], capture_output=True, timeout=RUN_TIMEOUT)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))

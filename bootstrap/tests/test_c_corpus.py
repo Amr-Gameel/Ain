@@ -80,6 +80,12 @@ from target_refusal import refusal_reasons  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 PROGRAMS = os.path.join(PROJECT, "bootstrap", "tests", "programs")
+#: الحَكَم على المضيف ده (خطة-ماك.md، م-٥): على ماك الأصلي `ماك-arm64` مقابل `سي-ماك-arm64` بـclang الجهاز،
+#: وعلى ويندوز `arm64` مقابل `سي` زي الأول. نفس الأسئلة ونفس الحد.
+ON_MAC = sys.platform == "darwin"
+NATIVE_ROW = "ماك-arm64" if ON_MAC else "arm64"
+C_ROW = "سي-ماك-arm64" if ON_MAC else "سي"
+MAC_OVERLAY = os.path.join(PROJECT, "bootstrap", "تراكب_ماك")
 LIBRARY = os.path.join(PROJECT, "bootstrap", "مكتبة٠")
 BUILD_TIMEOUT = 600.0
 ZIG_TIMEOUT = 180.0
@@ -289,8 +295,10 @@ class CCorpus(unittest.TestCase):
         out = os.path.join(self._tmp.name, "%s.%s" % (name.replace("/", "__"), suffix))
         if os.path.exists(out):
             os.remove(out)
+        # `مكتبة٠` نظامها ويندوز: على ماك التراكب بيبدّله (زي المترجم نفسه).
+        host = ["--تراكب", MAC_OVERLAY] if ON_MAC and library == LIBRARY else []
         done = subprocess.run(
-            [self._exe, "ابني", entry, "--مكتبة", library, "--هدف", target,
+            [self._exe, "ابني", entry, "--مكتبة", library, *host, "--هدف", target,
              "--ناتج", out], capture_output=True, timeout=BUILD_TIMEOUT)
         return (out if os.path.exists(out) else None,
                 done.stderr.decode("utf-8", "replace"))
@@ -329,7 +337,10 @@ class CCorpus(unittest.TestCase):
         for _attempt in range(ZIG_ATTEMPTS):
             if os.path.exists(out):
                 os.remove(out)
-            if self._cc_kind == "clang":
+            if ON_MAC:
+                from test_target import CLANG_MAC
+                cmd = [self._zig, *CLANG_MAC, source, "-o", out]
+            elif self._cc_kind == "clang":
                 # نفس العقد بالظبط، بإملا `MSVC`: مفيش مكتبة قياسية،
                 # ومدخل مخصوص، و`kernel32` بس. الـ`SDK` بيدّي المكتبة.
                 cmd = [self._zig, "--target=aarch64-pc-windows-msvc",
@@ -367,13 +378,13 @@ class CCorpus(unittest.TestCase):
         agreed, refused, differed = [], [], []
         reasons: "dict[str, int]" = {}
         for name, entry in suite_programs():
-            arm_img, _ = self._build(entry, "arm64", name, "arm64.exe", STAGE1_LIBRARY)
+            arm_img, _ = self._build(entry, NATIVE_ROW, name, "arm64.exe", STAGE1_LIBRARY)
             if arm_img is None:
                 continue  # fixture for a compile error, or no «ابدأ»
-            c_src, c_err = self._build(entry, "سي", name, "c", STAGE1_LIBRARY)
+            c_src, c_err = self._build(entry, C_ROW, name, "c", STAGE1_LIBRARY)
             if c_src is None:
                 # «سي: …» من الخلفية، أو «… (سي): …» من المدقق (M11 W-5).
-                lines = refusal_reasons(c_err, "سي:", "سي")
+                lines = refusal_reasons(c_err, "سي:", C_ROW)
                 self.assertTrue(lines, "%s: خلفية سي فشلت من غير سطر رفض (كراش؟):\n%s"
                                 % (name, c_err[:600]))
                 why = lines[0]
@@ -409,10 +420,10 @@ class CCorpus(unittest.TestCase):
         # the thing 40 programs are waiting on.
         reasons: "dict[str, int]" = {}
         for name, entry in programs:
-            arm_img, _ = self._build(entry, "arm64", name, "arm64.exe")
+            arm_img, _ = self._build(entry, NATIVE_ROW, name, "arm64.exe")
             if arm_img is None:
                 continue  # arm64 itself rejects it -- an error fixture, not ours
-            c_src, c_err = self._build(entry, "سي", name, "c")
+            c_src, c_err = self._build(entry, C_ROW, name, "c")
             if c_src is None:
                 # A refusal is a line that *says* "سي: <cause>".  Checking for
                 # the bare substring "سي" was not enough: when the emitter
@@ -422,7 +433,7 @@ class CCorpus(unittest.TestCase):
                 # scored as refusals, because the assertion matched a
                 # filename.  A crash is neither an agreement nor a refusal:
                 # it is the one outcome this backend must never produce.
-                refusal_lines = refusal_reasons(c_err, "سي:", "سي")
+                refusal_lines = refusal_reasons(c_err, "سي:", C_ROW)
                 self.assertTrue(
                     refusal_lines,
                     "%s: خلفية سي فشلت من غير أي سطر رفض «سي:» (كراش؟):\n%s"
@@ -482,9 +493,9 @@ class CCorpus(unittest.TestCase):
         src = os.path.join(self._tmp.name, "جذر_كتير.عين")
         with open(src, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(SQRT_PROGRAM)
-        arm_img, err = self._build(src, "arm64", "sqrt", "arm64.exe")
+        arm_img, err = self._build(src, NATIVE_ROW, "sqrt", "arm64.exe")
         self.assertIsNotNone(arm_img, err[-2000:])
-        c_src, err = self._build(src, "سي", "sqrt", "c")
+        c_src, err = self._build(src, C_ROW, "sqrt", "c")
         self.assertIsNotNone(c_src, err[-2000:])
         c_img = self._zig_cc(c_src, os.path.join(self._tmp.name, "sqrt.c.exe"))
         self.assertIsNotNone(c_img)

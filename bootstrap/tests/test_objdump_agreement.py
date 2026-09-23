@@ -84,6 +84,8 @@ class ObjdumpAgreement(unittest.TestCase):
     def setUpClass(cls) -> None:
         if not os.path.isfile(ENTRY):
             raise unittest.SkipTest("مفيش %s" % ENTRY)
+        if sys.platform != "win32":
+            raise unittest.SkipTest("objdump بتاع GNU من WSL — ويندوز بس (على ماك: test_mac_selfhost بـotool)")
         cls._tmp = tempfile.TemporaryDirectory(prefix="ain-objdump-")
         exe = os.path.join(cls._tmp.name, "عين١.exe")
         ok, text = stage0_build(ENTRY, exe)

@@ -31,7 +31,7 @@ for path in (BOOTSTRAP, HERE):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from test_programs import can_run  # noqa: E402
+from test_programs import can_run, can_run_pe  # noqa: E402
 from test_spec_samples import stage0_build  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
@@ -202,12 +202,12 @@ class DescriptorFiles(_Compiler):
         self._refused("الآلة = أرم٦٤\nأكبر_ذرّية = 3\n", "«أكبر_ذرّية» واحد من «0 1 2 4 8»، مش: «3»")
 
     def test_the_atomics_flag_is_checked_against_the_target(self) -> None:
-        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY0, "--ذرّيات", "مقاطعات")
+        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY0, "--هدف", "arm64", "--ذرّيات", "مقاطعات")
         err = done.stderr.decode("utf-8", "replace")
         self.assertEqual(done.returncode, 1, err)
         self.assertIn("خطأ: «ذرّيات = مقاطعات» محتاجة «الأنوية = 1»", err)
         self.assertIn("(الهدف arm64)", err)
-        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY0, "--ذرّيات", "ريشة")
+        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY0, "--هدف", "arm64", "--ذرّيات", "ريشة")
         self.assertEqual(done.returncode, 2)
         self.assertIn("«--ذرّيات» واحدة من «عتاد مقاطعات قفل_عتاد»، مش: «ريشة»",
                       done.stderr.decode("utf-8", "replace"))
@@ -298,6 +298,8 @@ class RunCarriesTheTarget(_Compiler):
     def test_run_builds_for_x64_when_asked(self) -> None:
         # كان «شغّل» بيسقّط «--هدف» ويبني arm64 في سكات. البرنامج بيطبع نفس السطر،
         # فالدليل إن الهدف وصل هو رفض «لينكس-x64» فوق — وهنا إن x64 بيتبني ويشتغل.
+        if not can_run_pe():
+            self.skipTest("صورة x64 لويندوز — بتشتغل على ويندوز بس")
         done = self.ain("شغّل", HELLO, "--مكتبة", LIBRARY0, "--هدف", "x64")
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
         self.assertEqual(done.stdout.decode("utf-8").strip(), "أهلا يا دنيا")
@@ -399,7 +401,8 @@ class TargetGoldens(_Compiler):
         import shutil
         from test_linux_selfhost import CLANG_LINUX
         clang = shutil.which("clang")
-        if not clang:
+        # `-fuse-ld=lld` (CLANG_LINUX): ماك من غير LLVM كامل مفيهوش `ld.lld`.
+        if not clang or not shutil.which("ld.lld"):
             return None
         triple = "aarch64-linux-gnu" if target.endswith("arm64") else "x86_64-linux-gnu"
         image = source + ".elf"
@@ -470,6 +473,8 @@ class TargetGoldens(_Compiler):
                     self.assertEqual(done.returncode, 0, err[:3000])
                     expected = [text for kind, tag, text in marks if kind == "يطلع" and tag in ("*", target)]
                     if target == "سي":
+                        if not can_run_pe():
+                            continue
                         got = self._run_c_windows(out)
                         if got is None:
                             continue
@@ -539,6 +544,8 @@ class TargetGoldens(_Compiler):
                         self.assertEqual(got_mac[1].splitlines(), expected)
                         continue
                     if target in ("arm64", "x64"):
+                        if not can_run_pe():
+                            continue          # صورة ويندوز: البناء اتحكم عليه، والتشغيل على ويندوز بس
                         ran = subprocess.run([out], capture_output=True, timeout=60)
                         got: "tuple[int, str] | None" = (ran.returncode, ran.stdout.decode("utf-8", "replace"))
                     elif target == "لينكس-arm64":
@@ -775,7 +782,7 @@ class TargetRefusals(_Compiler):
         for name, expected in cases:
             with self.subTest(name):
                 path = os.path.join(SUITES, "بدون_نظام", name)
-                done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--من_غير_نظام",
+                done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", "arm64", "--من_غير_نظام",
                                 "--ناتج", os.path.join(self._tmp.name, "ن.exe"))
                 self.assertEqual(done.returncode, 1)
                 self.assertIn(expected, done.stderr.decode("utf-8", "replace"))
@@ -857,7 +864,7 @@ class TargetBodies(_Compiler):
         import pe_inspect
         out = os.path.join(self._tmp.name, "متجهات.exe")
         path = os.path.join(GOLDENS, "19_جدول_متجهات_بتموضعين.عين")
-        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--ناتج", out)
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", "arm64", "--ناتج", out)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
         with open(out, "rb") as handle:
             image = pe_inspect.parse_pe(handle.read())
@@ -947,7 +954,7 @@ class LibrarySurfaces(_Compiler):
         with open(path, "w", encoding="utf-8") as handle:
             handle.write('هات نظام.مضيف\n\n@تصدير @اسم("_start")\nدالة ابدأ_النواة() {\n'
                          '    مضيف.مضيف_اطلع(٠)\n}\n')
-        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--من_غير_نظام",
+        done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", "arm64", "--من_غير_نظام",
                         "--ناتج", os.path.join(self._tmp.name, "مضيف.img"))
         err = done.stderr.decode("utf-8", "replace")
         self.assertEqual(done.returncode, 1, err)

@@ -21,7 +21,7 @@ for path in (BOOTSTRAP, HERE):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from test_programs import Expectations, can_run, normalize  # noqa: E402
+from test_programs import Expectations, can_run, can_run_pe, normalize  # noqa: E402
 from test_spec_samples import ENTRY, stage0_build  # noqa: E402
 
 LIBRARY = os.path.join(PROJECT, "مكتبة")
@@ -93,9 +93,11 @@ class Vectorize(unittest.TestCase):
             with self.subTest(name):
                 entry = os.path.join(CONVENTION, name)
                 expect = Expectations(entry)
-                for tag, flags in (("o0", ()), ("o1", ("-O1",)),
-                                   ("off", ("-O1", "--من_غير", "الكلمات")),
-                                   ("x64", ("--هدف", "x64", "-O1"))):
+                rows = [("o0", ()), ("o1", ("-O1",)), ("off", ("-O1", "--من_غير", "الكلمات"))]
+                # صورة x64 لويندوز: بتشتغل على ويندوز بس.
+                if can_run_pe():
+                    rows.append(("x64", ("--هدف", "x64", "-O1")))
+                for tag, flags in rows:
                     got, _ = self.build_run(entry, f"conv{i}{tag}", *flags)
                     self.assertEqual(got, expect.stdout, tag)
 
@@ -108,7 +110,9 @@ class Vectorize(unittest.TestCase):
         self.assertEqual(o0, expect.stdout)
         self.assertEqual(o1, expect.stdout)
         self.assertGreater(neon_stores(img), 0)
-        # ونفس البتات على x64 بالمولّدين (الحمولة بتتاخد من المعامل الأول في الاتنين).
+        # ونفس البتات على x64 بالمولّدين (الحمولة بتتاخد من المعامل الأول في الاتنين) — صور ويندوز.
+        if not can_run_pe():
+            return
         for flags in ((["--هدف", "x64"]), (["--هدف", "x64", "-O1"])):
             got, _ = self.build_run(entry, "nan_x64_" + str(len(flags)), *flags)
             self.assertEqual(got, expect.stdout, " ".join(flags))

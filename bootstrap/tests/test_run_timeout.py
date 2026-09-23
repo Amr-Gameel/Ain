@@ -20,7 +20,8 @@ background.  So this judge checks the two things around the output:
 It was shown to fail: with ``TerminateProcess`` removed, both Windows targets
 fail in 35 s ("the parent hung, the child was not killed", only the first line
 out) and nothing is left running; with the Linux ``kill`` removed, the WSL half
-fails in 16 s with only the first line.
+fails in 16 s with only the first line.  On macOS, with the ``kill`` in ``نظام.ماك``
+removed, the Mac half fails the same way (the parent hangs past the bound).
 """
 
 from __future__ import annotations
@@ -127,6 +128,25 @@ class RunWithTimeout(unittest.TestCase):
                 self.assertEqual(out.decode("utf-8").replace("\r\n", "\n"), WANT)
                 self.assertLess(spent, BOUND, "المهلة ٣٠٠ ملي والبرنامج خد %.1f ثانية" % spent)
                 self.assertEqual(left, 0, "العيل المعلّق لسه شغّال بعد ما الأب رجع")
+
+    def test_mac_kills_and_leaves_nothing(self) -> None:
+        """ماك الأصلي (خطة-ماك.md، م-٥): `نظام.ماك` بيقتل بـ`kill(SIGKILL)` وبيستنى بـ`waitpid`."""
+        if sys.platform != "darwin":
+            self.skipTest("ماك بس")
+        assert self._tmp
+        image = os.path.join(self._tmp.name, "مهلة_ماك")
+        self.build("ماك-arm64", image)
+        try:
+            timed_out, out, spent = run_bounded(image, BOUND)
+            time.sleep(0.3)
+            listed = subprocess.run(["pgrep", "-f", image], capture_output=True, timeout=60)
+            left = len(listed.stdout.split())
+        finally:
+            subprocess.run(["pkill", "-9", "-f", image], capture_output=True, timeout=60)
+        self.assertFalse(timed_out, "الأب علّق — العيل ما اتقتلش، خرجه: %r" % out)
+        self.assertEqual(out.decode("utf-8"), WANT)
+        self.assertLess(spent, BOUND, "المهلة ٣٠٠ ملي والبرنامج خد %.1f ثانية" % spent)
+        self.assertEqual(left, 0, "العيل المعلّق لسه شغّال بعد ما الأب رجع")
 
     def test_linux_kills_and_leaves_nothing(self) -> None:
         if not wsl_available():

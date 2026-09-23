@@ -59,7 +59,7 @@ if HERE not in sys.path:
 from ain import driver  # noqa: E402
 
 import arm64_decoder  # noqa: E402
-from test_programs import can_run  # noqa: E402
+from test_programs import HOST_LIBRARY0_FLAGS, can_run  # noqa: E402
 from test_stage1_encoder import (  # noqa: E402
     ADDSUB_EXTENDS,
     DECIMAL,
@@ -582,7 +582,8 @@ def build_tool(entry: str, out_path: str) -> None:
     if not ready:
         stage0_build(entry, out_path)
         return
-    done = subprocess.run([ready, "ابني", entry, "--مكتبة", os.path.join(BOOTSTRAP, "مكتبة٠"), "--ناتج", out_path],
+    done = subprocess.run([ready, "ابني", entry, "--مكتبة", os.path.join(BOOTSTRAP, "مكتبة٠"), *HOST_LIBRARY0_FLAGS,
+                           "--ناتج", out_path],
                           capture_output=True, timeout=TIMEOUT)
     if done.returncode != 0 or not os.path.isfile(out_path):
         err = done.stderr.decode("utf-8", "replace")[-2000:]
@@ -790,7 +791,14 @@ class Stage1Disassembler(unittest.TestCase):
             self.skipTest(f"مفيش {COMPILER}")
         assert self._tmp is not None and self._disasm is not None
         exe = os.path.join(self._tmp.name, "عين١.exe")
-        stage0_build(COMPILER, exe)
+        ready = os.environ.get("AIN")
+        if sys.platform != "win32" and ready:
+            # على ماك نسخة المترجم الجاهز `Mach-O`: الأداة بتقرا «PE»، فالمترجم بيتبني لـarm64 صريح.
+            built = subprocess.run([ready, "ابني", COMPILER, "--مكتبة", os.path.join(BOOTSTRAP, "مكتبة٠"),
+                                    "--هدف", "arm64", "--ناتج", exe], capture_output=True, timeout=TIMEOUT)
+            self.assertEqual(built.returncode, 0, built.stderr.decode("utf-8", "replace")[-800:])
+        else:
+            stage0_build(COMPILER, exe)
 
         done = subprocess.run(
             [self._disasm, "--ملخّص", exe], capture_output=True, timeout=TIMEOUT

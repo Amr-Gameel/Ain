@@ -255,7 +255,32 @@ def native_machine() -> int:
 
 
 def can_run() -> bool:
+    """البرامج اللي المترجم بيبنيها بتشتغل هنا؟ ويندوز arm64 (المرحلة صفر بتبني المترجم)، أو ماك arm64
+    بمترجم جاهز في `AIN` (خطة-ماك.md، م-٥): صورة المرحلة صفر مش بتشتغل على ماك، والمترجم الأصلي هناك
+    هدفه الافتراضي `ماك-arm64`، فالبرامج بتشتغل على طول."""
+    if sys.platform == "win32":
+        return native_machine() == IMAGE_FILE_MACHINE_ARM64
+    return sys.platform == "darwin" and platform.machine() == "arm64" and bool(os.environ.get("AIN"))
+
+
+def can_run_pe() -> bool:
+    """صورة `PE` بتشتغل هنا؟ ويندوز arm64 بس — للحزم اللي لازم تشغّل صورة ويندوز بعينها (x64، سي لويندوز،
+    صور المرحلة صفر) مش البرنامج بهدف المضيف."""
     return sys.platform == "win32" and native_machine() == IMAGE_FILE_MACHINE_ARM64
+
+
+#: البناء على `مكتبة٠` لبرنامج بيشتغل على المضيف: على ماك تراكب ماك بيبدّل نظامها الويندوزي (خطة-ماك.md، م-٥).
+HOST_LIBRARY0_FLAGS: "list[str]" = (
+    ["--تراكب", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "تراكب_ماك")]
+    if sys.platform == "darwin" else [])
+
+
+def host_exit_code(code: int) -> int:
+    """كود الخروج المكتوب في مرجعية (بمصطلحات ويندوز) على المضيف ده. على ماك `brk` بيدّي `SIGTRAP`
+    (بايثون بيقول ‎-5)، وويندوز بيسمّيه `STATUS_ILLEGAL_INSTRUCTION`."""
+    if sys.platform == "darwin" and code == 0xC000001D:
+        return -5
+    return code
 
 
 def compile_with_codes(entry: str, out_path: str) -> tuple[int, str, list[str]]:

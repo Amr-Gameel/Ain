@@ -36,7 +36,9 @@ def copy_ain(entry, out, *_args, **_kwargs):
         # `copy` مش `copyfile`: على ماك ولينكس النسخة لازم تاخد صلاحية التشغيل كمان.
         shutil.copy(os.environ["AIN"], out)
         return True, ""
-    done = subprocess.run([os.environ["AIN"], "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out],
+    # على ماك الأداة لازم تتبني للمضيف: `مكتبة٠` المتجمّدة ويندوز، وتراكب ماك بيبدّل نظامها (خطة-ماك.md).
+    host = ["--تراكب", os.path.join(os.path.dirname(TESTS), "تراكب_ماك")] if sys.platform == "darwin" else []
+    done = subprocess.run([os.environ["AIN"], "ابني", entry, "--مكتبة", LIBRARY, *host, "--ناتج", out],
                           capture_output=True, timeout=1200)
     text = (done.stdout + done.stderr).decode("utf-8", "replace")
     return done.returncode == 0 and os.path.exists(out), text

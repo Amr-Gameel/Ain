@@ -18,6 +18,10 @@
      (بتتخطّى مع `--سريع`، ~١٢ دقيقة).
 * **الخروج** صفر لو كله عدّى، وواحد لو أي مرحلة وقعت. والتقرير Markdown للمرحلة وحكمها وآخر سطور خرجها.
 
+* **على ماك** (خطة-ماك.md، م-٥) نفس المراحل بالمترجم الأصلي: البذرة لازمة (`--بذرة` أو `AIN`، المرحلة صفر
+  بتطلّع PE بس)، والبناء الذاتي بـ`--تراكب bootstrap/تراكب_ماك --هدف ماك-arm64`، والحزم كلها من `بمترجم_جاهز.py`،
+  ومعاها `test_mac_selfhost`. مدوّنة x64 ما لهاش مكان تشتغل فيه فبتتخطّى بالاسم، وQEMU من الـPATH.
+
 قاعدة: ما تعدّلش `مترجم/` ولا `مكتبة/` والبوابة شغّالة — البناء الذاتي والحزم بيقروا المصدر الحي.
 """
 
@@ -50,6 +54,10 @@ ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIB0 = os.path.join(BOOTSTRAP, "مكتبة٠")
 LIB = os.path.join(PROJECT, "مكتبة")
 QEMU_DIR = os.environ.get("AIN_QEMU_DIR", r"C:\Program Files\qemu")
+#: ماك مضيف كامل: المترجم أصلي، والمكتبة٠ بتاعة ويندوز بيبدّلها التراكب زي في الإقلاع.
+MAC = sys.platform == "darwin"
+HOST = ["--تراكب", os.path.join(BOOTSTRAP, "تراكب_ماك"), "--هدف", "ماك-arm64"] if MAC else []
+EXE = "" if MAC else ".exe"
 LINUX_HOST = os.environ.get("AIN_LINUX_HOST", "ainbox")
 
 ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
@@ -97,9 +105,12 @@ def build(compiler: str, entry: str, out: str, lib: str, *flags: str, timeout: f
 # ───────────────────────── ١. البناء والبناء الذاتي ─────────────────────────
 
 def freeze(seed: str | None, work: str, report: Report) -> str | None:
-    frozen = os.path.join(work, "متجمّد.exe")
+    frozen = os.path.join(work, "متجمّد" + EXE)
+    seed = seed or (os.environ.get("AIN") if MAC else None)
     if seed:
-        ok, err = build(os.path.abspath(seed), ENTRY, frozen, LIB0)
+        ok, err = build(os.path.abspath(seed), ENTRY, frozen, LIB0, *HOST)
+    elif MAC:
+        ok, err = False, "على ماك البوابة محتاجة بذرة أصلية: «--بذرة» أو «AIN» (المرحلة صفر بتطلّع PE بس)"
     else:
         from test_spec_samples import stage0_build  # noqa: E402
         ok, err = stage0_build(ENTRY, frozen)
@@ -108,17 +119,20 @@ def freeze(seed: str | None, work: str, report: Report) -> str | None:
 
 
 def selfhost(frozen: str, work: str, report: Report) -> None:
-    p = lambda n: os.path.join(work, n)  # noqa: E731
+    # على ماك كل صورة في مجلد لوحدها باسم واحد: التوقيع شايل الاسم، فالبايتات تتقارن كلها.
+    p = (lambda n: os.path.join(work, n, "عين")) if MAC else (lambda n: os.path.join(work, n + ".exe"))  # noqa: E731
+    for n in ("s0", "s1", "t0", "t1"):
+        os.makedirs(os.path.dirname(p(n)), exist_ok=True)
     lines = []
-    ok_s1, e1 = build(frozen, ENTRY, p("s1.exe"), LIB0, "--اطبع_التحسين")
-    ok_s0, e0 = build(frozen, ENTRY, p("s0.exe"), LIB0)
+    ok_s1, e1 = build(frozen, ENTRY, p("s1"), LIB0, *HOST, "--اطبع_التحسين")
+    ok_s0, e0 = build(frozen, ENTRY, p("s0"), LIB0, *HOST)
     if not (ok_s1 and ok_s0):
         report.add("البناء الذاتي", False, (e1 + e0)[-3000:])
         return
-    ok_t0, _ = build(p("s1.exe"), ENTRY, p("t0.exe"), LIB0, timeout=600)
-    ok_t1, _ = build(p("s1.exe"), ENTRY, p("t1.exe"), LIB0, "--اطبع_التحسين", timeout=600)
-    same0 = ok_t0 and filecmp.cmp(p("s0.exe"), p("t0.exe"), shallow=False)
-    same1 = ok_t1 and filecmp.cmp(p("s1.exe"), p("t1.exe"), shallow=False)
+    ok_t0, _ = build(p("s1"), ENTRY, p("t0"), LIB0, *HOST, timeout=600)
+    ok_t1, _ = build(p("s1"), ENTRY, p("t1"), LIB0, *HOST, "--اطبع_التحسين", timeout=600)
+    same0 = ok_t0 and filecmp.cmp(p("s0"), p("t0"), shallow=False)
+    same1 = ok_t1 and filecmp.cmp(p("s1"), p("t1"), shallow=False)
     lines.append("O0: " + ("نفس البايتات" if same0 else "اختلفوا"))
     lines.append("O1: " + ("نقطة ثابتة" if same1 else "اختلفوا"))
     report.add("البناء الذاتي", same0 and same1, "\n".join(lines))
@@ -141,6 +155,9 @@ def run_exe(exe: str, timeout: float = 60):
 
 
 def o1_corpus(frozen: str, work: str, target: str | None, report: Report) -> None:
+    if MAC and target == "x64":
+        report.add("المدوّنة ‎-O1 على x64", None, "صور ويندوز x64 ما لهاش مكان تشتغل فيه على ماك")
+        return
     out = os.path.join(work, "corpus_" + (target or "arm64"))
     os.makedirs(out, exist_ok=True)
     extra = ["--هدف", target] if target else []
@@ -148,13 +165,13 @@ def o1_corpus(frozen: str, work: str, target: str | None, report: Report) -> Non
     def one(item):
         name, entry = item
         base = os.path.join(out, "p" + hashlib.sha1(name.encode()).hexdigest()[:10])
-        ok0, _ = build(frozen, entry, base + ".o0.exe", LIB, *extra, timeout=600)
+        ok0, _ = build(frozen, entry, base + ".o0" + EXE, LIB, *extra, timeout=600)
         if not ok0:
             return name, "skip", ""
-        ok1, err = build(frozen, entry, base + ".o1.exe", LIB, *extra, "--اطبع_التحسين", timeout=600)
+        ok1, err = build(frozen, entry, base + ".o1" + EXE, LIB, *extra, "--اطبع_التحسين", timeout=600)
         if not ok1:
             return name, "differs", "‎-O1 ما اتبناش: " + err[-400:]
-        a, b = run_exe(base + ".o0.exe"), run_exe(base + ".o1.exe")
+        a, b = run_exe(base + ".o0" + EXE), run_exe(base + ".o1" + EXE)
         return (name, "agrees", "") if a == b else (name, "differs", f"rc {a[0]!r}/{b[0]!r}")
 
     tally = collections.defaultdict(list)
@@ -172,6 +189,8 @@ def rows32(frozen: str, work: str, row: str, report: Report) -> None:
     from test_c32_corpus import EXPECTED_32  # noqa: E402
     risc = row.startswith("ريسك٣٢")
     qemu = os.path.join(QEMU_DIR, "qemu-system-riscv32.exe" if risc else "qemu-system-arm.exe")
+    if MAC:
+        qemu = shutil.which("qemu-system-riscv32" if risc else "qemu-system-arm") or qemu
     if not os.path.isfile(qemu):
         report.add(f"صف {row}", None, "مفيش QEMU")
         return
@@ -344,7 +363,13 @@ def main() -> int:
         # الحزم الذهبية للمرحلة ١ (مترجم/اختبارات/…) واستعلام المحرر، بنفس المترجم المتجمّد.
         for golden in GOLDEN_SUITES:
             suite(golden, [py, os.path.join(HERE, "بمترجم_جاهز.py"), golden], frozen, report)
-        suite("test_c_corpus", [py, "tests/test_c_corpus.py"], frozen, report)
+        if MAC:
+            # المرحلة صفر هنا بتطلّع PE ما بيشتغلش، فالحَكَم ده بالمترجم الجاهز. والإقلاع من الصفر بيشغّل المرحلة صفر
+            # الحقيقية تحت محمّل PE (وجزء التراكب بياخد `AIN`)، فبيشتغل مباشرة.
+            suite("test_c_corpus", [py, os.path.join(HERE, "بمترجم_جاهز.py"), "test_c_corpus"], frozen, report)
+            suite("test_mac_selfhost", [py, "-m", "unittest", "tests.test_mac_selfhost"], frozen, report)
+        else:
+            suite("test_c_corpus", [py, "tests/test_c_corpus.py"], frozen, report)
         suite("المشوّش", [py, "tests/fuzz_opt.py", frozen, "--seeds", "9000:9250"], frozen, report)
         linux_x64(frozen, work, report)
         if not args.fast:

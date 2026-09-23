@@ -252,10 +252,10 @@ class BuiltByStage1(unittest.TestCase):
         if cls._tmp is not None:
             cls._tmp.cleanup()
 
-    def stage1_build(self, entry: str, out_path: str) -> subprocess.CompletedProcess:
+    def stage1_build(self, entry: str, out_path: str, *flags: str) -> subprocess.CompletedProcess:
         assert self._exe
         return subprocess.run(
-            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out_path],
+            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, *flags, "--ناتج", out_path],
             capture_output=True,
             timeout=BUILD_TIMEOUT,
         )
@@ -327,7 +327,7 @@ class ExportDirectory(BuiltByStage1):
         with open(entry, "w", encoding="utf-8") as handle:
             handle.write(source)
         out_path = os.path.join(self._tmp.name, f"{name}.exe")
-        done = self.stage1_build(entry, out_path)
+        done = self.stage1_build(entry, out_path, "--هدف", "arm64")  # بيتقرا كـ«PE»: الهدف صريح عشان المضيف الافتراضي ممكن يبقى ماك
         self.assertEqual(
             done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000]
         )

@@ -268,6 +268,9 @@ BOOTSTRAP_BROKEN: dict[int, str] = {}
 # --------------------------------------------------------------------------- #
 
 #: نتايج التشغيل المحتملة، وهي اللي بتتقارن بـEXPECTED.
+#: أمثلة بتنده ويندوز على طول (`بره "kernel32"`): على ماك لازم تترفض بالاسم.
+WINDOWS_ONLY = {19}
+
 RAN_OK = "شغال"
 NO_COMPILE = "ما اترجمش"
 NO_RUN = "ما اشتغلش"
@@ -526,6 +529,11 @@ class SpecSamples(unittest.TestCase):
         for number in sorted(self._rows):
             row = self._rows[number]
             state, why = EXPECTED[number]
+            # §١٩ بينده `kernel32` على طول: على ماك الرفض بالاسم هو السلوك الصح (خطة-ماك.md، م-٥).
+            if number in WINDOWS_ONLY and sys.platform == "darwin":
+                if row.outcome != NO_COMPILE or "kernel32" not in row.diagnostic:
+                    wrong.append(f"  §{number}: على ماك مستني رفض بـ«kernel32» ولقيت «{row.outcome}» — {row.diagnostic}")
+                continue
             wanted = RAN_OK if state == WORKS else NO_COMPILE
             if row.outcome == wanted:
                 continue

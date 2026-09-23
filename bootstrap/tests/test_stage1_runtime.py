@@ -420,6 +420,9 @@ class Stage1Runtime(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
+        # بيئة تشغيل المرحلة ١ مقابل المرحلة صفر بايت ببايت، والبرامج صور ويندوز بتتشغّل — ويندوز بس.
+        if sys.platform != "win32":
+            raise unittest.SkipTest("بيقارن بيئة تشغيل «PE» بالمرحلة صفر وبيشغّلها — ويندوز بس")
         for path in (RUNTIME, TOOL):
             if not os.path.isfile(path):
                 raise unittest.SkipTest(f"مفيش {path}")

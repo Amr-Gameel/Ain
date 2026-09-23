@@ -70,6 +70,7 @@ PROGRAMS = ("03_int_arith", "16_structs", "21_results", "26_list",
 
 
 @unittest.skipIf(shutil.which("clang") is None, "مفيش clang — الإقلاع من C محتاجه")
+@unittest.skipUnless(sys.platform == "win32", "بيربط لويندوز arm64 ويشغّل هنا — نظيره على ماك test_mac_selfhost")
 class CSelfHost(unittest.TestCase):
     maxDiff = None
     _tmp = None

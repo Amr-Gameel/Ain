@@ -38,6 +38,7 @@ for path in (BOOTSTRAP, HERE):
         sys.path.insert(0, path)
 
 import pe_inspect  # noqa: E402
+from test_programs import can_run_pe  # noqa: E402
 import test_target  # noqa: E402
 from test_target import LIBRARY, _Compiler  # noqa: E402
 
@@ -174,6 +175,21 @@ class TrapElection(_Compiler):
                     continue
                 self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
                 image = out
+                if target in ("ماك-arm64", "سي-ماك-arm64"):
+                    # ماك (خطة-ماك.md، م-٥): أصلي على طول، وطريق سي بـclang الجهاز.
+                    if sys.platform != "darwin":
+                        self.skipTest("مش على ماك")
+                    if target == "سي-ماك-arm64":
+                        with open(out, encoding="utf-8") as handle:
+                            self.assertEqual(handle.read().count("ain_elect()"), 2)
+                        image = out + ".mac"
+                        built = subprocess.run([clang, *test_target.CLANG_MAC, out, "-o", image],
+                                               capture_output=True, timeout=300)
+                        self.assertEqual(built.returncode, 0, built.stderr.decode("utf-8", "replace")[:2000])
+                    self._judge(target, self._windows(image), allowed)
+                    continue
+                if target in ("arm64", "x64", "سي") and not can_run_pe():
+                    self.skipTest("صورة ويندوز — بتشتغل على ويندوز بس")
                 if target.startswith("سي"):
                     if not clang:
                         self.skipTest("مفيش clang")
@@ -185,6 +201,9 @@ class TrapElection(_Compiler):
                                  "-mno-stack-arg-probe", "-fuse-ld=lld", "-Wl,/entry:ain_entry",
                                  "-Wl,/subsystem:console", "-Xlinker", STACK_COMMIT, out, "-lkernel32"]
                     else:
+                        # `-fuse-ld=lld` (CLANG_LINUX): مش موجود على ماك من غير LLVM كامل.
+                        if not shutil.which("ld.lld"):
+                            self.skipTest("مفيش ld.lld")
                         image = out + ".elf"
                         triple = "aarch64-linux-gnu" if target.endswith("arm64") else "x86_64-linux-gnu"
                         flags = ["--target=" + triple, *CLANG_LINUX, out]

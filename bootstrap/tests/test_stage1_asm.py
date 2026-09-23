@@ -53,7 +53,7 @@ from ain import driver  # noqa: E402
 
 import arm64_decoder  # noqa: E402
 import pe_inspect  # noqa: E402
-from test_programs import Expectations, can_run, normalize  # noqa: E402
+from test_programs import Expectations, can_run, host_exit_code, normalize  # noqa: E402
 
 STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
@@ -182,10 +182,10 @@ class Stage1InlineAsm(unittest.TestCase):
         if cls._tmp is not None:
             cls._tmp.cleanup()
 
-    def stage1_build(self, entry: str, out_path: str) -> subprocess.CompletedProcess:
+    def stage1_build(self, entry: str, out_path: str, *flags: str) -> subprocess.CompletedProcess:
         assert self._exe
         return subprocess.run(
-            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out_path],
+            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, *flags, "--ناتج", out_path],
             capture_output=True,
             timeout=BUILD_TIMEOUT,
         )
@@ -224,7 +224,7 @@ class Stage1InlineAsm(unittest.TestCase):
             got_out = normalize(run.stdout.decode("utf-8", "replace"))
             if got_out != expect.stdout:
                 failed.append((name, f"الخرج: {got_out} مقابل {expect.stdout}"))
-            elif run.returncode != expect.exit_code:
+            elif run.returncode != host_exit_code(expect.exit_code):
                 failed.append(
                     (name, f"كود الخروج {run.returncode} مش {expect.exit_code}")
                 )
@@ -242,7 +242,7 @@ class Stage1InlineAsm(unittest.TestCase):
         if not os.path.isfile(entry):
             self.skipTest("مفيش برنامج تعليمات النظام")
         out_path = os.path.join(self._tmp.name, "asm_words.exe")
-        done = self.stage1_build(entry, out_path)
+        done = self.stage1_build(entry, out_path, "--هدف", "arm64")
         self.assertEqual(
             done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
         )
@@ -341,7 +341,7 @@ class Stage1InlineAsm(unittest.TestCase):
         if not os.path.isfile(entry):
             self.skipTest("مفيش برنامج الدالة العارية")
         out_path = os.path.join(self._tmp.name, "asm_naked.exe")
-        done = self.stage1_build(entry, out_path)
+        done = self.stage1_build(entry, out_path, "--هدف", "arm64")
         self.assertEqual(
             done.returncode, 0, done.stderr.decode("utf-8", "replace")[:400]
         )

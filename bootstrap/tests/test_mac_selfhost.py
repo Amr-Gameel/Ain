@@ -134,9 +134,13 @@ class OverlayMutation(unittest.TestCase):
 
     def test_a_changed_overlay_signature_breaks_the_bootstrap_build(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ain-mac-mutation-", ignore_cleanup_errors=True) as d:
-            native = os.path.join(d, "عين.exe")
-            ok, text = stage0_build(ENTRY, native)
-            self.assertTrue(ok, text[:4000])
+            # برا ويندوز صورة المرحلة صفر ما بتشتغلش: `AIN` هو المترجم الجاهز، وMacSelfHost تحت محتاجة المرحلة صفر
+            # الحقيقية، فالحزمة كلها بتشتغل مباشرة من غير `بمترجم_جاهز.py`.
+            native = os.environ.get("AIN") if sys.platform != "win32" else None
+            if native is None:
+                native = os.path.join(d, "عين.exe")
+                ok, text = stage0_build(ENTRY, native)
+                self.assertTrue(ok, text[:4000])
             overlay = os.path.join(d, "تراكب")
             shutil.copytree(OVERLAY, overlay)
             path = os.path.join(overlay, "مكتبة", "نظام", "ماك.عين")
