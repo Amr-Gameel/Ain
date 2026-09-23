@@ -48,7 +48,8 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 >    of 17-f (range information through memory and across calls — the census says that is what is left);
 >    vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV).
 > 2. **Borrow checker:** ~~a loop using the reference before the mutation in the same body~~ (done 2026-09-23, in every loop
->    form including `لف`, and a mutation followed by `كمّل`), references stored in a struct or returned, `شوف`; library containers do not implement `تنضيف`.
+>    form including `لف`, and a mutation followed by `كمّل`), ~~a returned reference to a local~~ (done 2026-09-23: §13.1 rule 3 was
+>    specified but not enforced), references stored in a struct (left to the programmer by the spec), `شوف`; library containers do not implement `تنضيف`.
 > 3. ~~**x64:** the NaN payload differs between the two generators~~ — **fixed in `47d4986`** (the tree generator
 >    now evaluates left then right) and `test_vectorize` checks it in the gate; this line had been left here stale.
 > 4. **Tooling:** O-2 the gate exists and needs a scheduled task set up by the machine's owner; O-3 diagnostics,
