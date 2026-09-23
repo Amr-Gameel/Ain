@@ -100,7 +100,8 @@ class NativeWasm32(unittest.TestCase):
     def one(self, name: str, entry: str) -> "tuple[str, str]":
         assert self._tmp
         base = os.path.join(self._tmp.name, "p%s" % hashlib.sha1(name.encode("utf-8")).hexdigest()[:12])
-        ok, _ = self.build(entry, "arm64", base + ".exe")
+        # المرجع الأصلي للمضيف: arm64 لويندوز، و`ماك-arm64` على الماك (صورة ويندوز ما بتشتغلش هناك).
+        ok, _ = self.build(entry, "ماك-arm64" if sys.platform == "darwin" else "arm64", base + ".exe")
         if not ok:
             return "skip", ""
         ok, err = self.build(entry, ROW, base + ".wasm")

@@ -141,7 +141,8 @@ class _Row(unittest.TestCase):
         assert self._tmp
         # أسامي لاتيني: `riscv32-esp-elf-gcc` على ويندوز ما بيفتحش مسار عربي.
         base = os.path.join(self._tmp.name, "p%s" % hashlib.sha1(name.encode("utf-8")).hexdigest()[:12])
-        ok, _ = self.build(entry, "arm64", base + ".exe")
+        # المرجع الأصلي للمضيف: arm64 لويندوز، و`ماك-arm64` على الماك (صورة ويندوز ما بتشتغلش هناك).
+        ok, _ = self.build(entry, "ماك-arm64" if sys.platform == "darwin" else "arm64", base + ".exe")
         if not ok:
             return "skip", ""        # arm64 itself rejects it: an error fixture, or a عين-٠-only program
         ok, err = self.build(entry, self.ROW, base + ".c")
@@ -200,6 +201,9 @@ class Wasm32(_Row):
             return "clang"
         if not shutil.which("node"):
             return "node"
+        # clang بيربط wasm32 بـ`wasm-ld` (من lld)؛ clang بتاع آبل مالوش.
+        if not shutil.which("wasm-ld"):
+            return "wasm-ld"
         return ""
 
     def compile_and_run(self, source: str, base: str) -> "tuple[int, bytes, bytes]":

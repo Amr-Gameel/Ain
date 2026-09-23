@@ -503,8 +503,8 @@ class TargetGoldens(_Compiler):
                     if target == "سي-واسم٣٢" and any(tag == target for kind, tag, _ in marks if kind == "يطلع"):
                         # M13: wasm32 من طريق سي تحت node، بنفس كعب `test_c32_corpus`.
                         import shutil
-                        if not shutil.which("clang") or not shutil.which("node"):
-                            self.skipTest("مفيش clang أو node")
+                        if not shutil.which("clang") or not shutil.which("node") or not shutil.which("wasm-ld"):
+                            self.skipTest("مفيش clang أو node أو wasm-ld (clang بتاع آبل مالوش رابط wasm)")
                         wasm = out + ".wasm"
                         built = subprocess.run(["clang", "--target=wasm32", "-nostdlib", "-O1", "-w", "-x", "c", out,
                                                 "-Wl,--no-entry", "-Wl,--export=ain_entry", "-Wl,--allow-undefined",
