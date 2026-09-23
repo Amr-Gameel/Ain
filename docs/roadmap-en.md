@@ -30,7 +30,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M6 language completion | ✅ spec samples 23 of 23; supertraits enforced; a default overridden by the type is visible through `&أي`; O-5 closed |
 > | M7 Windows quality | ✅ done (`DWARF` on Linux only) |
 > | M8 | ✅ done |
-> | M9 | ◐ Linux done; **macOS through C done** (2026-09-23: the compiler bootstraps from source alone on the Mac and reaches a fixed point); the Mach-O writer is next (`مترجم/خطة-ماك.md`) |
+> | M9 | ✓ Linux and macOS: **native Mach-O written by عين** (2026-09-23) — the compiler is a signed Mac image that rebuilds itself `ن١ == ن٢ == ن٣` with no `clang`; from zero, `clang` builds only the loader; native `@محلي_للخيط` remains (`مترجم/خطة-ماك.md`) |
 > | M10 | ✓ except a run on real x64 Windows (`ainwin` is off: the name `amr-pc` still resolves to 192.168.1.185 but the machine answers neither LLMNR, ping nor SSH) |
 > | M11 | ✅ done |
 > | M12 | ✅ A, B and C; macOS threads run through C (`pthread`, `os_sync`); the native image waits for Mach-O |
@@ -646,8 +646,11 @@ are irrelevant to that job — and, since the allocator change in Status, the co
   overlay shaped like Linux's. Through it the compiler builds to a Mach-O linked to `libSystem.B.dylib`
   alone, **`م٢.c == م٣.c`**, and the thread, atomics and target goldens pass natively
   (`test_mac_selfhost.py` and the `سي-ماك-arm64` rows in `test_target`).
-- **Next, M-3:** the Mach-O writer (`ماك-arm64`) with an ad-hoc signature written in عين, and the compiler
-  rebuilding itself on the Mac **with no `clang`**.
+- **M-3 done: native Mach-O written by عين.** `ماك-arm64` lays out the image, links `libSystem` through
+  chained fixups and signs it ad hoc (SHA-256 in عين); the compiler rebuilds itself with it **with no
+  `clang`**: `ن١ == ن٢ == ن٣`, and Apple's judges (`codesign --strict`, `dyld_info`, `otool`) accept it. On
+  the way it caught an old code-generator bug (a float zero in `x0` instead of `d0`) that Windows and
+  Linux never showed.
 
 **The C bootstrap route's wall is gone.** The generated C's runtime used to declare `GetStdHandle`,
 `WriteFile` and `ExitProcess` from `kernel32` directly, so `عين.c` could not build on Linux. The Linux

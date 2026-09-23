@@ -42,8 +42,8 @@ HELLO = os.path.join(PROJECT, "examples", "أهلا.عين")
 FREESTANDING = os.path.join(PROJECT, "مترجم", "اختبارات", "بدون_نظام", "01_نواة_بتنام.عين")
 BUILD_TIMEOUT = 600.0
 
-BUILT_IN = ["arm64", "x64", "لينكس-arm64", "لينكس-x64", "سي", "سي-لينكس-arm64", "سي-لينكس-x64", "سي-ماك-arm64",
-            "واسم٣٢"]
+BUILT_IN = ["arm64", "x64", "لينكس-arm64", "لينكس-x64", "ماك-arm64", "سي", "سي-لينكس-arm64", "سي-لينكس-x64",
+            "سي-ماك-arm64", "واسم٣٢"]
 
 
 #: طريق سي لماك (خطة-ماك.md): من غير `-nostdlib` — `libSystem` هي العقد هناك. والمكدس ٦٤ ميجا زي
@@ -528,6 +528,15 @@ class TargetGoldens(_Compiler):
                         with open(out, "rb") as handle:
                             image = pe_inspect.parse_pe(handle.read())
                         self.assertEqual([d.dll for d in image.imports], [])
+                        continue
+                    if target == "ماك-arm64":
+                        # Mach-O أصلية (خطة-ماك.md، م-٣): بتشتغل على ماك arm64 بس.
+                        if sys.platform != "darwin":
+                            self.skipTest("مش على ماك")
+                        ran = subprocess.run([out], capture_output=True, timeout=60)
+                        got_mac = (ran.returncode, ran.stdout.decode("utf-8", "replace"))
+                        self.assertEqual(got_mac[0], 0, got_mac[1])
+                        self.assertEqual(got_mac[1].splitlines(), expected)
                         continue
                     if target in ("arm64", "x64"):
                         ran = subprocess.run([out], capture_output=True, timeout=60)

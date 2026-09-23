@@ -25,7 +25,16 @@ What is checked
 4. ``م٢`` builds the compiler for arm64, x64 and ``لينكس-arm64`` byte-identical
    to ``م٣`` -- the whole compiler ran through clang's code, twice.
 
-The goldens that name ``سي-ماك-arm64`` run natively in ``test_target``'s runner.
+5. **Native, with no C at all** (خطة-ماك.md, M-3): ``م٢`` builds the compiler for
+   ``ماك-arm64`` -- a Mach-O the compiler lays out, links against ``libSystem``
+   through chained fixups, and signs ad hoc with its own SHA-256 -- and that
+   compiler rebuilds itself: ``ن١ == ن٢ == ن٣``.  The judges are Apple's:
+   ``codesign --verify --strict``, ``dyld_info -fixups``, ``otool -L`` and the
+   kernel running it.
+6. **From zero with clang only for the loader**: stage 0's image under ``pe_run``
+   writes the native compiler directly; one generation later it is ``ن٢``.
+
+The goldens that name ``سي-ماك-arm64`` or ``ماك-arm64`` run natively in ``test_target``'s runner.
 """
 
 from __future__ import annotations
@@ -59,6 +68,8 @@ TIMEOUT = 1800.0
 CLANG_COMPILER = ["-O2", "-w", "-fno-sanitize=undefined", "-Wl,-stack_size,0x10000000"]
 
 MAC_BUILD = ["--مكتبة", LIBRARY0, "--تراكب", OVERLAY, "--هدف", "سي-ماك-arm64"]
+#: المخزن بيتقفل: الأجيال لازم تتبني فعلا، مش ترجع من بناء قبلها.
+NATIVE_BUILD = ["--من_غير_مخزن", "--مكتبة", LIBRARY0, "--تراكب", OVERLAY, "--هدف", "ماك-arm64"]
 
 
 def for_library0(text: str) -> str:
@@ -172,6 +183,14 @@ class MacSelfHost(unittest.TestCase):
             if n == 2:
                 cls.m[2] = cls.clang(cls.c[2])
         cls.m[3] = cls.clang(cls.c[3])
+        # الأصلي: كل جيل في مجلده باسم «عين»، عشان اسم التوقيع (من ملف الجذر) يبقى واحد.
+        cls.n = {}
+        builder = cls.m[2]
+        for g in (1, 2, 3):
+            os.makedirs(os.path.join(d, "ن%d" % g))
+            cls.n[g] = os.path.join(d, "ن%d" % g, "عين")
+            cls.sh([builder, "ابني", ENTRY, *NATIVE_BUILD, "--ناتج", cls.n[g]])
+            builder = cls.n[g]
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -221,6 +240,50 @@ class MacSelfHost(unittest.TestCase):
                     outs.append(out)
                 self.assertTrue(filecmp.cmp(outs[0], outs[1], shallow=False))
 
+    def test_the_native_compiler_reaches_a_fixed_point(self) -> None:
+        self.assertTrue(filecmp.cmp(self.n[1], self.n[2], shallow=False), "ن١ ≠ ن٢")
+        self.assertTrue(filecmp.cmp(self.n[2], self.n[3], shallow=False), "ن٢ ≠ ن٣")
+
+    def test_apple_accepts_the_native_image(self) -> None:
+        done = subprocess.run(["codesign", "--verify", "--strict", "--verbose=2", self.n[3]],
+                              capture_output=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        done = subprocess.run(["codesign", "-d", "--verbose=2", self.n[3]], capture_output=True, timeout=60)
+        self.assertIn("flags=0x20002(adhoc,linker-signed)", done.stderr.decode("utf-8", "replace"))
+        done = subprocess.run(["otool", "-L", self.n[3]], capture_output=True, timeout=60)
+        libraries = [ln.strip().split(" ")[0] for ln in done.stdout.decode().splitlines()[1:] if ln.strip()]
+        self.assertEqual(libraries, ["/usr/lib/libSystem.B.dylib"])
+        done = subprocess.run(["dyld_info", "-fixups", self.n[3]], capture_output=True, timeout=120)
+        text = done.stdout.decode("utf-8", "replace")
+        for symbol in ("libSystem/_write", "libSystem/__exit", "libSystem/_mmap"):
+            self.assertIn(symbol, text)
+        self.assertIn("rebase", text)
+
+    def test_the_native_compiler_builds_what_the_c_one_builds(self) -> None:
+        d = self._tmp.name
+        for target in ("arm64", "x64", "سي-ماك-arm64"):
+            with self.subTest(target):
+                outs = []
+                for who, compiler in (("ن", self.n[3]), ("م", self.m[3])):
+                    out = os.path.join(d, "%s.%s" % (target, who))
+                    self.sh([compiler, "ابني", ENTRY, "--من_غير_مخزن", "--مكتبة", LIBRARY0, *(
+                        ["--تراكب", OVERLAY] if target.startswith("سي-ماك") else []),
+                        "--هدف", target, "--ناتج", out])
+                    outs.append(out)
+                self.assertTrue(filecmp.cmp(outs[0], outs[1], shallow=False))
+
+    def test_from_zero_only_the_loader_needs_clang(self) -> None:
+        d = self._tmp.name
+        os.makedirs(os.path.join(d, "ص١"))
+        os.makedirs(os.path.join(d, "ص٢"))
+        z1 = os.path.join(d, "ص١", "عين")
+        z2 = os.path.join(d, "ص٢", "عين")
+        self.sh([self.pe_run, self.stage0, "ابني", ENTRY, *NATIVE_BUILD, "--ناتج", z1])
+        # منصّة ويندوز ما بتعملش «اجعله_تنفيذي».
+        os.chmod(z1, 0o755)
+        self.sh([z1, "ابني", ENTRY, *NATIVE_BUILD, "--ناتج", z2])
+        self.assertTrue(filecmp.cmp(z2, self.n[2], shallow=False))
+
     def test_a_program_runs_natively(self) -> None:
         d = self._tmp.name
         src = os.path.join(d, "أهلا.عين")
@@ -231,6 +294,10 @@ class MacSelfHost(unittest.TestCase):
         exe = c[: -len(".c")]
         self.sh([shutil.which("clang"), *CLANG_MAC, c, "-o", exe])
         done = subprocess.run([exe], capture_output=True, timeout=60)
+        self.assertEqual((done.returncode, done.stdout.decode("utf-8")), (0, "أهلا من ماك\n"))
+        native = os.path.join(d, "أهلا_أصلي")
+        self.sh([self.n[3], "ابني", src, "--مكتبة", LIBRARY, "--هدف", "ماك-arm64", "--ناتج", native])
+        done = subprocess.run([native], capture_output=True, timeout=60)
         self.assertEqual((done.returncode, done.stdout.decode("utf-8")), (0, "أهلا من ماك\n"))
 
 
