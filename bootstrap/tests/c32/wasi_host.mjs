@@ -169,6 +169,12 @@ const wasi = {
     try { writeFilestat(buf, fs.statSync(p)); } catch (e) { return errno(e); }
     return E.SUCCESS;
   },
+  path_create_directory(dirfd, pathPtr, pathLen) {
+    const p = resolve(dirfd, str(pathPtr, pathLen));
+    if (p === null) return E.BADF;
+    try { fs.mkdirSync(p); } catch (e) { return errno(e); }
+    return E.SUCCESS;
+  },
   path_unlink_file(dirfd, pathPtr, pathLen) {
     const p = resolve(dirfd, str(pathPtr, pathLen));
     if (p === null) return E.BADF;
