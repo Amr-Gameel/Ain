@@ -1510,7 +1510,10 @@ oracle.
 `اكتب`, `اقرا`, `اقفل` — over IPv4 with a numeric address (no DNS, no server side yet). `socket`/`connect`
 from ws2_32 on Windows (with a lazy `WSAStartup` on first connect) and raw syscalls on Linux, where a socket
 is a file like any other so reads and writes are the ordinary calls. This is what lets the kernel's judge
-talk to QEMU's monitor and ask for a screenshot.
+talk to QEMU's monitor and ask for a screenshot. **Later (2026-09-23, Awwam ط-١..ط-٤):** a TCP server
+(`استمع`/`اقبل`), `اقرا_بمهلة`, UDP (`افتح_udp`, `ابعت_لـ`, `استقبل` with the sender) and `نظام.عشوائي` from the
+OS generator, on all three hosts — run on macOS (native and C, golden `هدف/43`); the Windows and Linux
+bodies are built on every row but not yet run there.
 
 The judge ([test_stage1_sockets.py](../bootstrap/tests/test_stage1_sockets.py)) opens a Python server on a
 random port and runs an عين program against it: the bytes go out, come back, and are compared -- not merely

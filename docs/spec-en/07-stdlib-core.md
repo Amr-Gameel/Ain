@@ -221,9 +221,12 @@ The three standard handles are the one place the Windows layer looks at *what* i
 | `نظام.شغّل_بمهلة(path, args, timeout_ms: ط٣٢, alloc)` | `ص٣٢؟ والا ط٣٢` -- like `شغّل`, but a program that does not finish in time is **killed** (`TerminateProcess` / `SIGKILL`); the call returns only once it is really dead, with "none" (ق-١٨). "None" means the kill is what stopped it: a program that managed to finish on its own returns its code. Only the program itself is killed, not what it started | "run with a timeout" |
 | `نظام.شغّل_وامسك(path, args, out: &قايمة[بايت], timeout_ms: ط٣٢, alloc)` | `ص٣٢؟ والا ط٣٢` -- runs a program and captures stdout and stderr **together** (one pipe, in order) into `out` until it finishes, returning its exit code; on timeout it is killed and the result is "none", keeping what was captured (ط-١١). 0xFFFFFFFF means no timeout | "run and capture" |
 | `نظام.ابدأ_عملية(path, args, alloc)` | `عملية والا ط٣٢` -- does not wait; `عملية` has `.اقرا_المتاح(&out): منطقي والا ط٣٢` (non-blocking, true once output ends), `.استنى(timeout_ms)`, `.اقتل()` and `.اقفل(): ص٣٢` (waits and closes the handles, once). No console window on Windows (`CREATE_NO_WINDOW`); `pipe2` and `ppoll` on Linux | "start process" |
-| `نظام.شبكة.اتصل(address: ط٣٢, port: ط١٦)` | `مقبس والا ط٣٢` -- a TCP client socket over numeric IPv4 (ق-١٧); `شبكة.عنوان(a, b, c, d)` builds the address, and the socket has `.اكتب(data)` `.اقرا(buffer)` `.اقفل()`. No DNS, no server side | "connect" |
-| `وقت.دلوقتي()` | `ط٦٤` — monotonic nanoseconds | "now" |
-| `وقت.نام(ملي: ط٦٤)` | sleep | "sleep" |
+| `نظام.شبكة.اتصل(address: ط٣٢, port: ط١٦)` | `مقبس والا ط٣٢` -- a TCP client socket over numeric IPv4 (ق-١٧); `شبكة.عنوان(a, b, c, d)` builds the address, and the socket has `.اكتب(data)` `.اقرا(buffer)` `.اقرا_بمهلة(buffer, timeout_ms): مقاس؟ والا ط٣٢` ("none" when nothing arrived in time) `.اقفل()`. No DNS | "connect" |
+| `نظام.شبكة.استمع(address, port)` | `مستمع والا ط٣٢` -- a TCP server (Awwam ط-٢): `.اقبل(): مقبس والا ط٣٢`, `.المنفذ()`, `.اقفل()`; port 0 lets the OS pick | "listen" |
+| `نظام.شبكة.افتح_udp(address, port)` | `مقبس_udp والا ط٣٢` -- UDP (ط-١): `.ابعت_لـ(address, port, data)`, `.استقبل(buffer, timeout_ms): رسالة؟ والا ط٣٢` (count, sender address and port), `.المنفذ()`, `.اقفل()` | "open UDP" |
+| `نظام.عشوائي(buffer: []بايت)` | `فاضي والا ط٣٢` -- fills the buffer from the OS cryptographic generator (ط-٣): `getrandom`, `getentropy`, `BCryptGenRandom` | "random" |
+| `وقت.دلوقتي_نانو()` | `ص٦٤` — monotonic nanoseconds, on every host (ق-٢١) | "now in nanoseconds" |
+| `وقت.نام(نانو: ص٦٤)`, `وقت.نام_لحد(موعد: ص٦٤)` | sleep for a duration, or until an absolute point on the same clock; never returns early | "sleep", "sleep until" |
 | `وقت.الساعة()` | wall clock as `تاريخ` | |
 | `رياضيات.جذر` [٠] `مطلق` [٠] `أكبر` [٠] `أصغر` [٠] `قوة` `قرّب` `أرضية` `سقف` | on `ع٦٤`/`ع٣٢` (and integers where meaningful); the module is `رياضيات` — `رياضة` means sports to every modern Egyptian | sqrt, abs, max, min, pow, round, floor, ceil |
 | `عشوائي.جديد(بذرة)`, `.رقم()`, `.في(أ..ب)` | PRNG | |
