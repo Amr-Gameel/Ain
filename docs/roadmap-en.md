@@ -1235,6 +1235,13 @@ crew is a function that joins, not a value whose cleanup waits. **D-30 — `&ث�
 **D-31 — `مخصص: مشترك`; the general allocator's lock word is measured, with a written fallback** (a
 `خيوط.مخصص_مشترك` wrapper) if self-build slows by more than 2%.
 
+### D-11 — The operating system is a separate project (amended 2026-09-24)
+
+The 2026-09-08 decision made "an operating system in عين" the next station after the compiler. It is now a **separate
+project** — عويس — with its own plan and sessions, and not a milestone on this roadmap. عين's work toward it is two
+things only: **compliance** (nothing it depends on breaks, and its frozen kit keeps building) and **facilitating its
+requests** (ق-N in `~/Dev/Owais/خطة/مطلوبات-من-عين.md`, logged in D-11-r below).
+
 ### D-11-r — Kernel requests land in the compiler, not around it
 
 **First batch (2026-09-18).** The عويس kernel (an OS in عين) keeps a list of 17 requests on the compiler.
