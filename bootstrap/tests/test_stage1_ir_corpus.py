@@ -49,10 +49,24 @@ for path in (BOOTSTRAP, HERE):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from test_programs import can_run  # noqa: E402
+from test_programs import HOST_LIBRARY0_FLAGS, can_run  # noqa: E402
 from test_spec_samples import stage0_build  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
+
+
+def library0_flags(library: str) -> "list[str]":
+    """The host overlay when building against the frozen ``مكتبة٠``.
+
+    ``مكتبة٠`` predates the target description: its ``نظام`` is the Windows
+    host, and on a Mac the overlay swaps it for the Mac one (خطة-ماك.md, م-٥).
+    Without it anything that reaches a Windows import is lowered for
+    ``ماك-arm64``: the compiler build died on ``CreateProcessW`` (ten
+    arguments, which the Apple convention refuses by name -- right for a
+    Windows import on a Mac) before either path was compared.  ``مكتبة``
+    needs nothing: its surface picks the host by itself.
+    """
+    return list(HOST_LIBRARY0_FLAGS) if os.path.abspath(library) == os.path.abspath(LIBRARY) else []
 #: Two corpora, and the second one matters more than its size suggests: the
 #: compiler's own test programs drive the compiler's own modules, so a single
 #: construct that appears once in 30k lines gets exercised here and nowhere
@@ -79,6 +93,11 @@ RUN_TIMEOUT = 60.0
 
 #: Coverage ratchet -- see the module docstring.
 AGREED_AT_LEAST = 182
+#: Builds in flight at once.  The Mac mini's memory is the tight resource on
+#: the machine that runs this suite there, and ten compilers at once is the
+#: load to avoid; four gives the same verdicts as one at a time (290 agreed,
+#: 191 skipped on 2026-09-24).
+WORKERS = 4 if sys.platform == "darwin" else 10
 
 
 def programs() -> list[tuple[str, str, str]]:
@@ -140,7 +159,7 @@ class IRCorpus(unittest.TestCase):
         # would compare a program against itself.
         if os.path.exists(out):
             os.remove(out)
-        argv = [cls._exe, "ابني", source, "--مكتبة", library, "--ناتج", out]
+        argv = [cls._exe, "ابني", source, "--مكتبة", library, *library0_flags(library), "--ناتج", out]
         # Both sides name their path.  The default moved once and moved back;
         # a comparison that relied on it would silently compare a path with
         # itself the next time it moves.
@@ -186,7 +205,7 @@ class IRCorpus(unittest.TestCase):
         rows = programs()
         self.assertGreater(len(rows), 40, "الحزمة المفروض فيها برامج كتير")
         agreed, refused, differed = [], [], []
-        with ThreadPoolExecutor(max_workers=10) as pool:
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             for name, verdict, detail in pool.map(self._one, rows):
                 if verdict == "agreed":
                     agreed.append(name)
@@ -226,7 +245,7 @@ class IRCorpus(unittest.TestCase):
         عبر = {}
         for اسم, من_التمثيل in (("شجرة", False), ("تمثيل", True)):
             out = os.path.join(self._tmp.name, "عين_%s.exe" % اسم)
-            argv = [self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out]
+            argv = [self._exe, "ابني", entry, "--مكتبة", LIBRARY, *HOST_LIBRARY0_FLAGS, "--ناتج", out]
             if من_التمثيل:
                 argv.append("--من_التمثيل")
             done = subprocess.run(argv, capture_output=True, timeout=BUILD_TIMEOUT)
@@ -240,7 +259,7 @@ class IRCorpus(unittest.TestCase):
         for اسم, مترجم in عبر.items():
             out = os.path.join(self._tmp.name, "ناتج_%s.exe" % اسم)
             done = subprocess.run(
-                [مترجم, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", out],
+                [مترجم, "ابني", entry, "--مكتبة", LIBRARY, *HOST_LIBRARY0_FLAGS, "--ناتج", out],
                 capture_output=True, timeout=BUILD_TIMEOUT)
             self.assertTrue(
                 os.path.exists(out),
