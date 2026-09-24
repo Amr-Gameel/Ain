@@ -306,6 +306,9 @@ One sigil. Before a declaration, a field or a `خلي`/`حط` statement `@اسم
 | `@جمع_بفيض(أ، ب)` `@طرح_بفيض(أ، ب)` `@ضرب_بفيض(أ، ب)` | add / subtract / multiply returning `(قيمة، فاض: منطقي)` |
 | `@مش_مهيأ` `@فخ()` | explicit uninitialized value (untyped, adopts the context type); trap (diverging type) |
 | `@هاش(س)` | the compiler's hash of an integer, `حرف`, `منطقي`, `نص`, pointer or payload-less union (عين-٠; the `هاش` trait from stage 1) |
+| `@بيتنضف(ت)` | constant `منطقي`: does the type implement `تنضيف`? (in a generic body, evaluated per instantiation; Part 4 §13.2) |
+| `@نضّف(م)` | runs `نضّف` on `*م` if its type implements `تنضيف`, and nothing otherwise — for generic containers, inside `على مسؤوليتي` |
+| `@لازم(شرط، "رسالة")` | the condition is a **compile-time constant**; if it is false the program is refused with that message (static assert); no run-time code |
 | `@عدّ_أصفار_البداية(س)` `@عدّ_أصفار_النهاية(س)` `@عدّ_الواحدات(س)` | count leading zeros, count trailing zeros, popcount — all integer widths, one arm64 instruction each |
 | `@لف_شمال(س، ن)` `@لف_يمين(س، ن)` `@اقلب_بايتات(س)` `@ضرب_عالي(أ، ب)` | rotate left / right, byte swap, high half of the full product |
 | `@اقرا_متقلب(م)` `@اكتب_متقلب(م، ق)` `@اقرا_مش_محاذي(م)` `@اكتب_مش_محاذي(م، ق)` | volatile load/store; unaligned load/store |

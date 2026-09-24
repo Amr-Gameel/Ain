@@ -128,6 +128,8 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("owned-field-without-cleanup", " جوّاه قيمة بتتنضف، وهو نفسه ما بيطبّقش "),
     ("move-out-of-place", "مينفعش تنقل قيمة بتتنضف من جوّه مكان"),
     ("owned-capture", " بالقيمة: قيمته بتتنضف، والإغلاق مالوش"),
+    # الملكية في المكتبة: «@لازم» بترفض نوع مملوك بالاسم (قاموس.جيب، ومفتاح القاموس)
+    ("compile-time-assert", " (static assert)"),
 ]
 
 

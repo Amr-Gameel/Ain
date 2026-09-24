@@ -383,7 +383,9 @@ Part 7 items still absent:
 `رياضيات.قوة/قرّب/أرضية/سقف`, `خيوط.*`.
 
 Of the traits in Part 7 §2, `نسخ`, the arithmetic ones (`جمع طرح ضرب قسمة
-باقي`), `فهرسة[م]` and `تنضيف` are still missing (`مخصص` **is** a trait now), and
+باقي`) and `فهرسة[م]` are still missing (`مخصص` **is** a trait now; `تنضيف` is in
+`صفات.عين`, and since 2026-09-24 `قايمة`/`قاموس` clean their owned elements and `ملك[ت]`
+in `ملك.عين` frees any `يتساب` container at scope exit — Part 4 §13.2), and
 `لفّاف` now has `حوّل صفّي راكم لمّ` (Part 5 §21 runs); `أول`, `مرقّم` and
 `بخطوة` are still missing. The four take `ده` **by value**, so the source
 iterator survives the call — which is what lets §21 walk the same `زوجي` four

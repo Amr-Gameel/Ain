@@ -20,6 +20,7 @@ Naming rules: functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`
 | `فيض[ت]` [٠] | `نوع { عام قيمة: ت ، عام فاض: منطقي }` — what `@جمع_بفيض` and friends return in عين-٠ (a tuple from stage 1) | "overflow" |
 | `مدى[ت]` | the value of `أ..ب` / `أ..=ب` outside index and `لكل` position (stage 1) | "range" |
 | `قايمة`, `قاموس`, `مسودة`, `مخصص` | see §4, §5, §3, §6 | |
+| `ملك`, `املك`, `يتساب` | see §5.1 | "own" |
 | modules `نظام`, `ذاكرة` | see §6, §8 | |
 
 ## 2. Core traits (`صفة`)
@@ -114,9 +115,9 @@ Default formatting (`مطبوع` of primitives): integers in Western digits; flo
 | `.رتّب()` | in place (`مقارن`) | "arrange" |
 | `.رتّب_ب(ف: دالة(&ثابت ت، &ثابت ت): ص٣٢)` [٠] | in place with a comparator (negative / zero / positive); stable | "arrange by" |
 | `.اقلب()` | in place | "flip" |
-| `.فضّي()` | length 0, keeps capacity | "empty it" |
+| `.فضّي()` | length 0, keeps capacity; owned elements (`تنضيف`) are cleaned | "empty it" |
 | `.احجز_سعة(ن)` | `فاضي والا مشكلة_ذاكرة` | "reserve" |
-| `.سيب()` | frees storage | "let go" |
+| `.سيب()` | cleans owned elements and frees storage; a second call does nothing | "let go" |
 | `.لفّاف()` | iterator of `ت`; `لكل ع، ي في ق` gives indices. In عين-٠ `لكل ع في ق` (all three bind forms) is compiler-known sugar for `لكل ع في ق.شريحة()` (Part 4 §10 *Decision*) | |
 
 `قايمة[ت]` is exactly Part 5 §20. `مجموعة[ت]` (hash set) and `طابور[ت]` (ring-buffer queue) follow the same vocabulary, `جديد` included.
@@ -138,8 +139,12 @@ Open addressing with linear probing; keys need `هاش + متساوي` — a typ
 | `.جيب_بـ(ك)` `.موجود_بـ(ك)` | `ق؟` / `منطقي` — by a **borrowed** key when `م: مفتاح_بديل` and `م.البديل == ك` | "fetch by" |
 | `.شيل_بـ(ك)` | `(م، ق)؟` — also returns the stored key so its owner can free it | |
 | `.طول` | field | |
-| `.فضّي()` `.سيب()` | | |
+| `.فضّي()` `.سيب()` | owned values are cleaned (and so is the value `ضيف` replaces). `جيب`/`جيب_بـ` refuse an owned value at compile time (use `جيب_مرجع`), and an owned key is refused | |
 | `.لفّاف()` | iterator of `(م، ق)`; `لكل (م، ق) في قاموس` (compiler-known in عين-٠) | |
+
+### 5.1 `ملك[ت]`: a container that frees itself
+
+`حط ق = املك(قايمة[ت].جديد(مخ))` — `ملك[ت: يتساب]` has one field, `هو`, and implements `تنضيف` by calling `هو.اتساب()`, so the container is freed at the end of its owner's scope together with its owned elements (Part 4 §13.2). `يتساب { دالة اتساب(&ده) }` is implemented by `قايمة`, `قاموس`, `مسودة` and `نص_مملوك`, whose `سيب` is safe to call twice. Opt-in: containers without `ملك` keep `سيب` + `بعدين`.
 
 ## 6. Memory: `ذاكرة` and allocators
 

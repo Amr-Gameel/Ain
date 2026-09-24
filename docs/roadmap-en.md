@@ -50,7 +50,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > 2. **Borrow checker:** ~~a loop using the reference before the mutation in the same body~~ (done 2026-09-23, in every loop
 >    form including `لف`, and a mutation followed by `كمّل`), ~~a returned reference to a local~~ (done 2026-09-23: §13.1 rule 3 was
 >    specified but not enforced), references stored in a struct (left to the programmer by the spec), ~~`شوف` and optionals~~ (a `شوف` arm was
->    already covered; through `فيه(&…)`, `لو فيه` and a copied reference since 2026-09-23); library containers do not implement `تنضيف`.
+>    already covered; through `فيه(&…)`, `لو فيه` and a copied reference since 2026-09-23); ~~library containers do not implement `تنضيف`~~ (done 2026-09-24: `قايمة` and `قاموس` own their owned elements, and `ملك[ت]` opts in — Part 4 §13.2).
 > 3. ~~**x64:** the NaN payload differs between the two generators~~ — **fixed in `47d4986`** (the tree generator
 >    now evaluates left then right) and `test_vectorize` checks it in the gate; this line had been left here stale.
 > 4. **Tooling:** O-2 the gate exists and needs a scheduled task set up by the machine's owner; O-3 diagnostics,
