@@ -1272,6 +1272,28 @@ and without:
   ([٣٦_تشغيل_برنامج.عين](../مترجم/اختبارات/هدف/36_تشغيل_برنامج.عين)) runs **itself** with an argument, so it
   depends on no program being installed.
 
+**The 23–24 September batch: عويس, the IDE and عوام, all on the Mac.** Each came with a judge shown to fail on
+the old compiler. Every new checker rule was measured first over every file with `دالة ابدأ(` in the sibling
+projects (~2,485 files):
+* **عويس:** ق-٢١/ق-٢٣ (`0d1e17a`) time on every host, and a wait on an untouched page on macOS really waits; ق-٢٢
+  (`d47d08d`) SIMD registers (`b`/`h`/`s`/`d`/`q`, `movi`) in inline assembly and `.كلمة`, checked word for word
+  against clang; ق-٢٤ (`5c2328e`) `ملفات.اعمل_مجلد` on every OS; ق-٢٥ (`bdf0d04`) `@قسم(".bss")` zeros stay out of
+  the image (`NOBITS` in ELF, and a raw image ends before it); ق-٢٦/ق-٢٧ (`d80e239`) a memory routine was emitted
+  after the prologue of the wrapper that first needed it, so the wrapper fell into it — now a branch jumps over it —
+  and `"{ن}"` links without an OS (عويس confirmed both on QEMU); ق-٣٠ (`fa3535c`) a constant or global array must
+  have as many elements as its type says — the sweep found a real bug in an عويس tool (`[٦٤]` holding 218); ق-٣١
+  (`1d70dce`) a constant's or global's value is checked against its written type — even a **used** global accepted
+  `ص٦٤ = "س"` — and constants and globals nobody reads are checked without entering the program: no diagnostic
+  changed in the sibling projects, and the compiler's own output is byte-identical.
+* **The IDE:** ط-٢٤ (`d834081`) entitlements in the Mach-O signature (`get-task-allow` with `--معلومات_تصحيح`, and
+  `--صلاحيات` byte-identical to `codesign`); ط-٢٥ (`85d710b`) a local in DWARF carries its declaring file and line;
+  ط-٢٦ (`365ca37`) the lexer and diagnostics build without an OS — printing moved to `تشخيص_مطبوع.عين` — and the
+  IDE now colours in-process inside عويس (3 of 3 screenshots match the goldens).
+* **عوام:** ط-١…ط-٤ (`0754658`) a TCP server, reads with a timeout, UDP and `نظام.عشوائي`; ط-٧ (`2247aa2`) an optional
+  trait reference (`فيه(&ع)` into `(&أي صفة)؟`) at ‑O1, in the builder, in C and in wasm.
+* **Still open:** عوام ط-٦ and عويس ق-٢٠ need a Windows machine; the Windows and Linux bodies of the new surface
+  compile but have not run there.
+
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a
 judge shown to fail on the old compiler:
