@@ -189,10 +189,15 @@ class SelfHostOnNode(unittest.TestCase):
         """١٧-هـ: المترجم لواسم٣٢ بـ‎-O1 (آلاف الدوال من التمثيل المنخفض بعد التضمين والتبسيط) على node بيبني
         المترجم لواسم٣٢ بنفس البايتات اللي المترجم بـ‎-O0 بيبنيها."""
         for name, flags in (("م٠.wasm", ()), ("م١.wasm", ("-O1",))):
+            # `عين_احصاء_واسم`: كام دالة طلعت من التمثيل المنخفض — ولا واحدة رجعت للطريق القديم.
             done = subprocess.run([self.native, "ابني", ENTRY, "--مكتبة", LIBRARY0, "--تراكب", OVERLAY,
                                    "--هدف", "واسم٣٢", *flags, "--من_غير_مخزن", "--ناتج",
-                                   os.path.join(self.work, name)], capture_output=True, timeout=TIMEOUT)
+                                   os.path.join(self.work, name)], capture_output=True, timeout=TIMEOUT,
+                                  env={**os.environ, "عين_احصاء_واسم": "1"})
             self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-3000:])
+            if flags:
+                self.assertIn("و0 من القديم", done.stderr.decode("utf-8", "replace"),
+                              "دوال رجعت للطريق القديم")
         overlay = ("--تراكب", "ain/bootstrap/تراكب_واسي", "--هدف", "واسم٣٢")
         self.wasi_build("م٠.wasm", "ن٠.wasm", *overlay)
         self.wasi_build("م١.wasm", "ن١.wasm", *overlay)
