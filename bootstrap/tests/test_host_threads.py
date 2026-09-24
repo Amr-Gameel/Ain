@@ -158,7 +158,7 @@ class TrapElection(_Compiler):
         entry = os.path.join(self._tmp.name, "انتخاب.عين")
         with open(entry, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(SOURCE)
-        allowed = self._expected(entry)
+        allowed = self._expected(os.path.basename(entry))   # ق-٣٢: الفخ بيقول الملف نسبي لجذر الحزمة
         from test_linux_selfhost import CLANG_LINUX
         from test_c_corpus import STACK_COMMIT
         clang = shutil.which("clang")

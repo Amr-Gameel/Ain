@@ -163,12 +163,15 @@ class SourceFile:
     ``module_path`` the dotted module path (Part 4 §18), e.g. ``"نظام.ملفات"``;
                     filled in by the driver, empty for a standalone file.
     ``line_starts`` character offset of the start of each line, computed once.
+    ``display``     the name written into images (trap messages), relative to the
+                    file's root -- empty means ``path`` (ق-٣٢).
     """
 
     path: str
     text: str
     file_id: int = 0
     module_path: str = ""
+    display: str = ""
     line_starts: tuple[int, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
@@ -329,6 +332,26 @@ class SourceMap:
         src = self._files[span.file_id]
         line, column = src.line_col(span.start)
         return src.path, line, column
+
+    def format_trap_location(self, span: Span | None) -> str:
+        """``display:line:col`` -- the location written into an image (ق-٣٢)."""
+        if span is None:
+            return "<مفيش موضع>"
+        src = self._files[span.file_id]
+        line, column = src.line_col(span.start)
+        return f"{src.display or src.path}:{line}:{column}"
+
+    @staticmethod
+    def display_for(path: str, root: str, prefix: str = "") -> str:
+        """``prefix/`` plus ``path`` relative to ``root`` with ``/``; the bare file name
+        when it is not under ``root`` (ق-٣٢, ``عرض_نسبي`` in stage 1 letter for letter)."""
+        rest = os.path.basename(path)
+        if root:
+            full, base = os.path.abspath(path), os.path.abspath(root)
+            if full.startswith(base.rstrip("/\\") + os.sep):
+                rest = full[len(base.rstrip("/\\")) + 1:]
+        rest = rest.replace("\\", "/")
+        return f"{prefix}/{rest}" if prefix else rest
 
     def format_location(self, span: Span | None) -> str:
         """``path:line:col`` (or ``"<مفيش موضع>"`` for ``None``)."""

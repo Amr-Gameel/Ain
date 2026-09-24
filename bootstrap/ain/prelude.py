@@ -102,13 +102,15 @@ def _source_files(root: str) -> list[str]:
     return found
 
 
-def _parse_one(path: str, module_path: str, source_map: SourceMap, diags: DiagnosticBag) -> ast.Module | None:
+def _parse_one(path: str, module_path: str, source_map: SourceMap, diags: DiagnosticBag,
+               display: str = "") -> ast.Module | None:
     """Read, lex and parse one file; ``None`` when it cannot even be read."""
     try:
         source = source_map.load(path, module_path)
     except (OSError, UnicodeDecodeError) as error:
         diags.error(f"مش قادر أقرا الملف {diag.quote(path)}: {error}", None, code="read-error")
         return None
+    source.display = display
     tokens = lex(source, diags)
     return parse(tokens, source, diags)
 
@@ -130,7 +132,8 @@ def load_prelude(source_map: SourceMap, diags: DiagnosticBag) -> list[ast.Module
     modules: list[ast.Module] = []
     for path in _source_files(root):
         module_path = module_path_for(root, path)
-        parsed = _parse_one(path, module_path, source_map, diags)
+        parsed = _parse_one(path, module_path, source_map, diags,
+                            SourceMap.display_for(path, root, "مكتبة"))
         if parsed is not None:
             modules.append(parsed)
     return modules
@@ -242,7 +245,7 @@ def load_modules(
         if dotted in seen:
             continue
         seen.add(dotted)
-        parsed = _parse_one(path, dotted, smap, bag)
+        parsed = _parse_one(path, dotted, smap, bag, SourceMap.display_for(path, root_dir))
         if parsed is None:
             continue
         user.append(parsed)

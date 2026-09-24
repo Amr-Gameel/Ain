@@ -1284,7 +1284,13 @@ projects (~2,485 files):
   have as many elements as its type says — the sweep found a real bug in an عويس tool (`[٦٤]` holding 218); ق-٣١
   (`1d70dce`) a constant's or global's value is checked against its written type — even a **used** global accepted
   `ص٦٤ = "س"` — and constants and globals nobody reads are checked without entering the program: no diagnostic
-  changed in the sibling projects, and the compiler's own output is byte-identical.
+  changed in the sibling projects, and the compiler's own output is byte-identical. عويس froze its kit on `1d70dce`
+  and ran both. Then ق-٣٢: trap messages and the عويس line table carried the file's **absolute path** — the compiler
+  itself held 14,816 copies of `/Users/…` — so the same source built from two directories gave different bytes. Files
+  are now named relative to their root (the package root, `مكتبة/…`, `تراكب/…`, a dependency's name), by the same rule
+  letter for letter in stage 0 and stage 1 (the compiler's 13,301 trap messages are identical in both): the compiler
+  now comes out byte-identical from any directory, with relative or absolute arguments, and 430 KB smaller.
+  Compile-time diagnostics and `DWARF` keep the real path.
 * **The IDE:** ط-٢٤ (`d834081`) entitlements in the Mach-O signature (`get-task-allow` with `--معلومات_تصحيح`, and
   `--صلاحيات` byte-identical to `codesign`); ط-٢٥ (`85d710b`) a local in DWARF carries its declaring file and line;
   ط-٢٦ (`365ca37`) the lexer and diagnostics build without an OS — printing moved to `تشخيص_مطبوع.عين` — and the

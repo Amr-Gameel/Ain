@@ -711,7 +711,7 @@ class Checker:
         text after it.
         """
         site = self.program.traps.add(kind, span)
-        where = self.source_map.format_location(span)
+        where = self.source_map.format_trap_location(span)
         if kind in (TrapKind.PANIC, TrapKind.ASSERT) and not reason:
             text = f"{where}: "
         else:
