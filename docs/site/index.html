@@ -195,7 +195,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
   <div class="hero-grid">
     <div class="hero-copy">
       <p class="lede">لغة برمجة للأنظمة، كلماتها مصري، بتتكتب من اليمين للشمال، وبتترجم لكود آلة أصلي على طول: من غير آلة افتراضية ومن غير تنضيف ذاكرة تلقائي.</p>
-      <p class="measure">اللغة معمولة عشان تعمل الشغل اللي بتعمله ‏<span class="lat">C++</span>‏: أنوية نظم التشغيل، والمشغّلات، وبيئات التشغيل، والمترجمات. والمترجم بتاعها مكتوب بـعين نفسها، وبيترجم نفسه. أول جهاز مستهدف كان لابتوب ويندوز على معالج <span class="lat">arm64</span>، ودلوقتي البرنامج اللي على الشمال بيتبني لويندوز ولينكس، على <span class="lat">arm64</span> و<span class="lat">x86-64</span>، ولـ<span class="lat">WebAssembly</span> — والمترجم نفسه <a href="https://claude.ai/code/artifact/e3476c5d-3a79-4231-be5f-c7addd4afaa4">شغّال جوه المتصفح</a>.</p>
+      <p class="measure">اللغة معمولة عشان تعمل الشغل اللي بتعمله ‏<span class="lat">C++</span>‏: أنوية نظم التشغيل، والمشغّلات، وبيئات التشغيل، والمترجمات. والمترجم بتاعها مكتوب بـعين نفسها، وبيترجم نفسه. أول جهاز مستهدف كان لابتوب ويندوز على معالج <span class="lat">arm64</span>، ودلوقتي البرنامج اللي على الشمال بيتبني لويندوز ولينكس وماك، على <span class="lat">arm64</span> و<span class="lat">x86-64</span>، ولـ<span class="lat">WebAssembly</span> وللوحات من غير نظام — والمترجم نفسه <a href="https://claude.ai/code/artifact/e3476c5d-3a79-4231-be5f-c7addd4afaa4">شغّال جوه المتصفح</a>.</p>
       <div class="badges">
         <span class="badge on">بتترجم نفسها</span>
         <span class="badge on">٢٣ من ٢٣ مثال في المواصفة</span>
@@ -218,7 +218,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
 }</pre>
       </div>
       <div class="out">أهلا يا دنيا <b>&nbsp;&nbsp;(خرج بالكود 0)</b></div>
-      <p class="note" style="margin-top:12px">الخرج ده حقيقي: المترجم المبدئي طلّع ملف تنفيذي حجمه ٥ كيلوبايت وويندوز شغّله.</p>
+      <p class="note" style="margin-top:12px">الخرج ده حقيقي: <span class="lat">عين شغّل أهلا.عين</span> — ونفس الملف بيطلعه على ويندوز ولينكس وماك وتحت <span class="lat">node</span>.</p>
     </div>
   </div>
 </header>
@@ -332,7 +332,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
         <div class="kw"><div class="kw-word">ياخد</div><div class="kw-mean">الدالة تاخد القيم دي معاها</div><div class="kw-tr">y&#257;khod &middot; move</div></div>
         <div class="kw"><div class="kw-word">على</div><div class="kw-mean">بتحدد النوع اللي بنطبّق عليه</div><div class="kw-tr">&#700;ala &middot; on</div></div>
         <div class="kw"><div class="kw-word">ما</div><div class="kw-mean">أداة، بتيجي بس في طول ما و لحد ما</div><div class="kw-tr">ma &middot; particle</div></div>
-        <div class="kw"><div class="kw-word">_</div><div class="kw-mean">أي حاجة، أو ارمي القيمة</div><div class="kw-tr">&mdash; &middot; wildcard</div></div>
+        <div class="kw kw-sym"><div class="kw-word">_</div><div class="kw-mean">أي حاجة، أو ارمي القيمة</div><div class="kw-tr">&mdash; &middot; wildcard</div></div>
       </div>
     </div>
   </div>
@@ -476,7 +476,7 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
           <div class="code-head"><span class="f">انسخ.عين</span><span>المشاكل والتأجيل</span></div>
 <pre><span class="k">هات</span> نظام.ملفات <span class="k">باسم</span> ملفات
 
-<span class="k">دالة</span> انسخ_ملف(مصدر_م: <span class="k">نص</span>، هدف_م: <span class="k">نص</span>): <span class="k">فاضي والا</span> مشكلة_ملف {
+<span class="k">دالة</span> انسخ_ملف(مصدر_م: <span class="k">نص</span>، هدف_م: <span class="k">نص</span>): <span class="k">فاضي والا</span> ملفات.مشكلة_ملف {
     <span class="k">حط</span> مصدر = ملفات.افتح(مصدر_م)<span class="k">؟</span>
     <span class="k">بعدين</span> مصدر.اقفل()               <span class="c">// عند أي خروج</span>
 
@@ -655,14 +655,14 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
     </div>
   </div>
 
-  <p class="measure" style="margin-bottom:22px">القرار من أول يوم: المترجم ما يعتمدش على مترجم سي ولا <span class="lat">LLVM</span> ولا رابط. فهو بيعمل الشغل كله بنفسه: بيرمّز تعليمات المعالج وبيكتب الملف التنفيذي بايت بايت — <span class="lat">PE</span> لويندوز و<span class="lat">ELF</span> للينكس. والقرار ده طلع مكسب: مفيش أدوات تتركّب، ومفيش حاجة واقفة بين الكود والسيليكون. و<span class="lat">clang</span> بقى له دور واحد بس: شاهد، بيبني خرج خلفية سي عشان نقارنه بالخلفيتين التانيين.</p>
+  <p class="measure" style="margin-bottom:22px">القرار من أول يوم: المترجم ما يعتمدش على مترجم سي ولا <span class="lat">LLVM</span> ولا رابط. فهو بيعمل الشغل كله بنفسه: بيرمّز تعليمات المعالج وبيكتب الملف التنفيذي بايت بايت — <span class="lat">PE</span> لويندوز، و<span class="lat">ELF</span> للينكس، و<span class="lat">Mach-O</span> موقّع لماك. والقرار ده طلع مكسب: مفيش أدوات تتركّب، ومفيش حاجة واقفة بين الكود والسيليكون. و<span class="lat">clang</span> بقى له دور واحد بس: شاهد، بيبني خرج خلفية سي عشان نقارنه بالخلفيات التانية.</p>
 
   <div class="pipe">
     <div class="stage done"><div class="stage-i">محلل_لفظي.عين</div><div class="stage-n">المحلل اللفظي</div><div class="stage-d">بيسوّي الإملا المصري، وبيقبل نظامَي الأرقام</div></div>
     <div class="stage done"><div class="stage-i">محلل_نحوي.عين</div><div class="stage-n">المحلل النحوي</div><div class="stage-d">نزول تكراري، ومفيش سهام يفكّها</div></div>
     <div class="stage done"><div class="stage-i">مدقق.عين</div><div class="stage-n">المدقق</div><div class="stage-d">الأنواع، والشمول، والصفات، والأنواع العامة بالنسخ</div></div>
     <div class="stage done"><div class="stage-i">بناء_تمثيل.عين · خفض.عين</div><div class="stage-n">التمثيل الوسيط</div><div class="stage-d">شجرة واحدة بتنزل على خمس مستويات</div></div>
-    <div class="stage done"><div class="stage-i">مولّد.عين · خلفية/</div><div class="stage-n">أربع خلفيات</div><div class="stage-d"><span class="lat">arm64</span> و<span class="lat">x64</span> و<span class="lat">wasm32</span> وسي، وكلهم لازم يتفقوا</div></div>
+    <div class="stage done"><div class="stage-i">مولّد.عين · خلفية/</div><div class="stage-n">سبع خلفيات</div><div class="stage-d"><span class="lat">arm64</span> و<span class="lat">x64</span> و<span class="lat">RV32</span> و<span class="lat">Thumb-2</span> و<span class="lat">Cortex-M0</span> و<span class="lat">wasm32</span> وسي، وكلهم لازم يتفقوا</div></div>
     <div class="stage done"><div class="stage-i">ملف_تنفيذي.عين · ملف_إلف.عين</div><div class="stage-n">كاتب الملف</div><div class="stage-d"><span class="lat">PE</span> و<span class="lat">ELF</span> و<span class="lat">Mach-O</span> ومعاهم <span class="lat">DWARF</span>، ووحدة <span class="lat">wasm</span>، من غير رابط</div></div>
   </div>
 
@@ -690,67 +690,48 @@ footer{padding:44px 0 60px; border-top:1px solid var(--rule-soft); color:var(--i
     </div>
   </div>
 
-  <h3 style="margin:34px 0 12px">برنامج المترجم مشفهوش قبل كده</h3>
-  <p class="measure" style="margin-bottom:16px">البرنامج ده يستاهل وقفة. بيقرا مسألة حسابية مكتوبة بأرقام عربية، وبيقسّمها لرموز جوه اتحاد بعلامة، وبيحسبها بمحلل نزول تكراري بيحترم الأولويات والأقواس. يعني تقريباً نفس شكل المترجم اللي هيحل محل المترجم الحالي، ومكتوب باللغة اللي هو بيترجمها.</p>
-  <div class="code">
-    <div class="code-head"><span class="f">36_expr_eval.عين</span><span>اتبنى واتشغّل أصلي</span></div>
-<pre class="ltr">$ py -3.14 ain0.py <span class="k">شغّل</span> tests/programs/36_expr_eval.عين
-
-<span class="s">٢+٣*٤ = 14</span>
-<span class="s">(٢+٣)*٤ = 20</span>
-<span class="s">١٠+٢*(٣+٤) = 24</span></pre>
-  </div>
-  <p class="note" style="margin-top:12px">الأولويات والأقواس مظبوطة، والأرقام عربية على طول الخط جوه المحلل اللي البرنامج بيعرّفه بنفسه.</p>
-
   <h3 style="margin:34px 0 12px">المواصفة نفسها بقت اختبار</h3>
   <p class="measure" style="margin-bottom:16px">الفصل الخامس من المواصفة فيه ٢٣ برنامج، وتحت كل واحد خرجه المكتوب. فيه اختبار بيطلّعهم من الملف نفسه، ويترجمهم، ويشغّلهم، ويقارن الخرج حرف بحرف. اللي مش شغال بيتسجّل بسببه المكتوب، مش بيتخطى — ولو مثال بقى شغال، الاختبار بيقع لحد ما الجدول يتعدّل. يعني «اللغة خلصت ولا لأ» بقى رقم، مش رأي.</p>
   <p class="measure" style="margin-bottom:16px">والجدول ده لقى <b>إحدى عشر غلطة في المواصفة نفسها</b>، أوضحها مثال بيحرّر مخزن ملف وبعدين بيرجّع قاموس نصوصه بتبصّ جوه المخزن ده — استعمال بعد التحرير، في مثال مكتوب في المواصفة.</p>
 
-  <h3 style="margin:34px 0 12px">برامج بتشتغل فعلاً على الجهاز المستهدف</h3>
+  <h3 style="margin:34px 0 12px">الأهداف اللي بتشتغل فعلاً</h3>
   <div class="tbl-scroll">
     <table>
-      <tr><th>البرنامج</th><th>بيجرّب إيه</th><th>الخرج</th><th>كود الخروج</th></tr>
-      <tr><td class="ltrcell">hello.exe</td><td>استيراد دوال ويندوز، وطباعة عربي</td><td class="mono">أهلا يا دنيا</td><td class="mono">0</td></tr>
-      <tr><td class="ltrcell">sum.exe</td><td>لفة، وقسمة وباقي، وتحويل لعشري</td><td class="mono">5050</td><td class="mono">186</td></tr>
-      <tr><td class="ltrcell">fib.exe</td><td>استدعاء ذاتي بإطارات مكدس حقيقية</td><td class="mono">6765</td><td class="mono">0</td></tr>
-      <tr><td class="ltrcell">float.exe</td><td>حساب عشري، وتحويله لصحيح</td><td class="mono">7</td><td class="mono">7</td></tr>
-      <tr><td class="ltrcell">data.exe</td><td>متغيرات عامة بعنونة نسبية للصفحة</td><td class="mono">10</td><td class="mono">10</td></tr>
-      <tr><td class="ltrcell">bss.exe</td><td>قسم مصفّر، وعنونة عبر الصفحات</td><td class="mono">42</td><td class="mono">42</td></tr>
-      <tr><td class="ltrcell">pcrel.exe</td><td>فروق صفحات سالبة، وقفزات بعيدة</td><td class="mono">5555</td><td class="mono">179</td></tr>
+      <tr><th>الهدف</th><th>اللي المترجم بيكتبه</th><th>الحَكَم</th></tr>
+      <tr><td>ويندوز <span class="lat">arm64</span> و<span class="lat">x64</span></td><td><span class="lat">PE</span> ومعاه <span class="lat">.pdata</span> و<span class="lat">DWARF</span></td><td>بيشتغل أصلي، والمترجم بيبني نفسه</td></tr>
+      <tr><td>لينكس <span class="lat">arm64</span> و<span class="lat">x64</span></td><td><span class="lat">ELF</span> ثابت، و<span class="lat">.so</span> و<span class="lat">.o</span></td><td>WSL وصندوق <span class="lat">x86-64</span> حقيقي، و<span class="lat">gdb</span>، والمترجم بيبني نفسه</td></tr>
+      <tr><td>ماك <span class="lat">arm64</span></td><td><span class="lat">Mach-O</span> موقّع، و<span class="lat">DWARF</span></td><td>أصلي من غير <span class="lat">clang</span>، والبوابة كلها، و<span class="lat">lldb</span></td></tr>
+      <tr><td><span class="lat">WebAssembly</span></td><td>وحدة <span class="lat">wasm32</span> على <span class="lat">WASI</span></td><td><span class="lat">node</span>، والمترجم بيبني نفسه جوه المتصفح</td></tr>
+      <tr><td>سي</td><td><span class="lat">C11</span> من غير <span class="lat">libc</span></td><td><span class="lat">clang</span> شاهد: المترجم بيعدّي منه لنقطة ثابتة</td></tr>
+      <tr><td>اللوحات</td><td><span class="lat">RV32</span> و<span class="lat">Thumb-2</span> و<span class="lat">Cortex-M0</span> أصلي، و<span class="lat">UF2</span>/<span class="lat">HEX</span></td><td>تلات لوحات على <span class="lat">QEMU</span>؛ العتاد الحقيقي لسه</td></tr>
+      <tr><td>من غير نظام</td><td>صورة خام، وصيغة عويس</td><td>نوى <span class="lat">arm64</span> و<span class="lat">x64</span> على <span class="lat">QEMU</span>، ونظام «عويس» كله</td></tr>
     </table>
   </div>
 
   <div class="proof">
     <div class="pcard"><div class="big">199/0</div><div class="lab">برنامج من المدوّنة بيتفق بين ‎-O0 و‎-O1 على <span class="lat">arm64</span>، و١٨٣ على <span class="lat">x64</span></div></div>
-    <div class="pcard"><div class="big">12s</div><div class="lab">المترجم المبني بـ‎-O1 بيترجم نفسه بـ‎-O1، ١١٧ ألف سطر</div></div>
+    <div class="pcard"><div class="big">6.4s</div><div class="lab">المترجم المبني بـ‎-O1 بيبني نفسه بـ‎-O1 على ماك ميني، ١٢٣ ألف سطر</div></div>
     <div class="pcard"><div class="big">23/23</div><div class="lab">من أمثلة المواصفة بتترجم وبتشتغل وخرجها مطابق للمكتوب</div></div>
     <div class="pcard"><div class="big">0</div><div class="lab">أدوات برّانية مطلوبة: لا مترجم سي ولا مجمّع ولا رابط</div></div>
     <div class="pcard"><div class="big">62/62</div><div class="lab">برنامج من المدوّنة على <span class="lat">x64</span> وعلى سي، بيتصرفوا زي <span class="lat">arm64</span> بالحرف</div></div>
-    <div class="pcard"><div class="big">76/92</div><div class="lab">حزمة خصائص على الخلفيتين بصفر اختلاف، والباقي تجميع <span class="lat">arm64</span> مكتوب بالإيد</div></div>
+    <div class="pcard"><div class="big">7</div><div class="lab">خلفيات، أصلية وسي و<span class="lat">wasm</span>، ولازم كلها تتفق على نفس البرامج</div></div>
     <div class="pcard"><div class="big">144</div><div class="lab">شكل توقيع قدام <span class="lat">clang</span>، في تلات اتجاهات على الآلتين</div></div>
-    <div class="pcard"><div class="big">311MB</div><div class="lab">ذروة الذاكرة والمترجم بيبني نفسه، بعد ما كانت ١٫٢ جيجا</div></div>
+    <div class="pcard"><div class="big">311MB</div><div class="lab">ذروة الذاكرة والمترجم بيبني نفسه على لينكس، بعد ما كانت ١٫٢ جيجا</div></div>
   </div>
 
   <h3 style="margin:34px 0 12px">اللغة بقت قايمة بنفسها</h3>
   <p class="measure" style="margin-bottom:16px">دي أهم نتيجة في المشروع كله. بايثون بنى المترجم مرة واحدة، وبعد كده المترجم بقى بيترجم نفسه، والناتج بيثبت: نفس البايتات بالظبط في كل مرة. الاختبار ده بيتعاد آلياً، ولو أي حاجة في توليد الكود اتلغبطت، عدم تطابق البصمة هو اللي بيمسكها.</p>
-  <p class="measure" style="margin-bottom:16px">والبصمات اللي تحت اتحسبت النهارده على الكود الحالي. ونفس النقطة بتتعاد على لينكس <span class="lat">arm64</span> تحت WSL، وعلى نواة <span class="lat">x86-64</span> حقيقية في حاوية فيها ٥١٢ ميجا، وكمان لما <span class="lat">clang</span> يبني المترجم من خرج خلفية سي.</p>
+  <p class="measure" style="margin-bottom:16px">والبصمات اللي تحت من الماك ميني (٢٠٢٦-٠٩-٢٤، <span class="lat">69f5016</span>). ونفس النقطة بتتعاد في البوابة على ويندوز، وعلى لينكس <span class="lat">arm64</span> و<span class="lat">x86-64</span>، وجوه المتصفح بـ<span class="lat">wasm32</span>، ولما <span class="lat">clang</span> يبني المترجم من خرج خلفية سي. ومن ق-٣٢ الصورة مش شايلة مسار المصدر، فنفس البصمة بتطلع من أي مجلد.</p>
   <div class="code">
-    <div class="code-head"><span>نقطة الثبات</span><span class="f">sha256</span></div>
-<pre class="ltr">$ py -3.14 bootstrap/ain0.py <span class="k">ابني</span> مترجم/عين.عين -o عين١.exe                                    <span class="c"># بايثون، ٢١ ثانية</span>
-$ ./عين١.exe <span class="k">ابني</span> مترجم/عين.عين --مكتبة bootstrap/مكتبة٠ --من_الشجرة --ناتج عين٢.exe   <span class="c"># عين بتترجم نفسها، ٦٫٨ ثانية</span>
-$ ./عين٢.exe <span class="k">ابني</span> مترجم/عين.عين --مكتبة bootstrap/مكتبة٠ --من_الشجرة --ناتج عين٣.exe   <span class="c"># وتاني</span>
+    <div class="code-head"><span>نقطة الثبات على الماك</span><span class="f">sha256</span></div>
+<pre class="ltr"><span class="c"># ن١ جاي من المرحلة صفر (بايثون) من خلال محمّل صغير؛ من هنا ورايح عين بس</span>
+$ ن١/عين <span class="k">ابني</span> مترجم/عين.عين --مكتبة bootstrap/مكتبة٠ --تراكب bootstrap/تراكب_ماك --ناتج ن٢/عين   <span class="c"># ٣٫٩ ثانية</span>
+$ ن٢/عين <span class="k">ابني</span> مترجم/عين.عين --مكتبة bootstrap/مكتبة٠ --تراكب bootstrap/تراكب_ماك --ناتج ن٣/عين   <span class="c"># ٤٫١ ثانية</span>
 
-عين١  <span class="s">9fe83d760a586fc6ae57f09030714820b6b65f6bd1fc64e50b61e049f66877f1</span>
-عين٢  <span class="s">9fe83d760a586fc6ae57f09030714820b6b65f6bd1fc64e50b61e049f66877f1</span>
-عين٣  <span class="s">9fe83d760a586fc6ae57f09030714820b6b65f6bd1fc64e50b61e049f66877f1</span>
-
-<span class="c"># والمسار الافتراضي، من التمثيل الوسيط: صورة تانية، ونفس الثبات</span>
-$ ./عين٣.exe <span class="k">ابني</span> مترجم/عين.عين --مكتبة bootstrap/مكتبة٠ --ناتج ت١.exe                <span class="c"># ٩٫٨ ثانية</span>
-$ ./ت١.exe <span class="k">ابني</span> …  --ناتج ت٢.exe
-$ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
-
-ت١ ت٢ ت٣  <span class="s">73abbcfc1ef9c8b83d37906517ad3cc6719ea87f286cc3e2709fee30d9d39684</span></pre>
-  </div>
+ن١  <span class="s">ffdd0fc33fb3fe5f40c80ffbeb3712343a9af90c104844ed2e13a74567ad5e26</span>
+ن٢  <span class="s">ffdd0fc33fb3fe5f40c80ffbeb3712343a9af90c104844ed2e13a74567ad5e26</span>
+ن٣  <span class="s">ffdd0fc33fb3fe5f40c80ffbeb3712343a9af90c104844ed2e13a74567ad5e26</span>
+<span class="c"># ٩٫١ ميجا؛ وبـ-O1 نفس الحكاية في ٦٫٤ ثانية</span></pre>
   </div>
 </section>
 
@@ -765,7 +746,7 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
   </div>
 
   <p class="measure" style="margin-bottom:12px">اللغة بتبقى قايمة بنفسها لما مترجمها يبقى مكتوب بيها. والإثبات نقطة ثبات: المترجم بيترجم كوده وبيطلّع مترجم تاني، والتاني بيترجم نفس الكود تاني، والاتنين يطلعوا متطابقين بايت ببايت.</p>
-  <p class="measure" style="margin-bottom:22px">والنقطة دي اتحققت في M5، فكل اللي بعدها بيتكتب بـعين نفسها، بلغة معمولة مخصوص للشغلانة دي. والتقديرات اللي جنب المراحل الجاية أيام شغل مركّز لشخص واحد مع مساعد ذكاء اصطناعي، مش وقت على النتيجة.</p>
+  <p class="measure" style="margin-bottom:22px">والنقطة دي اتحققت في M5، فكل اللي بعدها بيتكتب بـعين نفسها، بلغة معمولة مخصوص للشغلانة دي.</p>
 
   <div class="road">
     <div class="mile is-done">
@@ -808,15 +789,15 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
       <div class="mile-b"><div class="mile-t">جودة على ويندوز</div><div class="mile-d">البرنامج اللي بيقع بقى بيقول مين نادى مين، بالمشي على سلسلة الإطارات مش بجداول ويندوز — فنفس الكود هيشتغل على لينكس وعلى نواة عين. وجداول فك المكدس (<span class="lat">.pdata</span>/<span class="lat">.xdata</span>) بتتطلّع كمان، فالمنقّح يقدر يمشي على مكدسنا. ومعلومات <span class="lat">DWARF</span> اتأجلت لـM9 عن قصد: مكانش على الجهاز ده أداة تقراها، وصيغة تنبني من غير حاجة تراجعها بتطلع غلط في سكات — واتكتبت هناك فعلاً، قدام <span class="lat">gdb</span> و<span class="lat">readelf</span>.</div></div>
       <div class="mile-e">خلصت</div>
     </div>
-    <div class="mile">
+    <div class="mile is-done">
       <div class="mile-id">M8</div>
       <div class="mile-b"><div class="mile-t">معمارية x64، ومعاها التمثيل الوسيط</div><div class="mile-d">معمارية تانية بتثبت إن الخلفية خلفية فعلاً. وطلع إن المولّد بيمشي على الشجرة على طول ومفيش تمثيل منخفض بينهم، يعني هدف تاني كان يعني تكرار سبعة آلاف سطر — فالتمثيل الوسيط اتقدّم من M10 لهنا. شجرة واحدة بتنزل على خمس مستويات، والهدفين بيفترقوا في آخر لحظة: اختيار التعليمات والترميز وبس. دلوقتي <b>المدوّنة كلها — ٦٢ برنامج</b> بتتبني على x64 وبتتصرف زي بناء arm64 بالحرف، و<b>المترجم نفسه</b> مبني لـx64 بيبني المترجم لـarm64 مطابق بالبايت. وخلفية سي — المولّد التالت، اللي قيمته إن التلاتة <b>يتفقوا</b> مش إنها تطلّع سي — <b>٦٢ من ٦٢</b> بصفر رفض وصفر اختلاف، والمترجم بيعدّي من خلالها لنقطة ثابتة. ومسخّر <span class="lat">ABI</span> بيجرّب ١٤٤ شكل توقيع قدام clang في تلات اتجاهات على الآلتين — وأول تشغيل ليه لقى عيبين حقيقيين في الوسايط المتغيرة.</div></div>
       <div class="mile-e">خلصت</div>
     </div>
-    <div class="mile">
+    <div class="mile is-done">
       <div class="mile-id">M9</div>
-      <div class="mile-b"><div class="mile-t">لينكس وماك</div><div class="mile-d">لينكس خلص، و<b>الحَكَم نواة حقيقية</b>: المدوّنة بتتبني <span class="lat">ELF</span> ثابت على طول لـarm64 وx86-64 (مقطع لكل قسم، ونداءات نظام من غير <span class="lat">libc</span>)، وبتتشغّل تحت WSL وعلى صندوق x86-64 حقيقي، وبتطلّع نفس خرج ويندوز بالبايت. ومن غير ترجمة شرطية في اللغة: المدقق بيربط <span class="lat">نظام.مضيف</span> بويندوز أو لينكس حسب الهدف. و<b>المترجم نفسه شغال على لينكس</b> وبيبني نفسه لنقطة ثابتة — حتى في حاوية <span class="lat">x86-64</span> فيها ٥١٢ ميجا، بعد ما ذروة ذاكرته نزلت من ١٫٢ جيجا لـ٣١١ ميجا — وطريق الإقلاع من سي اتثبت هناك: clang بيبنيه، والناتج بيبني المترجم مطابق بالبايت. ومعلومات <span class="lat">DWARF</span> اتكتبت جنب قرّائها — <span class="lat">gdb</span> بيقف على سطر عين ويمشي على المكدس بالأسامي والسطور. و<b>٢٠٢٦-٠٩-٢٣ ماك</b>: المترجم بيقلع على الماك من المصدر لوحده — محمّل صغير بيشغّل صورة المرحلة صفر أصلي — وبيتبني من خلال بديل <span class="lat">libSystem</span> لسطح المضيف لـ<span class="lat">Mach-O</span> بيوصل لنقطة ثابتة، ومرجعيات الخيوط بتعدّي أصلي. وبعدها في نفس اليوم <b>كاتب <span class="lat">Mach-O</span> بعين</b>: التخطيط والربط المسلسل مع <span class="lat">libSystem</span> والتوقيع (<span class="lat">SHA-256</span> مكتوبة بعين)، والمترجم بقى صورة ماك أصلية بتبني نفسها لنقطة ثابتة <b>من غير <span class="lat">clang</span></b> — و<span class="lat">codesign</span> و<span class="lat">dyld_info</span> بيقبلوها. و<b>خطة ماك خلصت</b>: <span class="lat">@محلي_للخيط</span> أصلي، والماك بقى مضيف كامل — <span class="lat">عين شغّل</span> و<span class="lat">عين اختبر</span> من غير <span class="lat">--هدف</span>، و<b>البوابة كلها بتتشغّل عليه</b>، وحَكَم سي بيقارن <span class="lat">clang</span> الماك بالأصلي من غير ولا اختلاف — و<span class="lat">DWARF</span> جوّه الصورة نفسها في مقطع <span class="lat">__DWARF</span>: <span class="lat">dwarfdump</span> بيقول «No errors» و<span class="lat">lldb</span> بيحط الوقفة على سطر عين ويسمّي المتغيرات.</div></div>
-      <div class="mile-e">لينكس خلص</div>
+      <div class="mile-b"><div class="mile-t">لينكس وماك</div><div class="mile-d"><b>الحَكَم نواة حقيقية</b>: المدوّنة بتتبني <span class="lat">ELF</span> ثابت على طول لـarm64 وx86-64 (مقطع لكل قسم، ونداءات نظام من غير <span class="lat">libc</span>)، وبتتشغّل تحت WSL وعلى صندوق x86-64 حقيقي، وبتطلّع نفس خرج ويندوز بالبايت. ومن غير ترجمة شرطية في اللغة: المدقق بيربط <span class="lat">نظام.مضيف</span> بويندوز أو لينكس حسب الهدف. و<b>المترجم نفسه شغال على لينكس</b> وبيبني نفسه لنقطة ثابتة — حتى في حاوية <span class="lat">x86-64</span> فيها ٥١٢ ميجا، بعد ما ذروة ذاكرته نزلت من ١٫٢ جيجا لـ٣١١ ميجا — وطريق الإقلاع من سي اتثبت هناك: clang بيبنيه، والناتج بيبني المترجم مطابق بالبايت. ومعلومات <span class="lat">DWARF</span> اتكتبت جنب قرّائها — <span class="lat">gdb</span> بيقف على سطر عين ويمشي على المكدس بالأسامي والسطور. و<b>٢٠٢٦-٠٩-٢٣ ماك</b>: المترجم بيقلع على الماك من المصدر لوحده — محمّل صغير بيشغّل صورة المرحلة صفر أصلي — وبيتبني من خلال بديل <span class="lat">libSystem</span> لسطح المضيف لـ<span class="lat">Mach-O</span> بيوصل لنقطة ثابتة، ومرجعيات الخيوط بتعدّي أصلي. وبعدها في نفس اليوم <b>كاتب <span class="lat">Mach-O</span> بعين</b>: التخطيط والربط المسلسل مع <span class="lat">libSystem</span> والتوقيع (<span class="lat">SHA-256</span> مكتوبة بعين)، والمترجم بقى صورة ماك أصلية بتبني نفسها لنقطة ثابتة <b>من غير <span class="lat">clang</span></b> — و<span class="lat">codesign</span> و<span class="lat">dyld_info</span> بيقبلوها. و<b>خطة ماك خلصت</b>: <span class="lat">@محلي_للخيط</span> أصلي، والماك بقى مضيف كامل — <span class="lat">عين شغّل</span> و<span class="lat">عين اختبر</span> من غير <span class="lat">--هدف</span>، و<b>البوابة كلها بتتشغّل عليه</b>، وحَكَم سي بيقارن <span class="lat">clang</span> الماك بالأصلي من غير ولا اختلاف — و<span class="lat">DWARF</span> جوّه الصورة نفسها في مقطع <span class="lat">__DWARF</span>: <span class="lat">dwarfdump</span> بيقول «No errors» و<span class="lat">lldb</span> بيحط الوقفة على سطر عين ويسمّي المتغيرات.</div></div>
+      <div class="mile-e">خلصت</div>
     </div>
     <div class="mile is-done">
       <div class="mile-id">M11</div>
@@ -855,7 +836,7 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
     </div>
     <div class="mile is-done">
       <div class="mile-id">M10-ب</div>
-      <div class="mile-b"><div class="mile-t">المرورات والمنظومة</div><div class="mile-d">مرورات ورا <b>-O1</b> (فك الخانات، والتبسيط وشيل الفخاخ، والتضمين، والنسخ، والذيل، والنقل، ولفّات من غير فحوص حدود) ومختار <span class="lat">x64</span> على ويندوز ولينكس: <b>١٫٣٢×</b> من clang ‎-O2 على <span class="lat">bench/</span>. والمترجم كله بيتبني في <b>١٫٨ ث</b> ومعاه مخزن بناء معنون بالمحتوى. و<b>عين نزّل</b>/<b>زوّد</b> بقفل، و<b>عين وثّق</b>، و<b>عين اربط</b> على <span class="lat">windows.h</span>، وصف <span class="lat">rv32ec</span>.</div></div>
+      <div class="mile-b"><div class="mile-t">المرورات والمنظومة</div><div class="mile-d">مرورات ورا <b>-O1</b> (فك الخانات، والتبسيط وشيل الفخاخ، والتضمين، والنسخ، والذيل، والنقل، ولفّات من غير فحوص حدود) ومختار <span class="lat">x64</span> على ويندوز ولينكس: <b>١٫٣٢×</b> من clang ‎-O2 على <span class="lat">bench/</span>. والمترجم كله بيتبني في <b>١٫٨ ث</b> ومعاه مخزن بناء معنون بالمحتوى. و<b>عين نزّل</b>/<b>زوّد</b> بقفل، و<b>عين وثّق</b>، و<b>عين اربط</b> على <span class="lat">windows.h</span>، وصف <span class="lat">rv32ec</span>. (والنسبة دي نزلت لـ<b>١٫١٦×</b> في M17.)</div></div>
       <div class="mile-e">خلصت</div>
     </div>
     <div class="mile is-done">
@@ -863,16 +844,31 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
       <div class="mile-b"><div class="mile-t">السنة التانية للملكية</div><div class="mile-d"><b>تنضيف</b>: النوع اللي بيطبّقها قيمته ليها صاحب واحد، والمترجم بيكتب <b>نضّف</b> عند الخروج من النطاق كجمل عين عادية في الشجرة — مفيش آلية مستخبية في المولّدات. الإسناد والتمرير بالقيمة والرجوع بينقلوها، و«اتستخدم بعد ما اتنقل» غلط ترجمة. ومعاه <b>مدقق استعارة محلي</b> بأربع قواعد (المكان قبل قيمة بتكبّر حاويته، ونفس المكان مرتين في نداء، و<b>لكل</b> بتغيّر اللي بتلف عليه، ومرجع جوّه حاوية اتغيّرت) — ولقى <b>٢١</b> مكان في المترجم نفسه أول ما اشتغل. <b>و٢٠٢٦-٠٩-٢٣</b> زادت قواعد: القراية قبل التغيير في نفس جسم اللفّة (في كل أشكال اللف، ومعاها التغيير اللي بعده <b>كمّل</b>)، ومرجع لمحلي ما يرجعش من الدالة ولا يتخزّن في عام، والمرجع اللي ورا اختياري أو اتنسخ هو هو نفس المرجع. وكل قاعدة اتقاست قبل ما تدخل على كل مشاريع الإخوات من غير ولا إنذار كاذب.</div></div>
       <div class="mile-e">خلصت</div>
     </div>
-    <div class="road-div">اللي جاي</div>
     <div class="mile is-done">
       <div class="mile-id">M17</div>
       <div class="mile-b"><div class="mile-t">نلحق سي ونعدّيها</div><div class="mile-d"><b>١٫٥×</b> على كل برنامج مش على المتوسط: فك الصفات، وتحليل التداخل (حقلين مختلفين في نفس النوع ما بيتداخلوش — تلات تحميلات بتطلع بره لفّة <span class="lat">json</span>)، والمتّجهات، وأساسيات المكتبة بالسيمد، وواسم على التمثيل المنخفض. والقيد الماسك: العشري نتيجته واحدة بت ببت على كل هدف، فدمج الضرب والجمع ممنوع — الكسب من اللِينات مش من الدمج. <b>النهارده (٢٠٢٦-٠٩-١٧):</b> <b>عشرة من عشرة</b> جوّه الحد، والوسط <b>١٫١٦×</b>. متّجهات <span class="lat">NEON</span> ودّت <span class="lat">matmul</span> من ٢٫٠٢× لـ<b>١٫٤١×</b>، والشريحة كلمتين ودّت «تعابير» من ١٫٦٢× لـ<b>٠٫٩٠×</b> (أسرع من سي)، وفك الصفات اشتغل. والمترجم بـ‎-O1 بيبني نفسه في <b>٨٫٥ ث</b> بعد ما كان ١٤٥ ث: النسخ كان بايت بايت. وبعد المعيار نزلت دفعتين صغيّرين بقياس مش بتخمين: شبكة المدى بقت تعرف «و» بين محدودين، والباقي والقسمة، والزحف، وناتج الطرح المفحوص، و«فاي» مش عدّاد — و<span class="lat">ش[ي % ش.طول]</span> مابيقعش أبدا؛ والمكسب <b>صغير ومقاس</b> (فخاخ المترجم ٥٤١٣ ← ٥٤٠٨). والجرد بيقول ليه: الفهرس جاي من تحميل في <b>٢٥٪</b>، ومن معامل دالة في <b>٢٢٪</b>، ومن «فاي» لفّة في <b>٢٠٪</b> — يعني الباقي عايز مدى عبر الذاكرة وعبر النداءات، مش قواعد محلية زيادة. و<span class="lat">نص.دوّر</span> بقى بيفلتر على أول بايت: تدوير على ٣٠ ميجا من ~٥٠٠ لـ~١٤٠ ملي ثانية.</div></div>
       <div class="mile-e">١٠ من ١٠</div>
     </div>
+    <div class="road-div">اللي جاي</div>
     <div class="mile is-planned">
       <div class="mile-id">D-11</div>
-      <div class="mile-b"><div class="mile-t">نظام تشغيل بعين</div><div class="mile-d">المحطة الكبيرة اللي بعد المترجم: البناء من غير نظام، و<b>@تجميع</b>، والمقاطعات، والذرّيات، وصور غير <span class="lat">PE</span> — كلهم شغالين، والسطح محايد عن النظام. <b>و٢٠٢٦-٠٩-١٧: الإقلاع على x64 بقى بـعين هو كمان.</b> نواة x64 كانت بتقلع من ٢٢٠ بايت متجمّعة بـ<span class="lat">GNU as</span> ومتلزّقة في المصدر، والاختبار بيرقّع عناوين ترويسة <span class="lat">multiboot</span> في الصورة بعد البناء — يعني على <span class="lat">arm64</span> الإقلاع كله عين وعلى x64 لأ. المجمّع بقى فيه <b>وضع ٣٢ بت</b> (<span class="lat">.كود٣٢</span>) وفرق لافتتين وعنوان مطلق و<span class="lat">.محاذاة</span>، فالكعب كله بقى عين والمترجم هو اللي بيكتب عنوان الترويسة. والنواة كبرت لحماية ذاكرة بتتنفّذ ومقاطعة مؤقّت حقيقية. ومستني العتاد: جهاز ويندوز x64 حقيقي، واللوحات (والماك وصل واتقفل في M9). <b>و٢٠٢٦-٠٩-١٨:</b> فيه نواة بـعين اسمها «عويس» ماشية دلوقتي فوق المترجم ده، وعندها قايمة طلبات عليه — وأول دفعة نزلت: الدالة العارية بقت تاخد معاملات وترجّع (تبديل السياق)، وحدود الأقسام بقت رموز (<span class="lat">__ain_sec_…_start/_end</span>) عشان النواة تفرّق صلاحياتها، و<span class="lat">وقّف</span> من غير نظام بقت بتوصّل رسالتها لخطّاف التوقف بدل ما تجرّ الطباعة ويقع الربط. والتلاتة بيشتغلوا في نواة واحدة على QEMU في كل مجموعة اختبارات. وبعدها تلاتة كمان: <b>حارس مكدس</b> (كل مقدمة بتقارن قاع إطارها بحد النواة، وبتنط لمعالجها بدل ما الفيضان يدوس في سكات)، و<b>اصطلاح عبور الحدود</b> (الرجوع بيصفّي كل رجيستر متقلّب، فتسريب بيانات النواة مابيبقاش سهو)، و<b>تشغيل برنامج من المكتبة</b>. <b>والنواة كشفت عيب جامد:</b> روتينات الذاكرة بالكلمة كانت بتقرا ٨ بايت من عنوان فردي — يعدّي تحت نظام تشغيل، وفي نواة والـMMU مقفولة بيطلّع <span class="lat">Data Abort</span>. يعني أي نسخة مصفوفة في كود نواة كانت بتموت ساكتة، واتصلّحت. وبعدها <b>حماية العتاد</b>: المقدمة بتوقّع عنوان الرجوع (<span class="lat">PAC</span>) والخاتمة بتفحصه، وكل دالة بتبدأ بعلامة هبوط (<span class="lat">BTI</span>). نواة بتزوّر عنوان رجوعها بتتقلع تلات مرات: بالحماية الهاكر عمره ما بيشتغل، ومن غيرها بيطبع سطره، وعلى معالج قديم الصورة نفسها بتشتغل عادي — التعليمات دي تلميحات، يعني <span class="lat">nop</span> لو العتاد مافيهوش المزايا. وآخر واحد في الدفعة <b>مقابس</b> (<span class="lat">TCP</span> للعميل) عشان حَكَم النواة يكلّم مراقب <span class="lat">QEMU</span> ويطلب صورة الشاشة — والاختبار بيفتح خادم حقيقي والبايتات بتخرج وبترجع. <b>وفي الطريق طلع إن دالة في المكتبة عمرها ما اتبنت:</b> <span class="lat">ص٦٤.من_نص</span> كانت بتقرا حقول بالاسم من زوج، ومحدش بيناديها فالغلط عاش — اتصلّحت وبقت في طريق اختبار. وآخر حاجة في الدفعة <b>جدول التموضع</b>: الكود اللي بنطلّعه كله نسبي للمؤشر، فبيمشي في أي عنوان من غير ما نلمسه — اللي مش بيمشي هو <b>المؤشر المتخزّن في البيانات</b>، زي نص عام بيشيل عنوان بايتاته. الصورة الخام بقت تقدر تشيل أماكنهم كلهم (عدد عند البايت ٨، وإزاحة الجدول عند البايت ١٢)، فالنواة تحمّل نفسها فين ما تحب وتزوّد الفرق عليهم. والأماكن دي مكنّشش محتاجة اختراع: الرابط بيجمّعها أصلا عشان يبني <span class="lat">.reloc</span> بتاعة <span class="lat">PE</span>، فالجدول طلع على <span class="lat">arm64</span> وعلى x64 مع بعض. والدليل نواة بتنقل نفسها من <span class="lat">0x40080000</span> لـ<span class="lat">0x41000000</span>، وقبل ما تنط <b>بتشخبط على النص في الصورة القديمة</b> وبتقراه من المؤشر اللي لسه ما اتصلّحش — فبتطبع علامات استفهام. وبعدين بس بتصلّح وبتنط، وهناك نفس السطر بيطلع سليم. يعني السطر السليم ما ينفعش يطلع بالمصادفة. <b>و٢٠٢٦-٠٩-٢١ طلبين كمان.</b> الأول <b>أسامي رجيسترات النظام كلها</b>: النواة كانت بتكتب <span class="lat">s3_0_c14_c1_0</span> بدل <span class="lat">cntkctl_el1</span> لأن المجمّع كان عارف ٣٢ اسم بس. دلوقتي عارف ١٢٥٢ — كل اللي <span class="lat">LLVM</span> بيعرفه — من جدول متولّد من تفكيك الـ٦٥٥٣٦ ترميز كلهم، والمجمّع والمفكّك الاتنين بيقروا منه. وطلع إن كان فيه جدولين باليد بيختلفوا (٣٢ اسم و١٤)، وإن المجمّع كان بيقبل كتابة في رجيستر للقراية بس في سكات — ودي بقت غلط ترجمة. والتاني <b>«شغّل» بمهلة</b>: حَكَم النواة بيشغّل <span class="lat">QEMU</span>، ولو النواة علّقت كان بيعلّق معاها للأبد. دلوقتي البرنامج اللي ما يخلصش في المهلة بيتقتل وبيرجع «مفيش». والطريف إن أول نسخة من حَكَم الطلب ده <b>علّقت هي كمان</b>: العيل المعلّق كان وارث ماسورة الخرج، فبايثون فضل مستني يتقفل — نفس العطل بالظبط، في الاختبار بتاعه. <b>و٢٠٢٦-٠٩-٢٢</b> المترجم بقى بيكتب <b>صيغة عويس</b> نفسها بدل الصورة الخام: أقسام بصلاحياتها، و«و^ت» مفروضة (قسم بيتكتب ويتنفّذ بيوقّف الربط)، وجدول رموز، وجدول سطور بدل <span class="lat">DWARF</span> — فمصحّح عويس يقدر يقول «مرحبا.عين:٧٤» بدل عنوان. وأقسام البرنامج طالعة بايت ببايت زي الخام. ومجمّع x64 اتعلّم <span class="lat">VMX</span> عشان عويس يشغّل أنظمة تانية جوّاه. <b>و٢٠٢٦-٠٩-٢٣/٢٤ دفعة كاملة على الماك:</b> رجيسترات السيمد في التجميع المضمّن (كلماتها بتتقارن بـclang كلمة كلمة)، و<span class="lat">@قسم(".bss")</span> أصفار ما بتتكتبش في الصورة، و<span class="lat">ملفات.اعمل_مجلد</span>، والوقت على كل مضيف. و<b>عيب اتمسك</b>: روتين الذاكرة كان بيتكتب بعد مقدمة الدالة اللي احتاجته الأول، فالدالة بتقع فيه ويرجع من غير إطارها — عويس شافه رجوع لعنوان ٣. وكمان المدقق بقى بيقارن قيمة الثابت والعام بنوعها المكتوب — حتى العام المستعمَل كان بيعدّي <span class="lat">ص٦٤ = "س"</span> — والفحص على مشاريع الإخوات لقى غلط حقيقي واحد: أداة عند عويس نوعها <span class="lat">[٦٤]</span> وفيها ٢١٨ عنصر. والمحرر بقى بيلوّن جوّه عويس نفسه: المحلل اللفظي والتشخيصات بيتبنوا من غير نظام. ومجموعات <span class="lat">QEMU</span> كلها بقت بتعدّي على الماك. وبعدها <b>البناء بقى بيتكرر بالبايت من أي مجلد</b>: رسايل الفخاخ وجدول سطور صيغة عويس كانوا بيشيلوا المسار المطلق للملف — المترجم نفسه كان فيه ١٤٨١٦ نسخة من <span class="lat">/Users/…</span> — ودلوقتي الملف بيتسمّى نسبي لجذره (<span class="lat">واجهة/سجل.عين:37:93: فيض</span>)، بنفس القاعدة في المرحلة صفر والمرحلة ١، فالمترجم بيطلع هو هو من أي مجلد وأصغر بـ٤٣٠ كيلو. و<span class="lat">خلي _ = …</span> كانت بتوقّع البناء من غير ملف ولا سطر، وبقت زي <span class="lat">_ = …</span>. وعويس جمّد عدّته على الكومِت ده، وحَكَمه ٢٨٣ من ٢٨٣.</div></div>
-      <div class="mile-e">اللي بعد كده</div>
+      <div class="mile-b"><div class="mile-t">نظام تشغيل بعين</div><div class="mile-d">المحطة الكبيرة اللي بعد المترجم، وماشية دلوقتي: نظام <b>«عويس»</b> مكتوب بـعين فوق المترجم ده، وبيبعت طلباته عليه، والمترجم بيتصلّح عشانه مش بيتلف حواليه. من غير نظام تحتك بقى فيه اللي نواة محتاجاه: <b>@تجميع</b> ومعاه رجيسترات النظام كلها بأساميها (١٢٥٢، من تفكيك الـ٦٥٥٣٦ ترميز) ورجيسترات السيمد و<span class="lat">VMX</span>، والمقاطعات والذرّيات، وتبديل السياق بدالة عارية، وحدود الأقسام كرموز و<span class="lat">@قسم(".bss")</span>، وجدول التموضع، و<b>صيغة عويس</b> بأقسامها وصلاحياتها وجدول سطورها، وحماية العتاد (<span class="lat">PAC</span> و<span class="lat">BTI</span> وحارس مكدس واصطلاح لعبور الحدود)، والإقلاع على x64 بقى بـعين من غير <span class="lat">GNU as</span>. والنواة <b>كشفت عيوب ساكتة</b> ما كانتش هتبان تحت نظام تشغيل: روتينات ذاكرة بتقرا ٨ بايت من عنوان فردي (<span class="lat">Data Abort</span> والـMMU مقفولة)، وروتين بيتكتب بعد مقدمة الدالة اللي احتاجته فبتقع فيه. و<b>البناء بقى بيتكرر بالبايت من أي مجلد</b>: الصورة ما بقتش شايلة مسار المصدر — المترجم نفسه كان فيه ١٤٨١٦ نسخة من <span class="lat">/Users/…</span>. وعويس بيبني بعدّة متجمّدة على كومِت من هنا (آخرها <span class="lat">69f5016</span>)، وحَكَمه ٢٨٣ من ٢٨٣ على <span class="lat">QEMU</span>، ومحرر عين بيشتغل جوّاه ويلوّن بالمحلل اللفظي بتاع المترجم نفسه.</div></div>
+      <div class="mile-e">شغّالة</div>
+    </div>
+    <div class="mile is-planned">
+      <div class="mile-id">§١٣٫٢</div>
+      <div class="mile-b"><div class="mile-t">الملكية في المكتبة</div><div class="mile-d">الحاويات في المكتبة (القايمة والقاموس والمسودة) لسه ما بتطبّقش <b>تنضيف</b>، فاللي بيملكها لازم يسيبها بإيده. ومدقق الاستعارة فاضل له المرجع اللي بيتخزّن جوه هيكل — والمواصفة لسه سايباه مسؤولية المبرمج.</div></div>
+      <div class="mile-e">مفتوحة</div>
+    </div>
+    <div class="mile is-planned">
+      <div class="mile-id">M17+</div>
+      <div class="mile-b"><div class="mile-t">سرعة زيادة</div><div class="mile-d">المعيار اتحقق، والباقي مكسب: متّجهات <span class="lat">SSE2</span> على <span class="lat">x64</span>، والشريحة كلمتين على لينكس <span class="lat">x64</span>، والمدى عبر الذاكرة وعبر النداءات (الجرد بيقول ده اللي فاضل)، وواسم من التمثيل المنخفض.</div></div>
+      <div class="mile-e">مفتوحة</div>
+    </div>
+    <div class="mile is-planned">
+      <div class="mile-id">العتاد</div>
+      <div class="mile-b"><div class="mile-t">مستني أجهزة</div><div class="mile-d">تشغيل <span class="lat">x64</span> على ويندوز حقيقي، و<span class="lat">Pico 2</span> و<span class="lat">Nucleo</span> و<b>عين احرق</b>، وPi 5 و<span class="lat">ROS 2</span> وحساس I²C حقيقي — كله مكتوب ومتجرّب على المحاكي.</div></div>
+      <div class="mile-e">مستني العتاد</div>
     </div>
   </div>
 
@@ -882,16 +878,18 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
   <div class="snip">
     <div class="snip-copy">
       <p>مفيش <span class="lat">#ifdef</span> ولا حاجة بتخطّي نص: كود محدش بيبنيه بيعفن. فرع الهدف <b>شوف</b> عادية على ثابت من وحدة <span class="lat">هدف</span> — الفرعين بيتفحصوا في كل بناء، والمختار بس بيتخفّض.</p>
-      <p>ووحدة السطح بتقول عايزة إيه من النظام من غير أجسام، وكل بديل بيتقارن بيها بالنوع بالحرف في كل بناء على أي جهاز — فبديل ماك بيتفحص على اللابتوب ده قبل ما الماك يوصل.</p>
+      <p>ووحدة السطح بتقول عايزة إيه من النظام من غير أجسام، وكل بديل بيتقارن بيها بالنوع بالحرف في كل بناء على أي جهاز — فبديل ماك بيتفحص وانت بتبني لويندوز، والعكس — وده اللي خلّى بديل ماك جاهز يوم ما الماك وصل.</p>
       <p class="note">والرفض بالاسم بيطلع بس لما كود مختار <b>يوصل</b> لحاجة مش على الهدف؛ الكود اللي محدش بيناديه بياخد ملحوظة. (M11)</p>
     </div>
     <div>
       <div class="code">
         <div class="code-head"><span class="f">نظام/مضيف.عين</span><span>سطح</span></div>
 <pre><span class="c">//! سطح المضيف: اللي المكتبة محتاجاه من النظام، من غير أجسام</span>
-@على(ويندوز)   <span class="k">هات</span> نظام.ويندوز
-@على(لينكس)    <span class="k">هات</span> نظام.لينكس
-@على(فيه_لوحة) <span class="k">هات</span> نظام.معدن
+@على(ويندوز)          <span class="k">هات</span> نظام.ويندوز
+@على(لينكس)           <span class="k">هات</span> نظام.لينكس
+@على(ماك)             <span class="k">هات</span> نظام.ماك
+@على(واسي)            <span class="k">هات</span> نظام.واسي
+@على(من_غير_نظام، سي) <span class="k">هات</span> نظام.معدن
 
 <span class="k">عام دالة</span> مضيف_اكتب(مقبض: <span class="k">مقاس</span>، بيانات: <span class="k">[]ثابت بايت</span>): <span class="k">فاضي والا ط٣٢</span></pre>
       </div>
@@ -922,18 +920,25 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
       <div class="code">
         <div class="code-head"><span class="f">منتج_ومستهلك.عين</span><span>طاقم</span></div>
 <pre><span class="k">هات</span> خيوط
+<span class="k">هات</span> نظام
 
 <span class="k">دالة</span> ابدأ() {
-    <span class="k">حط</span> مخزن: <span class="k">[١٦]ص٦٤</span> = [<span class="n">٠</span>؛ <span class="n">١٦</span>]
+    <span class="k">حط</span> مخزن: [<span class="n">١٦</span>]<span class="k">ص٦٤</span> = [<span class="n">٠</span>؛ <span class="n">١٦</span>]
     <span class="k">خلي</span> ق = خيوط.قناة[<span class="k">ص٦٤</span>].على(مخزن[..])      <span class="c">// مفيش حجز</span>
-    <span class="k">حط</span> مجموع = <span class="n">٠</span>
-    <span class="k">خلي</span> نتيجة = خيوط.طاقم[<span class="k">فاضي</span>](&amp;نظام.مخصص_عمومي، <span class="k">دالة</span>(ط: &amp;<span class="k">ثابت</span> خيوط.طاقم[<span class="k">فاضي</span>]): <span class="k">فاضي والا فاضي</span> {
-        ط.شغّل(<span class="k">دالة</span>(_) { <span class="k">لكل</span> ي <span class="k">في</span> <span class="n">٠</span>..<span class="n">١٠</span> { _ = ق.ابعت(ي) } ؛ <span class="k">رجّع تمام</span>(()) })؟
-        ط.شغّل(<span class="k">دالة</span>(_) { <span class="k">لكل</span> ي <span class="k">في</span> <span class="n">١٠</span>..<span class="n">٢٠</span> { _ = ق.ابعت(ي) } ؛ <span class="k">رجّع تمام</span>(()) })؟
-        <span class="k">لكل</span> _ <span class="k">في</span> <span class="n">٠</span>..<span class="n">٢٠</span> { مجموع += <span class="k">أكيد</span>(ق.استلم()) }
-        <span class="k">رجّع تمام</span>(())
+    <span class="k">حط</span> مجموع: <span class="k">ص٦٤</span> = <span class="n">٠</span>
+    <span class="k">خلي</span> ر = خيوط.طاقم[<span class="k">فاضي</span>].افتح(&amp;نظام.مخصص_عمومي، <span class="k">دالة</span>(ط: &amp;<span class="k">ثابت</span> خيوط.طاقم[<span class="k">فاضي</span>]): <span class="k">فاضي والا فاضي</span> {
+        ط.شغّل(<span class="k">دالة</span>(_ط: &amp;<span class="k">ثابت</span> خيوط.طاقم[<span class="k">فاضي</span>]): <span class="k">فاضي والا فاضي</span> {
+            <span class="k">لكل</span> ي <span class="k">في</span> <span class="n">٠</span>..<span class="n">١٠</span> { _ = ق.ابعت(ي) }
+            <span class="k">رجّع</span> تمام(())
+        }) <span class="k">والا</span> { وقّف(<span class="s">"ما اشتغلش"</span>) }
+        ط.شغّل(<span class="k">دالة</span>(_ط: &amp;<span class="k">ثابت</span> خيوط.طاقم[<span class="k">فاضي</span>]): <span class="k">فاضي والا فاضي</span> {
+            <span class="k">لكل</span> ي <span class="k">في</span> <span class="n">١٠</span>..<span class="n">٢٠</span> { _ = ق.ابعت(ي) }
+            <span class="k">رجّع</span> تمام(())
+        }) <span class="k">والا</span> { وقّف(<span class="s">"ما اشتغلش"</span>) }
+        <span class="k">لكل</span> _ <span class="k">في</span> <span class="n">٠</span>..<span class="n">٢٠</span> { مجموع += أكيد(ق.استلم()) }
+        <span class="k">رجّع</span> تمام(())
     })
-    _ = نتيجة
+    _ = ر
     اطبع(<span class="s">"{مجموع}"</span>)
 }</pre>
       </div>
@@ -972,7 +977,8 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
     لوحة.شغّل_النبض(<span class="n">١٠٠٠</span>)
     اطبع(<span class="s">"أهلا من عين على {لوحة.الاسم}"</span>)
     <span class="k">لكل</span> ي <span class="k">في</span> <span class="n">١</span>..=<span class="n">٣</span> {
-        لوحة.الليد.اقلب() ؛ استنى_ميلي(<span class="n">٢٥٠</span>)
+        لوحة.الليد.علّي() ؛ استنى_ميلي(<span class="n">١٢٥</span>)
+        لوحة.الليد.وطّي() ؛ استنى_ميلي(<span class="n">١٢٥</span>)
         اطبع(<span class="s">"دقّة {ي}"</span>)
     }
     <span class="k">وقّف</span>(<span class="s">"خلصنا"</span>)
@@ -981,14 +987,14 @@ $ ./ت٢.exe <span class="k">ابني</span> …  --ناتج ت٣.exe
       <div class="code" style="margin-top:14px">
         <div class="code-head"><span>سطر الأوامر</span><span>M13 وM16</span></div>
 <pre class="ltr">$ عين <span class="k">ابني</span> --لوحة lm3s6965evb --بالسي أهلا.عين   <span class="c"># M13: X.c و X.ld</span>
-$ عين <span class="k">ابني</span> --لوحة lm3s6965evb أهلا.عين           <span class="c"># M16: أهلا.elf على طول</span>
-$ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين                  <span class="c"># لسه: مستني العتاد</span>
-<span class="s">أهلا من عين على pico2</span>
+$ عين <span class="k">ابني</span> --لوحة lm3s6965evb أهلا.عين --ناتج أهلا.elf   <span class="c"># M16: الصورة على طول</span>
+$ qemu-system-arm -M lm3s6965evb -nographic -semihosting-config enable=on -kernel أهلا.elf
+<span class="s">أهلا من عين على lm3s6965evb</span>
 <span class="s">دقّة 1</span>
 <span class="s">دقّة 2</span>
 <span class="s">دقّة 3</span>
-<span class="s">أهلا.عين:٢٥:٥: خلصنا</span>
-[البرنامج وقف بفخ — كود ٣]</pre>
+<span class="s">أهلا.عين:26:5: خلصنا</span>
+$ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين                  <span class="c"># لسه: مستني العتاد</span></pre>
       </div>
     </div>
   </div>
@@ -1007,7 +1013,7 @@ $ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين       
   <div class="snip">
     <div class="snip-copy">
       <h3>اتكتب واتسجّل</h3>
-      <p>المواصفة سبع فصول: نظرة عامة، والبنية اللفظية، والقواعد، والدلالة، والأمثلة، ومجموعة البناء المبدئي، والمكتبة الأساسية. والمترجم نفسه حوالي ١١٧ ألف سطر عين في ١١٨ ملف، والمكتبة اللي بتكبر مع اللغة في <span class="lat">مكتبة/</span>.</p>
+      <p>المواصفة سبع فصول: نظرة عامة، والبنية اللفظية، والقواعد، والدلالة، والأمثلة، ومجموعة البناء المبدئي، والمكتبة الأساسية. والمترجم نفسه حوالي ١٢٣ ألف سطر عين في ٩٥ ملف، والمكتبة اللي بتكبر مع اللغة (حوالي ١١٫٥ ألف سطر) في <span class="lat">مكتبة/</span>.</p>
       <p class="note">مترجم بايثون اتجمّد وما اتشالش: هو التطبيق المستقل اللي بنقارن بيه، والمقارنة دي مسكت ثغرة سلامة حقيقية في المدقق. ولسه كل برنامج في المدوّنة بيتبني بالاتنين، والصور بتتقارن بايت ببايت.</p>
     </div>
     <div>
@@ -1021,13 +1027,13 @@ $ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين       
 <span class="d">bootstrap/ain/</span>   مترجم المرحلة صفر <span class="c">(بايثون)</span>
   <span class="d">lexer.py</span>       <span class="n">1000</span>
   <span class="d">parser.py</span>      <span class="n">2024</span>
-  <span class="d">check.py</span>       <span class="n">6191</span>
+  <span class="d">check.py</span>       <span class="n">6201</span>
   <span class="d">codegen.py</span>     <span class="n">4492</span>
   <span class="d">backend/</span>             المرمّز والمجمّع وكاتب الملف
-<span class="d">bootstrap/مكتبة٠/</span> <span class="n">1825</span>  مكتبة عين-٠، المتجمّدة
-<span class="d">bootstrap/tests/</span> <span class="n">104</span>  ملف اختبار
-  <span class="d">programs/</span>       <span class="n">152</span>  برنامج بـعين، بيشتغلوا أصلي
-<span class="d">مترجم/</span>    <span class="n">117512</span>  المترجم نفسه، بـعين
+<span class="d">bootstrap/مكتبة٠/</span> <span class="n">1862</span>  مكتبة عين-٠، المتجمّدة
+<span class="d">bootstrap/tests/</span> <span class="n">125</span>  ملف اختبار، والبوابة
+  <span class="d">programs/</span>       <span class="n">154</span>  برنامج بـعين، بالمرحلتين
+<span class="d">مترجم/</span>    <span class="n">123240</span>  المترجم نفسه، بـعين
   <span class="d">بناء_تمثيل.عين</span>     من الشجرة للتمثيل
   <span class="d">خفض.عين</span>            أشواط الخفض
   <span class="d">مولّد.عين</span>           arm64 وx64 من التمثيل
@@ -1035,9 +1041,11 @@ $ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين       
   <span class="d">خلفية/واسم.عين</span>     وحدة WebAssembly من غير أدوات
   <span class="d">ملف_تنفيذي.عين</span>     PE لويندوز
   <span class="d">ملف_إلف.عين</span>        ELF للينكس
+  <span class="d">ملف_ماخ.عين</span>        Mach-O لماك، والتوقيع
   <span class="d">دوارف.عين</span>          معلومات التصحيح
-  <span class="d">خطة-*.md</span>           خطط المراحل، ومنها M11–M16
-<span class="d">مكتبة/</span>      <span class="n">7831</span>  المكتبة اللي بتكبر مع اللغة
+  <span class="d">اختبارات/</span>          ٤٥٠ برنامج ذهبي
+  <span class="d">خطة-*.md</span>           خطط المراحل، ومنها M11–M16 وماك
+<span class="d">مكتبة/</span>      <span class="n">11556</span>  المكتبة اللي بتكبر مع اللغة
 <span class="d">tools/vscode-ain/</span> دعم المحرر للاتجاه
 <span class="d">examples/</span>        أهلا.عين، جولة.عين</pre>
       </div>
@@ -1051,7 +1059,7 @@ $ عين <span class="k">احرق</span> --لوحة pico2 أهلا.عين       
       <p>فبقى فيه شهود من بره، محدش هنا كاتبهم: <span class="lat">objdump</span> بيقرا صورنا على طول ويقارن كل تعليمة فيها، و<span class="lat">capstone</span> بيعمل نفس الحاجة لـ<span class="lat">x64</span>، والمعالج نفسه بيشغّل اللي بنطلّعه.</p>
       <p class="note">وحاجات كتير في المترجم بتعدّ اللي ما فهمتهوش وبتسمّيه بدل ما تسكت. أغلب العيوب اللي اتمسكت في المشروع ده كانت حاجات <b>ساكتة</b>، مش حاجات بتقع.</p>
       <p class="note">بس العدّاد ده بيمسك اللي الباني <b>ما فهمهوش</b> — ومبيمسكش اللي فهمه <b>غلط</b>. عشان كده كل برنامج في الحزمة بيتبني بالمسارين وبيتشغّل وبيتقارن خرجه. ده اللي مسك <span class="lat">'!'</span> وهي بتطلع بايت صفر، و<span class="lat">اسم == "موجود"</span> وهي بتقارن عنوانين، وتعبير بيتنفّذ مرتين — وكلهم كان عدّاد العقد بيقول عليهم تمام.</p>
-      <p class="note">ولما بقى فيه أكتر من خلفية، القاعدة بقت إنهم كلهم <b>يتفقوا</b> على كل برنامج — ودلوقتي أربعة. وعلى لينكس الحَكَم نواة حقيقية: تحت WSL وعلى صندوق <span class="lat">x86-64</span>.</p>
+      <p class="note">ولما بقى فيه أكتر من خلفية، القاعدة بقت إنهم كلهم <b>يتفقوا</b> على كل برنامج — ودلوقتي سبعة. وعلى لينكس الحَكَم نواة حقيقية: تحت WSL وعلى صندوق <span class="lat">x86-64</span>، وعلى ماك الجهاز نفسه.</p>
     </div>
     <div>
       <div class="code">
@@ -1093,13 +1101,13 @@ WebAssembly.validate   <span class="s">✔</span>
     <div class="snip-copy">
       <h3>بناء برنامج النهارده</h3>
       <p>أمر واحد، ومفيش أدوات تتركّب، ويطلع لك ملف تنفيذي أصلي. والأوامر أفعال مصرية: <b>ابني</b> و<b>شغّل</b> و<b>اختبر</b> و<b>نسّق</b>.</p>
-      <p class="note">دي أوامر المترجم المكتوب بـعين، مش بايثون. ونفس الملف بيتبني لآلة تانية بخيار واحد: <b>--هدف</b>.</p>
+      <p class="note">دي أوامر المترجم المكتوب بـعين، مش بايثون. من غير <b>--هدف</b> الصورة للجهاز اللي انت عليه، ونفس الملف بيتبني لآلة تانية بالخيار ده بس.</p>
     </div>
     <div>
       <div class="code">
         <div class="code-head"><span>سطر الأوامر</span><span>شغال النهارده</span></div>
-<pre class="ltr">$ عين <span class="k">ابني</span> أهلا.عين --ناتج أهلا.exe
-$ ./أهلا.exe
+<pre class="ltr">$ عين <span class="k">ابني</span> أهلا.عين --ناتج أهلا
+$ ./أهلا
 <span class="s">أهلا يا دنيا</span>
 
 $ عين <span class="k">شغّل</span> أهلا.عين
@@ -1107,8 +1115,10 @@ $ عين <span class="k">اختبر</span> حسابات.عين
 $ عين <span class="k">نسّق</span> أهلا.عين
 
 <span class="c"># نفس الملف، لآلات تانية</span>
+$ عين <span class="k">ابني</span> أهلا.عين --هدف arm64 --ناتج أهلا.exe          <span class="c"># ويندوز</span>
 $ عين <span class="k">ابني</span> أهلا.عين --هدف x64 --ناتج أهلا-x64.exe
 $ عين <span class="k">ابني</span> أهلا.عين --هدف لينكس-arm64 --معلومات_تصحيح --ناتج أهلا
+$ عين <span class="k">ابني</span> أهلا.عين --هدف ماك-arm64 --ناتج أهلا-ماك
 $ عين <span class="k">ابني</span> أهلا.عين --هدف سي --ناتج أهلا.c
 $ عين <span class="k">ابني</span> أهلا.عين --هدف واسم٣٢ --ناتج أهلا.wasm</pre>
       </div>
@@ -1140,7 +1150,8 @@ $ عين <span class="k">ابني</span> أهلا.عين --هدف واسم٣٢ -
   var tog = document.getElementById('trtog');
   var cards = Array.prototype.slice.call(document.querySelectorAll('.kw'));
   var groups = Array.prototype.slice.call(document.querySelectorAll('.kw-group'));
-  var total = cards.length;
+  // «_» رمز مش كلمة: العدّاد بيقول الـ٤١ كلمة بس.
+  var total = cards.filter(function(c){ return !c.classList.contains('kw-sym'); }).length;
 
   // بنشيل التشكيل والتطويل عشان البحث يلاقي الكلمة مهما اتكتبت إزاي
   function fold(s){
@@ -1161,7 +1172,7 @@ $ عين <span class="k">ابني</span> أهلا.عين --هدف واسم٣٢ -
     cards.forEach(function(c){
       var hit = !term || c.dataset.hay.indexOf(term) !== -1;
       c.classList.toggle('hide', !hit);
-      if (hit) shown++;
+      if (hit && !c.classList.contains('kw-sym')) shown++;
     });
     groups.forEach(function(g){
       g.style.display = g.querySelectorAll('.kw:not(.hide)').length ? '' : 'none';
