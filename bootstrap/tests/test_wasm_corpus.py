@@ -69,6 +69,8 @@ LAYOUT_ONLY = ("28_pointers", "صفات/05_تطبيق_عام")
 
 class NativeWasm32(unittest.TestCase):
     maxDiff = None
+    #: رايات زيادة لبناء واسم بس (المرجع الأصلي زي ما هو).
+    FLAGS: "list[str]" = []
     _tmp: "tempfile.TemporaryDirectory[str] | None" = None
     _exe: "str | None" = None
 
@@ -93,7 +95,8 @@ class NativeWasm32(unittest.TestCase):
         assert self._exe
         if os.path.exists(out):
             os.remove(out)
-        done = subprocess.run([self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--هدف", target, "--ناتج", out],
+        flags = self.FLAGS if target == ROW else []
+        done = subprocess.run([self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--هدف", target, *flags, "--ناتج", out],
                               capture_output=True, timeout=BUILD_TIMEOUT)
         return os.path.exists(out) and done.returncode == 0, done.stderr.decode("utf-8", "replace")
 
@@ -239,6 +242,17 @@ class NativeWasm32(unittest.TestCase):
         ok, err = self.build(source, ROW, out)
         self.assertFalse(ok)
         self.assertIn("خطأ: واسم: دالة في قسم مسمّى (@قسم)", err)
+
+
+class NativeWasm32O1(NativeWasm32):
+    """١٧-هـ: نفس المدوّنة والحزم بـ‎-O1 — الدوال بتطلع من التمثيل المنخفض بعد مرورات المحسّن (واللي بيترفض
+    هناك من الطريق القديم)، والمرجع هو هو الأصلي. التانيين مالهمش دعوة بالتحسين فمبيتعادوش."""
+    FLAGS = ["-O1"]
+    test_a_module_is_written_without_a_toolchain = None  # type: ignore[assignment]
+    test_without_an_os_the_module_talks_to_host_hooks = None  # type: ignore[assignment]
+    test_an_addon_exports_its_functions_to_node = None  # type: ignore[assignment]
+    test_an_export_takes_and_returns_an_aggregate = None  # type: ignore[assignment]
+    test_an_unsupported_construct_is_refused_by_name = None  # type: ignore[assignment]
 
 
 if __name__ == "__main__":

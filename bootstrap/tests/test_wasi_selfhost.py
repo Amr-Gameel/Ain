@@ -185,6 +185,20 @@ class SelfHostOnNode(unittest.TestCase):
         with open(b, "rb") as fb, open(n, "rb") as fn:
             self.assertEqual(fb.read(), fn.read(), "المترجم اللي اتبنى على node بيطلّع بايتات غير الأصلي")
 
+    def test_the_O1_compiler_builds_the_same_module(self) -> None:
+        """١٧-هـ: المترجم لواسم٣٢ بـ‎-O1 (آلاف الدوال من التمثيل المنخفض بعد التضمين والتبسيط) على node بيبني
+        المترجم لواسم٣٢ بنفس البايتات اللي المترجم بـ‎-O0 بيبنيها."""
+        for name, flags in (("م٠.wasm", ()), ("م١.wasm", ("-O1",))):
+            done = subprocess.run([self.native, "ابني", ENTRY, "--مكتبة", LIBRARY0, "--تراكب", OVERLAY,
+                                   "--هدف", "واسم٣٢", *flags, "--من_غير_مخزن", "--ناتج",
+                                   os.path.join(self.work, name)], capture_output=True, timeout=TIMEOUT)
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-3000:])
+        overlay = ("--تراكب", "ain/bootstrap/تراكب_واسي", "--هدف", "واسم٣٢")
+        self.wasi_build("م٠.wasm", "ن٠.wasm", *overlay)
+        self.wasi_build("م١.wasm", "ن١.wasm", *overlay)
+        with open(os.path.join(self.work, "ن٠.wasm"), "rb") as a, open(os.path.join(self.work, "ن١.wasm"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "مترجم ‎-O1 بيطلّع وحدة غير مترجم ‎-O0")
+
 
 if __name__ == "__main__":
     unittest.main()

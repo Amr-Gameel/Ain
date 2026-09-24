@@ -35,7 +35,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M11 | ✅ done |
 > | M12 | ✅ A, B and C; macOS threads run natively and through C (`pthread`, `os_sync`) |
 > | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) — and **the boot path itself is عين now** (2026-09-17): a 32-bit mode in the assembler, memory protection, and a timer interrupt |
-> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. **On the Mac (2026-09-23, native Mach-O against the Mac's clang):** geomean ×1.12, worst ×1.37, after fill loops became `__ain_memset` (`غربال` ×1.50 → ×1.37); `bench/قيس.py` runs there. Left: 17-e wasm on the low IR, SWAR scanning, and range information through memory and across calls |
+> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. **On the Mac (2026-09-23, native Mach-O against the Mac's clang):** geomean ×1.12, worst ×1.37, after fill loops became `__ain_memset` (`غربال` ×1.50 → ×1.37); `bench/قيس.py` runs there. **17-e landed (2026-09-24): wasm at ‑O1 from the low IR**, ×1.57–×13 on `bench/` under node. Left: SWAR scanning, range information through memory and across calls, and vectors and slices on x64 |
 > | Year-two ownership (Part 4 §13.2) | ✅ `تنضيف` and linear moves; ◐ local borrow checker (4 rules; found 21 sites in the compiler itself) |
 >
 > **-O1 self-build: 8.5 s** (was ~145 s): 57% of the time was inside a byte-at-a-time `__ain_memcpy`, and the
@@ -43,7 +43,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 >
 > **Open, not waiting on hardware:**
 >
-> 1. **M17 (acceptance met; the rest is upside):** 17-e wasm on the low IR, the rest of 17-d (word-wise SWAR
+> 1. **M17 (acceptance met; the rest is upside):** ~~17-e wasm on the low IR~~ (landed 2026-09-24), the rest of 17-d (word-wise SWAR
 >    scanning — deferred over unaligned loads on the 32-bit rows and no benchmark landing on it), and the rest
 >    of 17-f (range information through memory and across calls — the census says that is what is left);
 >    vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV).
@@ -1075,8 +1075,17 @@ runs after optimisation and before lowering.
   reason**: not every 32-bit row allows unaligned loads, the library has no count-trailing-zeros builtin to
   locate the byte inside a word, and no `bench/` program lands on that scan, so the work needs measured
   evidence first.
-* **17-e wasm on the low IR.** [واسم.عين](../مترجم/خلفية/واسم.عين) still consumes the **high** IR, so no `-O1`
-  pass reaches it. Moving it onto `ت_منخفض` gives it the same passes instead of leaning on the engine's JIT.
+* **17-e wasm on the low IR ✓ (landed 2026-09-24).** With `-O1` every function is built from `ت_منخفض` after
+  the optimizer (inlining, simplification, trap removal, bounds) — the 32-bit rows' path up to `اخرج_من_الصيغة`,
+  without `خفض_العرض` (wasm has `i64`): the register allocator, with a large virtual file and no call clobbers, maps
+  virtual registers onto reused wasm locals (a local per value crashed the compiler under node with "Maximum call
+  stack size exceeded"), and blocks are a loop with `br_table`. The calling convention is unchanged, so a function refused here (before a
+  byte is written) comes from the old path and the two call each other. The compiler for wasm32: 5,571 functions
+  from the low IR and 187 fallbacks (all `ر_قيمة`, not yet), and that compiler under node builds the compiler to the
+  same bytes as the ‑O0 one (`test_wasi_selfhost`); corpus 57/57 and 124 suite programs agree with native at ‑O1
+  (`test_wasm_corpus.NativeWasm32O1`). **The gain on `bench/` under node:** from ×1.57 (`تعابير`, `جيسون`) to ×13
+  (`أجسام`), `ضرب_مصفوفات` ×9.3. **Still:** the module is larger (the compiler 17 MB instead of 7.9), so a value used
+  once by the next instruction should stay on the stack; `ر_قيمة`; and structured loops instead of the dispatcher.
 * **17-e2 Read promotion ✓ (landed 2026-09-16).** A location that is read and written inside a
   loop, with nothing else able to touch it, becomes a register for the loop and is stored once on exit. That is
   what remains in `جيسون` after load hoisting: `ده.م` goes to memory and back every iteration.
@@ -1301,6 +1310,10 @@ projects (~2,485 files):
   «عقدة مش متغطّاة» and no file or line (عويس found it by bisecting an 800-line file) — it now means exactly `_ = …`.
   عويس refroze its kit on `69f5016` (واجهة-0.2.1): the compiler for all three OSes is byte-identical from any directory
   with no `/Users`, so the old "build it in place" workaround is gone, and its judge passes 283/283.
+  **And a mistake of ours caught afterwards:** ق-٣١'s check of unread constants covered the library too, so a 64-bit
+  Windows constant (`مقبض_غلط`) fell outside wasm32's `مقاس` and building the compiler for wasm32 broke (the sibling
+  sweep ran on 64-bit targets only, so it missed it). The check now covers user code only, and `test_wasi_selfhost`
+  catches it.
 * **The IDE:** ط-٢٤ (`d834081`) entitlements in the Mach-O signature (`get-task-allow` with `--معلومات_تصحيح`, and
   `--صلاحيات` byte-identical to `codesign`); ط-٢٥ (`85d710b`) a local in DWARF carries its declaring file and line;
   ط-٢٦ (`365ca37`) the lexer and diagnostics build without an OS — printing moved to `تشخيص_مطبوع.عين` — and the
