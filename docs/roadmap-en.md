@@ -35,7 +35,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M11 | ✅ done |
 > | M12 | ✅ A, B and C; macOS threads run natively and through C (`pthread`, `os_sync`) |
 > | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) — and **the boot path itself is عين now** (2026-09-17): a 32-bit mode in the assembler, memory protection, and a timer interrupt |
-> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. **On the Mac (2026-09-23, native Mach-O against the Mac's clang):** geomean ×1.12, worst ×1.37, after fill loops became `__ain_memset` (`غربال` ×1.50 → ×1.37); `bench/قيس.py` runs there. **17-e landed (2026-09-24): wasm at ‑O1 from the low IR**, ×1.57–×13 on `bench/` under node. Left: SWAR scanning, range information through memory and across calls, and vectors and slices on x64 |
+> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. **On the Mac (2026-09-23, native Mach-O against the Mac's clang):** geomean ×1.12, worst ×1.37, after fill loops became `__ain_memset` (`غربال` ×1.50 → ×1.37); `bench/قيس.py` runs there. **17-e landed (2026-09-24): wasm at ‑O1 from the low IR**, ×1.57–×13 on `bench/` under node. Left: SWAR scanning, and vectors and slices on x64 (17-f closed: what remains cannot be proven locally) |
 > | Year-two ownership (Part 4 §13.2) | ✅ `تنضيف` and linear moves; ◐ local borrow checker (4 rules; found 21 sites in the compiler itself) |
 >
 > **-O1 self-build: 8.5 s** (was ~145 s): 57% of the time was inside a byte-at-a-time `__ain_memcpy`, and the
@@ -44,8 +44,8 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > **Open, not waiting on hardware:**
 >
 > 1. **M17 (acceptance met; the rest is upside):** ~~17-e wasm on the low IR~~ (landed 2026-09-24), the rest of 17-d (word-wise SWAR
->    scanning — deferred over unaligned loads on the 32-bit rows and no benchmark landing on it), and the rest
->    of 17-f (range information through memory and across calls — the census says that is what is left);
+>    scanning — deferred over unaligned loads on the 32-bit rows and no benchmark landing on it), and ~~the rest
+>    of 17-f~~ (measured and closed 2026-09-24: a call summary would remove under 1% — see 17-f below);
 >    vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV).
 > 2. **Borrow checker:** ~~a loop using the reference before the mutation in the same body~~ (done 2026-09-23, in every loop
 >    form including `لف`, and a mutation followed by `كمّل`), ~~a returned reference to a local~~ (done 2026-09-23: §13.1 rule 3 was
@@ -1106,6 +1106,18 @@ runs after optimisation and before lowering.
   in 25% of them, from a **function parameter** in 22%, and from a loop `فاي` in 20%. The rest therefore needs
   range information **through memory** or **across calls**, not more local rules — recorded here so nobody
   repeats the experiment.
+
+  **Second pass (2026-09-24), on the wasm32 -O1 build of the compiler after inlining** (the census now prints with
+  `--اطبع_التحسين`): 27,349 `فخ_لو` and 30,791 checked operations remain. 16,226 of the traps are bounds
+  (`>=u`) whose limit is a length **loaded from memory**, and 9,894 are `==` checks — `أكيد(م)` null checks.
+  Three ideas were measured before building anything: partial store barriers (a store to `[base + k]` no
+  longer hides loads from the same base at other offsets) moved it by 5 traps and were dropped; duplicate bounds
+  checks separated only by calls are 3.5% of the rest, but nearly every such call takes a heap pointer, so a
+  "callee writes only through its arguments" summary would remove 8 of 5,239 in the sample, and "callee writes
+  nothing" 38 (under 1%) — so it was not built. **What landed:** `فخ_لو == (قارن ش أ ب) ٠` folds to
+  `فخ_لو !ش أ ب` (integers only), so every `أكيد` null check is one instruction shorter and its fact sits on the
+  pointer; the arm64 -O1 compiler shrinks by 82 KB (0.6%) (`03_أكيد.عين`, the old compiler leaves the
+  comparison). **17-f is closed:** the remaining traps need whole-program alias analysis, not more rules.
 
 **A binding constraint: floating point is identical on every target.** Part 7 §9 says `عشري_برمجي` on the
 32-bit rows prints exactly what the C route prints, and the corpus compares output byte for byte across rows.
