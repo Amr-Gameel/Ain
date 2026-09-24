@@ -763,7 +763,10 @@ class X64KernelBoots(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         qemu = os.path.join(os.path.dirname(find_qemu() or ""), "qemu-system-x86_64.exe")
-        if not find_qemu() or not os.path.isfile(qemu):
+        if not os.path.isfile(qemu):
+            # على ماك ولينكس من غير `.exe`، وعلى الـPATH (brew).
+            qemu = shutil.which("qemu-system-x86_64") or ""
+        if not find_qemu() or not qemu:
             raise unittest.SkipTest("مفيش qemu-system-x86_64")
         cls._tmp = tempfile.TemporaryDirectory(prefix="ain-x64-kernel-", ignore_cleanup_errors=True)
         exe = os.environ.get("AIN")
