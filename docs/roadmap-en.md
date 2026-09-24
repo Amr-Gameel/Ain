@@ -1290,11 +1290,17 @@ projects (~2,485 files):
   are now named relative to their root (the package root, `مكتبة/…`, `تراكب/…`, a dependency's name), by the same rule
   letter for letter in stage 0 and stage 1 (the compiler's 13,301 trap messages are identical in both): the compiler
   now comes out byte-identical from any directory, with relative or absolute arguments, and 430 KB smaller.
-  Compile-time diagnostics and `DWARF` keep the real path.
+  Compile-time diagnostics and `DWARF` keep the real path. And ق-٣٣ (`69f5016`): `خلي _ = …` crashed the build with
+  «عقدة مش متغطّاة» and no file or line (عويس found it by bisecting an 800-line file) — it now means exactly `_ = …`.
+  عويس refroze its kit on `69f5016` (واجهة-0.2.1): the compiler for all three OSes is byte-identical from any directory
+  with no `/Users`, so the old "build it in place" workaround is gone, and its judge passes 283/283.
 * **The IDE:** ط-٢٤ (`d834081`) entitlements in the Mach-O signature (`get-task-allow` with `--معلومات_تصحيح`, and
   `--صلاحيات` byte-identical to `codesign`); ط-٢٥ (`85d710b`) a local in DWARF carries its declaring file and line;
   ط-٢٦ (`365ca37`) the lexer and diagnostics build without an OS — printing moved to `تشخيص_مطبوع.عين` — and the
-  IDE now colours in-process inside عويس (3 of 3 screenshots match the goldens).
+  IDE now colours in-process inside عويس (3 of 3 screenshots match the goldens); ط-٢٧ (`228cc5c`) a type that fails to
+  resolve (unknown name, missing module) is now **poisoned** rather than «فاضي»: the error appears once, by name,
+  without a cascade of «type فاضي has no…» at every later use — the IDE's alternative went from 6 errors to 2, and over
+  3,056 sibling files 23 lost diagnostics, none gained, and the first-cause codes are unchanged in every file.
 * **عوام:** ط-١…ط-٤ (`0754658`) a TCP server, reads with a timeout, UDP and `نظام.عشوائي`; ط-٧ (`2247aa2`) an optional
   trait reference (`فيه(&ع)` into `(&أي صفة)؟`) at ‑O1, in the builder, in C and in wasm.
 * **Still open:** عوام ط-٦ and عويس ق-٢٠ need a Windows machine; the Windows and Linux bodies of the new surface
