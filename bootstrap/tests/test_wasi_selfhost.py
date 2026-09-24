@@ -198,6 +198,8 @@ class SelfHostOnNode(unittest.TestCase):
             if flags:
                 self.assertIn("و0 من القديم", done.stderr.decode("utf-8", "replace"),
                               "دوال رجعت للطريق القديم")
+                # والتحكّم مبني (loop/block/if) في كل دالة فيها أكتر من كتلة — مفيش رسم مش قابل للاختزال.
+                self.assertIn("و0 بالتوزيع", done.stderr.decode("utf-8", "replace"), "دوال طلعت بالتوزيع")
         overlay = ("--تراكب", "ain/bootstrap/تراكب_واسي", "--هدف", "واسم٣٢")
         self.wasi_build("م٠.wasm", "ن٠.wasm", *overlay)
         self.wasi_build("م١.wasm", "ن١.wasm", *overlay)
