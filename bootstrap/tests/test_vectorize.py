@@ -1,4 +1,5 @@
-"""المتجهات (M17 ١٧-ج) واصطلاح الوسايط (١٧-ز): ``مترجم/اختبارات/متجهات/`` و``اصطلاح/`` على arm64.
+"""المتجهات (M17 ١٧-ج) واصطلاح الوسايط (١٧-ز): ``مترجم/اختبارات/متجهات/`` و``اصطلاح/`` على arm64، والاصطلاح
+كمان على لينكس x64 (بيشتغل على ``ainbox`` لو بيرد).
 
 كل برنامج بيتبني تلات مرات — ‎-O0، و‎-O1، و‎-O1 ``--من_غير المتجهات`` — والتلاتة لازم يطلّعوا خرج ``// يطلع:``
 بالحرف (البتات كمان: البرامج بتطبع بتات العشري ومعاها NaN بحمولتين). وعشان الاختبار ما يعدّيش والمرور مش
@@ -100,6 +101,50 @@ class Vectorize(unittest.TestCase):
                 for tag, flags in rows:
                     got, _ = self.build_run(entry, f"conv{i}{tag}", *flags)
                     self.assertEqual(got, expect.stdout, tag)
+
+    def build_only(self, entry: str, name: str, *flags: str) -> str:
+        assert self._tmp
+        out = os.path.join(self._tmp.name, name)
+        done = subprocess.run([self._exe, "ابني", entry, "--مكتبة", LIBRARY, *flags, "--ناتج", out],
+                              capture_output=True, timeout=300)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-1500:])
+        return out
+
+    def test_convention_on_linux_x64(self) -> None:
+        """الشرايح كلمتين على لينكس x64 (SysV بيحط الشريحة في رجيسترين زي AAPCS64): صورة ‎-O1 غير اللي الكلمات
+        مقفولة فيها (المترجم القديم كان بيطلّعهم زي بعض — الكلمات كانت arm64 بس). ولو ``ainbox`` بيرد، التلاتة
+        بيشتغلوا عليه وبيطلّعوا الخرج المتوقع."""
+        names = sorted(n for n in os.listdir(CONVENTION) if n.endswith(".عين"))
+        host = os.environ.get("AIN_LINUX_HOST", "ainbox")
+        probe = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, "true"],
+                               capture_output=True, timeout=30)
+        for i, name in enumerate(names):
+            with self.subTest(name):
+                entry = os.path.join(CONVENTION, name)
+                target = ("--هدف", "لينكس-x64")
+                images = {
+                    "o0": self.build_only(entry, f"lx{i}o0", *target),
+                    "o1": self.build_only(entry, f"lx{i}o1", *target, "-O1"),
+                    "off": self.build_only(entry, f"lx{i}off", *target, "-O1", "--من_غير", "الكلمات"),
+                }
+                with open(images["o1"], "rb") as a, open(images["off"], "rb") as b:
+                    self.assertTrue(a.read() != b.read(), "الكلمات ما اشتغلتش على لينكس x64")
+                if probe.returncode != 0:
+                    continue
+                expect = Expectations(entry)
+                remote = f"/tmp/ain_conv_{os.getpid()}_{i}"
+                subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", host, f"mkdir -p {remote}"], check=True, timeout=60)
+                subprocess.run(["scp", "-q", "-o", "BatchMode=yes", *images.values(), f"{host}:{remote}/"],
+                               check=True, timeout=120)
+                for tag, image in images.items():
+                    base = os.path.basename(image)
+                    # من غير pty: الـpty بيقلب LF لـCRLF.
+                    run = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", host,
+                                          f"chmod +x {remote}/{base} && {remote}/{base}"],
+                                         capture_output=True, timeout=120)
+                    self.assertEqual(run.returncode, 0, tag + ": " + run.stderr.decode("utf-8", "replace")[-800:])
+                    self.assertEqual(normalize(run.stdout.decode("utf-8", "replace")), expect.stdout, tag)
+                subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", host, f"rm -rf {remote}"], timeout=60)
 
     def test_fill_loops_become_memset(self) -> None:
         """لفّة الملا (١٧): اللفّة اللي بتكتب بايت ثابت بتبقى نداء ``__ain_memset`` — من الأول، ومن النص، ومن بعد
