@@ -1,5 +1,5 @@
 """المتجهات (M17 ١٧-ج) واصطلاح الوسايط (١٧-ز): ``مترجم/اختبارات/متجهات/`` و``اصطلاح/`` على arm64، والاصطلاح
-كمان على لينكس x64 (بيشتغل على ``ainbox`` لو بيرد).
+والمتجهات كمان على x64 (SSE2) — لينكس x64 بيشتغل على ``ainbox`` لو بيرد.
 
 كل برنامج بيتبني تلات مرات — ‎-O0، و‎-O1، و‎-O1 ``--من_غير المتجهات`` — والتلاتة لازم يطلّعوا خرج ``// يطلع:``
 بالحرف (البتات كمان: البرامج بتطبع بتات العشري ومعاها NaN بحمولتين). وعشان الاختبار ما يعدّيش والمرور مش
@@ -110,14 +110,48 @@ class Vectorize(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-1500:])
         return out
 
+    def run_on_linux_box(self, images: "dict[str, str]", expected: "list[str]", key: str) -> None:
+        """الصور على ``ainbox`` (لو بيرد) لازم تطلّع الخرج المتوقع. من غير pty: الـpty بيقلب LF لـCRLF."""
+        host = os.environ.get("AIN_LINUX_HOST", "ainbox")
+        probe = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, "true"],
+                               capture_output=True, timeout=30)
+        if probe.returncode != 0:
+            return
+        remote = f"/tmp/ain_vec_{os.getpid()}_{key}"
+        subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", host, f"mkdir -p {remote}"], check=True, timeout=60)
+        subprocess.run(["scp", "-q", "-o", "BatchMode=yes", *images.values(), f"{host}:{remote}/"], check=True, timeout=120)
+        try:
+            for tag, image in images.items():
+                base = os.path.basename(image)
+                run = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", host, f"chmod +x {remote}/{base} && {remote}/{base}"],
+                                     capture_output=True, timeout=120)
+                self.assertEqual(run.returncode, 0, tag + ": " + run.stderr.decode("utf-8", "replace")[-800:])
+                self.assertEqual(normalize(run.stdout.decode("utf-8", "replace")), expected, tag)
+        finally:
+            subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", host, f"rm -rf {remote}"], timeout=60)
+
+    def test_vectors_on_x64(self) -> None:
+        """SSE2 على x64 (لينكس وويندوز): صورة ‎-O1 غير اللي المرور مقفول فيها (المترجم القديم كان بيقفله على x64
+        خالص)، وعلى ``ainbox`` التلاتة بيطلّعوا الخرج المتوقع بالبت."""
+        names = sorted(n for n in os.listdir(SUITE) if n.endswith(".عين"))
+        for i, name in enumerate(names):
+            with self.subTest(name):
+                entry = os.path.join(SUITE, name)
+                for target in ("لينكس-x64", "x64"):
+                    tag = "lx" if target != "x64" else "wx"
+                    o1 = self.build_only(entry, f"v{tag}{i}o1", "--هدف", target, "-O1")
+                    off = self.build_only(entry, f"v{tag}{i}off", "--هدف", target, "-O1", "--من_غير", "المتجهات")
+                    with open(o1, "rb") as a, open(off, "rb") as b:
+                        self.assertTrue(a.read() != b.read(), f"المتجهات ما اشتغلتش على {target}")
+                    if target == "لينكس-x64":
+                        o0 = self.build_only(entry, f"v{tag}{i}o0", "--هدف", target)
+                        self.run_on_linux_box({"o0": o0, "o1": o1, "off": off}, Expectations(entry).stdout, f"v{i}")
+
     def test_convention_on_linux_x64(self) -> None:
         """الشرايح كلمتين على لينكس x64 (SysV بيحط الشريحة في رجيسترين زي AAPCS64): صورة ‎-O1 غير اللي الكلمات
         مقفولة فيها (المترجم القديم كان بيطلّعهم زي بعض — الكلمات كانت arm64 بس). ولو ``ainbox`` بيرد، التلاتة
         بيشتغلوا عليه وبيطلّعوا الخرج المتوقع."""
         names = sorted(n for n in os.listdir(CONVENTION) if n.endswith(".عين"))
-        host = os.environ.get("AIN_LINUX_HOST", "ainbox")
-        probe = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, "true"],
-                               capture_output=True, timeout=30)
         for i, name in enumerate(names):
             with self.subTest(name):
                 entry = os.path.join(CONVENTION, name)
@@ -129,22 +163,7 @@ class Vectorize(unittest.TestCase):
                 }
                 with open(images["o1"], "rb") as a, open(images["off"], "rb") as b:
                     self.assertTrue(a.read() != b.read(), "الكلمات ما اشتغلتش على لينكس x64")
-                if probe.returncode != 0:
-                    continue
-                expect = Expectations(entry)
-                remote = f"/tmp/ain_conv_{os.getpid()}_{i}"
-                subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", host, f"mkdir -p {remote}"], check=True, timeout=60)
-                subprocess.run(["scp", "-q", "-o", "BatchMode=yes", *images.values(), f"{host}:{remote}/"],
-                               check=True, timeout=120)
-                for tag, image in images.items():
-                    base = os.path.basename(image)
-                    # من غير pty: الـpty بيقلب LF لـCRLF.
-                    run = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", host,
-                                          f"chmod +x {remote}/{base} && {remote}/{base}"],
-                                         capture_output=True, timeout=120)
-                    self.assertEqual(run.returncode, 0, tag + ": " + run.stderr.decode("utf-8", "replace")[-800:])
-                    self.assertEqual(normalize(run.stdout.decode("utf-8", "replace")), expect.stdout, tag)
-                subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", host, f"rm -rf {remote}"], timeout=60)
+                self.run_on_linux_box(images, Expectations(entry).stdout, f"c{i}")
 
     def test_fill_loops_become_memset(self) -> None:
         """لفّة الملا (١٧): اللفّة اللي بتكتب بايت ثابت بتبقى نداء ``__ain_memset`` — من الأول، ومن النص، ومن بعد
