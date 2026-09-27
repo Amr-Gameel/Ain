@@ -35,7 +35,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M11 | ✅ done |
 > | M12 | ✅ A, B and C; macOS threads run natively and through C (`pthread`, `os_sync`) |
 > | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) — and **the boot path itself is عين now** (2026-09-17): a 32-bit mode in the assembler, memory protection, and a timer interrupt |
-> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. **On the Mac (2026-09-23, native Mach-O against the Mac's clang):** geomean ×1.12, worst ×1.37, after fill loops became `__ain_memset` (`غربال` ×1.50 → ×1.37); `bench/قيس.py` runs there. **17-e landed (2026-09-24): wasm at ‑O1 from the low IR**, ×1.57–×13 on `bench/` under node. Left: SWAR scanning, and vectors and slices on x64 (17-f closed: what remains cannot be proven locally) |
+> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. **On the Mac (2026-09-23, native Mach-O against the Mac's clang):** geomean ×1.12, worst ×1.37, after fill loops became `__ain_memset` (`غربال` ×1.50 → ×1.37); `bench/قيس.py` runs there. **17-e landed (2026-09-24): wasm at ‑O1 from the low IR**, ×1.57–×13 on `bench/` under node. **x64 (2026-09-27, on a Linux x64 box):** SSE2 vectors (`ضرب_مصفوفات` 1.66 s → 0.70 s, clang -O2 0.43 s) and slices as two words under SysV (`تعابير` 6.82 s → 5.99 s). Left: SWAR scanning, and x64 fill loops (17-f closed: what remains cannot be proven locally) |
 > | Year-two ownership (Part 4 §13.2) | ✅ `تنضيف` and linear moves; ◐ local borrow checker (4 rules; found 21 sites in the compiler itself) |
 >
 > **-O1 self-build: 8.5 s** (was ~145 s): 57% of the time was inside a byte-at-a-time `__ain_memcpy`, and the
@@ -46,7 +46,9 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > 1. **M17 (acceptance met; the rest is upside):** ~~17-e wasm on the low IR~~ (landed 2026-09-24), the rest of 17-d (word-wise SWAR
 >    scanning — deferred over unaligned loads on the 32-bit rows and no benchmark landing on it), and ~~the rest
 >    of 17-f~~ (measured and closed 2026-09-24: a call summary would remove under 1% — see 17-f below);
->    vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV).
+>    ~~vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV)~~ (landed 2026-09-27, measured on the new
+>    Linux x64 box; the Windows x64 run of the vector programs is still owed). Fill loops (`__ain_memset`) stay
+>    arm64-only: the x64 runtime has no such routine yet.
 > 2. **Borrow checker:** ~~a loop using the reference before the mutation in the same body~~ (done 2026-09-23, in every loop
 >    form including `لف`, and a mutation followed by `كمّل`), ~~a returned reference to a local~~ (done 2026-09-23: §13.1 rule 3 was
 >    specified but not enforced), references stored in a struct (left to the programmer by the spec), ~~`شوف` and optionals~~ (a `شوف` arm was
@@ -1335,8 +1337,10 @@ projects (~2,485 files):
   3,056 sibling files 23 lost diagnostics, none gained, and the first-cause codes are unchanged in every file.
 * **عوام:** ط-١…ط-٤ (`0754658`) a TCP server, reads with a timeout, UDP and `نظام.عشوائي`; ط-٧ (`2247aa2`) an optional
   trait reference (`فيه(&ع)` into `(&أي صفة)؟`) at ‑O1, in the builder, in C and in wasm.
-* **Still open:** عوام ط-٦ and عويس ق-٢٠ need a Windows machine; the Windows and Linux bodies of the new surface
-  compile but have not run there.
+* **Still open:** عوام ط-٦ — not reproducible on real x64 Windows or Linux x64 (2026-09-27) with the reported commits;
+  stage 0 emits an arm64 PE, so the crashing compiler ran on Windows **arm64**, which is what is left to try.
+  عويس ق-٢٠ is done (`f709085`): a read now shares with a writer (`FILE_SHARE_READ | FILE_SHARE_WRITE`), proven
+  on a real x64 Windows machine (the old library returns error 32).
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a
