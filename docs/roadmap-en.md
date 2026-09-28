@@ -1342,6 +1342,11 @@ projects (~2,485 files):
   stage 0 emits an arm64 PE, so the crashing compiler ran on Windows **arm64**, which is what is left to try.
   عويس ق-٢٠ is done (`f709085`): a read now shares with a writer (`FILE_SHARE_READ | FILE_SHARE_WRITE`), proven
   on a real x64 Windows machine (the old library returns error 32).
+* **عويس ق-٢٨ (`38e2d96`, 2026-09-28): the `عويس-arm64` target.** A plain عين program, with no `_start` and no Owais
+  package, builds for عويس: `__ain_start` calls `ابدأ`, output goes to the log, exit sends the ending on the start
+  channel, and a panic leaves it out (`وقع`). `نظام/عويس.عين` reads the start card and owns the heap, and files live
+  in the bag's `ملفات` folder over the file server. Seen on عويس under QEMU (arguments, files, clock, heap, and all
+  three endings), with identical bytes from the Mac, ainbox and ainarm.
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a
