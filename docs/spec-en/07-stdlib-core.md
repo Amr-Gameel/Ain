@@ -295,7 +295,7 @@ Three modules; the language itself has five intrinsics, three markers and one ru
 
 ## 11. The target: `هدف`
 
-`هات هدف` (not in the prelude). Types: `آلة { أرم٦٤ س٦٤ أرم٣٢ ريسك٣٢ واسم٣٢ }`, `نظام_تشغيل { ويندوز لينكس ماك من_غير_نظام واسي }`, `خلفية { أصلية سي }`, `طرف { صغير كبير }`. Constants (`@مدمج`, filled by the compiler from the target descriptor): `الآلة الخلفية النظام الطرف اللوحة المعالج`, the capabilities `فيه_نظام فيه_لوحة فيه_ملفات فيه_جهاز_خرج فيه_استيراد فيه_تجميع فيه_مقاطعات فيه_عشري فيه_عشري٦٤ فيه_قسمة فيه_مكتبة_نظام`, `أكبر_ذرّية الأنوية` from the descriptor, `الذرّيات: طريقة_ذرّيات { عتاد مقاطعات قفل_عتاد }`, and `عرض_المؤشر = @حجم(مقاس)`. The rules are in part 4 §23.
+`هات هدف` (not in the prelude). Types: `آلة { أرم٦٤ س٦٤ أرم٣٢ ريسك٣٢ واسم٣٢ }`, `نظام_تشغيل { ويندوز لينكس ماك من_غير_نظام واسي عويس }`, `خلفية { أصلية سي }`, `طرف { صغير كبير }`. Constants (`@مدمج`, filled by the compiler from the target descriptor): `الآلة الخلفية النظام الطرف اللوحة المعالج`, the capabilities `فيه_نظام فيه_لوحة فيه_ملفات فيه_جهاز_خرج فيه_استيراد فيه_تجميع فيه_مقاطعات فيه_عشري فيه_عشري٦٤ فيه_قسمة فيه_مكتبة_نظام`, `أكبر_ذرّية الأنوية` from the descriptor, `الذرّيات: طريقة_ذرّيات { عتاد مقاطعات قفل_عتاد }`, and `عرض_المؤشر = @حجم(مقاس)`. The rules are in part 4 §23.
 
 The library's system layer runs on surfaces (part 4 §23.4): `نظام`, `ذاكرة` and `نظام.ملفات` talk to the surface `نظام.مضيف` (17 `مضيف_…` elements and `وسيطات_مضيف`) and its alternatives `نظام.ويندوز` and `نظام.لينكس`; `نظام.لينكس` talks to the surface `نظام.نواة_لينكس` (syscall numbers and the `stat` layout by machine, with the raw `نداء٠..٦` layer shared). The UTF-8/UTF-16 converter lives in `ترميز`. No module outside `نظام/` imports a specific system module or contains `بره`.
 
