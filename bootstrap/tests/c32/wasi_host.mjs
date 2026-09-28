@@ -175,6 +175,12 @@ const wasi = {
     try { fs.mkdirSync(p); } catch (e) { return errno(e); }
     return E.SUCCESS;
   },
+  path_remove_directory(dirfd, pathPtr, pathLen) {
+    const p = resolve(dirfd, str(pathPtr, pathLen));
+    if (p === null) return E.BADF;
+    try { fs.rmdirSync(p); } catch (e) { return errno(e); }
+    return E.SUCCESS;
+  },
   path_unlink_file(dirfd, pathPtr, pathLen) {
     const p = resolve(dirfd, str(pathPtr, pathLen));
     if (p === null) return E.BADF;
