@@ -194,6 +194,7 @@ The three `_خام` methods are the required, object-safe ones and form the vtab
 | `ملفات.افتح_للكتابة(مسار)` | append | |
 | `ملفات.موجود(مسار)` | `منطقي` | "exists" |
 | `ملفات.امسح(مسار)` | `فاضي والا مشكلة_ملف` | "erase" |
+| `ملفات.امسح_مجلد(مسار)` | `فاضي والا مشكلة_ملف` — removes an **empty** directory; a non-empty one is refused, a missing one is "not found" (Owais ق-٣٤) | "erase folder" |
 | `ملفات.اقرا_كله(مسار، مخ)` | `[]بايت والا مشكلة_ملف` | "read all of it" |
 | `ملفات.اكتب_كله(مسار، بيانات: []ثابت بايت)` | `فاضي والا مشكلة_ملف` | |
 | `ملفات.اقرا_مجلد(path, alloc, target: &قايمة[عنصر_مجلد])` | `فاضي والا مشكلة_ملف` -- appends the directory's entries to `target`, `عنصر_مجلد { الاسم: نص_مملوك، مجلد: منطقي }`, **sorted by bytes** (the same result on every system), without `.` and `..`; a link to a directory counts as a directory, and each name is released with `.الاسم.سيب()` (ط-١٠) | "read directory" |
@@ -229,8 +230,11 @@ The three standard handles are the one place the Windows layer looks at *what* i
 | `نظام.شبكة.اتصل(address: ط٣٢, port: ط١٦)` | `مقبس والا ط٣٢` -- a TCP client socket over numeric IPv4 (ق-١٧); `شبكة.عنوان(a, b, c, d)` builds the address, and the socket has `.اكتب(data)` `.اقرا(buffer)` `.اقرا_بمهلة(buffer, timeout_ms): مقاس؟ والا ط٣٢` ("none" when nothing arrived in time) `.اقفل()`. No DNS | "connect" |
 | `نظام.شبكة.استمع(address, port)` | `مستمع والا ط٣٢` -- a TCP server (Awwam ط-٢): `.اقبل(): مقبس والا ط٣٢`, `.المنفذ()`, `.اقفل()`; port 0 lets the OS pick | "listen" |
 | `نظام.شبكة.افتح_udp(address, port)` | `مقبس_udp والا ط٣٢` -- UDP (ط-١): `.ابعت_لـ(address, port, data)`, `.استقبل(buffer, timeout_ms): رسالة؟ والا ط٣٢` (count, sender address and port), `.المنفذ()`, `.اقفل()` | "open UDP" |
+| `نظام.شبكة.اتصل٦` `استمع٦` `افتح_udp٦` (address: `عنوان٦`, port) | IPv6 (Awwam ط-١٠): `عنوان٦ { بايتات: [١٦]بايت, نطاق: ط٣٢ }` (network order, and the interface number for link-local addresses); `شبكة.محلي٦()` is `::1`, `شبكة.أي٦()` is `::`, `شبكة.حلل_عنوان٦(text): عنوان٦؟` reads RFC 4291 text (`::` compression, a dotted IPv4 tail, a numeric `%scope`). The sockets are the same types; UDP adds `.ابعت_لـ٦(address, port, data)` and `.استقبل٦(buffer, timeout_ms): رسالة٦؟`. Listening on `أي٦()` also takes IPv4 on Linux and macOS but not on Windows — each system's default | "connect 6" |
 | `نظام.عشوائي(buffer: []بايت)` | `فاضي والا ط٣٢` -- fills the buffer from the OS cryptographic generator (ط-٣): `getrandom`, `getentropy`, `BCryptGenRandom` | "random" |
 | `وقت.دلوقتي_نانو()` | `ص٦٤` — monotonic nanoseconds, on every host (ق-٢١) | "now in nanoseconds" |
+| `وقت.دلوقتي_يونكس()`, `وقت.دلوقتي_يونكس_نانو()` | `ص٦٤` — wall-clock seconds / nanoseconds since 1970-01-01 UTC (Awwam ط-٩); jumps if the machine's clock is set, so measure durations with the monotonic clock | "now, Unix" |
+| `وقت.تاريخ_من_يونكس(ثواني)`, `وقت.يونكس_من_تاريخ(ت)` | `تاريخ { سنة شهر يوم ساعة دقيقة ثانية }` and back — proleptic Gregorian UTC, exact for negative years | "date from Unix" |
 | `وقت.نام(نانو: ص٦٤)`, `وقت.نام_لحد(موعد: ص٦٤)` | sleep for a duration, or until an absolute point on the same clock; never returns early | "sleep", "sleep until" |
 | `وقت.الساعة()` | wall clock as `تاريخ` | |
 | `رياضيات.جذر` [٠] `مطلق` [٠] `أكبر` [٠] `أصغر` [٠] `قوة` `قرّب` `أرضية` `سقف` | on `ع٦٤`/`ع٣٢` (and integers where meaningful); the module is `رياضيات` — `رياضة` means sports to every modern Egyptian | sqrt, abs, max, min, pow, round, floor, ceil |
