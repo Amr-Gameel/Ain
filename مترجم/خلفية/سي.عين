@@ -1468,6 +1468,17 @@
             ده.المخرج.ضيف("static void ain_tls_setup(void) {{ }}\n\n")
             رجّع
         }
+        // من غير نظام (صفوف ٣٢ بت): مفيش خيوط غير الرئيسي (`مضيف_اعمل_خيط` مرفوضة)، فكتلة واحدة ثابتة
+        // بتتملى من القالب في أول `ain_entry`. قبل كده كانت بتقع لفرع ويندوز فتطلع `mov x0, x18` لأي آلة.
+        لو ده.معدن {
+            ده.المخرج.ضيف("static _Alignas(16) unsigned char ain_tls_blk[")
+            ده.المخرج.ضيف_رقم(بياناتها زي ص٦٤)
+            ده.المخرج.ضيف("];\nstatic unsigned char* ain_tls_base(void) {{ return ain_tls_blk; }}\n")
+            ده.المخرج.ضيف("static void ain_tls_setup(void) {{ int32_t i; for (i = 0; i < ")
+            ده.المخرج.ضيف_رقم(حجمها زي ص٦٤)
+            ده.المخرج.ضيف("; i++) ain_tls_blk[i] = ain_tls_tpl[i]; }}\n\n")
+            رجّع
+        }
         لو مش ده.لينكس {
             ده.المخرج.ضيف("uint32_t _tls_index = 0;\n")
             ده.المخرج.ضيف("static const void* ain_tls_callbacks[1] = {{0}};\n")
