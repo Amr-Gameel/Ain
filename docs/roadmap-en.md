@@ -47,8 +47,9 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 >    scanning — deferred over unaligned loads on the 32-bit rows and no benchmark landing on it), and ~~the rest
 >    of 17-f~~ (measured and closed 2026-09-24: a call summary would remove under 1% — see 17-f below);
 >    ~~vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV)~~ (landed 2026-09-27, measured on the new
->    Linux x64 box; the Windows x64 run of the vector programs is still owed). Fill loops (`__ain_memset`) stay
->    arm64-only: the x64 runtime has no such routine yet.
+>    Linux x64 box, run on Windows x64 2026-09-28); ~~fill loops on x64~~ (landed 2026-09-28: the routine existed
+>    since M8 but wrote one byte at a time and the generator kept fill loops off on x64 — it now writes 8 at a time
+>    and the loops are on; filling 16 MiB 200 times on the Linux box went from 5.35 s to 0.79 s).
 > 2. **Borrow checker:** ~~a loop using the reference before the mutation in the same body~~ (done 2026-09-23, in every loop
 >    form including `لف`, and a mutation followed by `كمّل`), ~~a returned reference to a local~~ (done 2026-09-23: §13.1 rule 3 was
 >    specified but not enforced), references stored in a struct (left to the programmer by the spec), ~~`شوف` and optionals~~ (a `شوف` arm was

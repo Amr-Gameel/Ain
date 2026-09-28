@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -29,6 +30,22 @@ LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITE = os.path.join(PROJECT, "مترجم", "اختبارات", "متجهات")
 #: برامج الاصطلاح: نفس الخرج بالكلمات ومن غيرها، وعلى x64 كمان.
 CONVENTION = os.path.join(PROJECT, "مترجم", "اختبارات", "اصطلاح")
+
+
+#: برامج لفّة الملا وعدد لفّاتها اللي بتبقى ``__ain_memset`` في ``ابدأ``.
+FILL_PROGRAMS = (("لفة_ملا.عين", 3), ("لفة_ملا_بكل_الأطوال.عين", 2))
+
+
+def memset_calls(image: str) -> "int | None":
+    """عدد ``call __ain_memset`` في صورة ELF لـx64 بقراية ``llvm-objdump`` (مش قاريّنا)، أو ``None`` لو مش موجود."""
+    tool = shutil.which("llvm-objdump") or shutil.which("objdump")
+    if tool is None:
+        return None
+    done = subprocess.run([tool, "-d", "--no-show-raw-insn", image], capture_output=True, timeout=120)
+    if done.returncode != 0:
+        return None
+    return sum(1 for line in done.stdout.decode("utf-8", "replace").splitlines()
+               if "call" in line and "<__ain_memset>" in line)
 
 
 def neon_stores(image: str) -> int:
@@ -167,24 +184,52 @@ class Vectorize(unittest.TestCase):
 
     def test_fill_loops_become_memset(self) -> None:
         """لفّة الملا (١٧): اللفّة اللي بتكتب بايت ثابت بتبقى نداء ``__ain_memset`` — من الأول، ومن النص، ومن بعد
-        الحد، والعدّاد بعدها هو هو. نفس الخرج بـ‎-O0 و‎-O1 ومن غير المرور، والنداءات في مجمّع ‎-O1 بس."""
-        entry = os.path.join(HERE, "data", "لفة_ملا.عين")
-        expect = Expectations(entry)
-        o0, _ = self.build_run(entry, "fill_o0")
-        o1, _ = self.build_run(entry, "fill_o1", "-O1")
-        off, _ = self.build_run(entry, "fill_off", "-O1", "--من_غير", "المتجهات")
-        self.assertEqual(o0, expect.stdout)
-        self.assertEqual(o1, expect.stdout)
-        self.assertEqual(off, expect.stdout)
+        الحد، والعدّاد بعدها هو هو، وبكل طول من ٠ لـ٤٠ من كل بداية من ٠ لـ٨ (الكلمات والباقي). نفس الخرج بـ‎-O0
+        و‎-O1 ومن غير المرور، والنداءات في مجمّع ‎-O1 بس."""
+        for i, (name, count) in enumerate(FILL_PROGRAMS):
+            with self.subTest(name):
+                entry = os.path.join(HERE, "data", name)
+                expect = Expectations(entry)
+                o0, _ = self.build_run(entry, f"fill{i}_o0")
+                o1, _ = self.build_run(entry, f"fill{i}_o1", "-O1")
+                off, _ = self.build_run(entry, f"fill{i}_off", "-O1", "--من_غير", "المتجهات")
+                self.assertEqual(o0, expect.stdout)
+                self.assertEqual(o1, expect.stdout)
+                self.assertEqual(off, expect.stdout)
 
-        def calls(*flags: str) -> int:
-            assert self._tmp
-            done = subprocess.run([self._exe, "ابني", entry, "--مكتبة", LIBRARY, *flags, "--اطبع_المجمع",
-                                   "--ناتج", os.path.join(self._tmp.name, "fill_asm")], capture_output=True, timeout=300)
-            return (done.stdout + done.stderr).decode("utf-8", "replace").count("BRANCH26 __ain_memset")
+                def calls(*flags: str) -> int:
+                    assert self._tmp
+                    done = subprocess.run([self._exe, "ابني", entry, "--مكتبة", LIBRARY, *flags, "--اطبع_المجمع",
+                                           "--ناتج", os.path.join(self._tmp.name, f"fill{i}_asm")],
+                                          capture_output=True, timeout=300)
+                    return (done.stdout + done.stderr).decode("utf-8", "replace").count("BRANCH26 __ain_memset")
 
-        self.assertEqual(calls("-O1"), 3, "اللفّات التلاتة اللي من غير فخ (من الأول، ومن ٥٠، ومن ١٢٠)")
-        self.assertEqual(calls("-O1", "--من_غير", "المتجهات"), 0)
+                self.assertEqual(calls("-O1"), count, "اللفّات اللي من غير فخ")
+                self.assertEqual(calls("-O1", "--من_غير", "المتجهات"), 0)
+
+    def test_fill_loops_on_x64(self) -> None:
+        """لفّات الملا على x64 كمان (المترجم القديم كان بيقفلها على x64): في صورة لينكس ‎-O1 نفس عدد نداءات
+        ``__ain_memset`` اللي على arm64 (بعدّها ``llvm-objdump`` — مجمّع x64 بيحلّ النداء اللي ورا من غير إزاحة
+        مكتوبة، فالعدّ منه ما ينفعش) ومن غير المرور صفر، والتلاتة بيطلّعوا الخرج على ``ainbox`` لو بيرد. وصورة
+        ويندوز ‎-O1 غير اللي المرور مقفول فيها (البرنامجين مفيهمش لفّات عشرية)."""
+        for i, (name, count) in enumerate(FILL_PROGRAMS):
+            with self.subTest(name):
+                entry = os.path.join(HERE, "data", name)
+                target = ("--هدف", "لينكس-x64")
+                images = {
+                    "o0": self.build_only(entry, f"fx{i}o0", *target),
+                    "o1": self.build_only(entry, f"fx{i}o1", *target, "-O1"),
+                    "off": self.build_only(entry, f"fx{i}off", *target, "-O1", "--من_غير", "المتجهات"),
+                }
+                got = memset_calls(images["o1"])
+                if got is not None:
+                    self.assertEqual(got, count, "لفّات الملا ما اتحوّلتش على لينكس x64")
+                    self.assertEqual(memset_calls(images["off"]), 0)
+                wo1 = self.build_only(entry, f"fw{i}o1", "--هدف", "x64", "-O1")
+                woff = self.build_only(entry, f"fw{i}off", "--هدف", "x64", "-O1", "--من_غير", "المتجهات")
+                with open(wo1, "rb") as a, open(woff, "rb") as b:
+                    self.assertTrue(a.read() != b.read(), "لفّات الملا ما اتحوّلتش على ويندوز x64")
+                self.run_on_linux_box(images, Expectations(entry).stdout, f"f{i}")
 
     def test_nan_payload_order(self) -> None:
         """الحارة بتاخد NaN من المعامل الأول زي العددي على arm64 (البتات نفسها، مش «مش رقم» بس)."""
