@@ -1356,6 +1356,13 @@ projects (~2,485 files):
   programs and 134 suite programs at -O0, -O1 and -O1 with every pass off (the rest refuse by name: threads, A64
   text); every RV32/Thumb image is byte-identical to before; and the Mac, ainbox (Linux x64) and ainarm (Windows
   arm64) build the same bytes for all 1,206 builds. **Not yet:** interrupt handlers, boards, `--كائن`, DWARF.
+* **عويس ق-٣٥ (2026-09-29): a relocation table in the Owais format.** `--جدول_التموضع` with `--صيغة عويس` or
+  `عويس-arm64` makes the header 56 bytes (version 2) with the address of an `OWRELO1` section at byte 48: sorted
+  64-bit offsets of every word holding an address, including every symbol and line-table address, so the loader
+  can place an app anywhere. The judge links each program twice, at `0x8000_0000` and at `0x7_1234_0000`: fixing
+  the first image's words from its own table gives the second image byte for byte, for 198 corpus programs at
+  -O0, -O1 and -O1 with every pass off. Without the flag every image is byte-identical to before. A 32-bit
+  absolute address (`.long label` in x64 assembly) is now refused with the table, in the raw format (ق-٦) too.
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a
