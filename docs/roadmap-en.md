@@ -1347,6 +1347,15 @@ projects (~2,485 files):
   channel, and a panic leaves it out (`وقع`). `نظام/عويس.عين` reads the start card and owns the heap, and files live
   in the bag's `ملفات` folder over the file server. Seen on عويس under QEMU (arguments, files, clock, heap, and all
   three endings), with identical bytes from the Mac, ainbox and ainarm.
+* **عويس ق-١٠ (2026-09-29): the native `ريسك٦٤` row.** RV64IM bare metal on QEMU `virt` (ELF64 at `0x8000_0000`,
+  semihosting with 8-byte blocks), down the same LIR road as `ريسك٣٢` with no C and no linker: its own selector
+  (`منخفض_ريسك٦٤`, lp64, `ص٣٢` kept sign-extended and done with the `*w` ops, addresses PC-relative because `lui`
+  sign-extends) and image writer (`خلفية/ريسك٦٤.عين`); the runtime helpers are the same LIR with a 64-bit word, and
+  `@تجميع` takes RV64 (`ld/sd`, `*w`, 64-bit `li`, `.d` atomics, `sfence.vma`). The encoder agrees with `llvm-mc`
+  (325 instructions, 27 `li` edge values); the corpus under `qemu-system-riscv64` matches the native Mac on 57
+  programs and 134 suite programs at -O0, -O1 and -O1 with every pass off (the rest refuse by name: threads, A64
+  text); every RV32/Thumb image is byte-identical to before; and the Mac, ainbox (Linux x64) and ainarm (Windows
+  arm64) build the same bytes for all 1,206 builds. **Not yet:** interrupt handlers, boards, `--كائن`, DWARF.
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a

@@ -175,7 +175,7 @@ class DescriptorFiles(_Compiler):
         self._refused("الآلة = أرم٦٤\nالآلة = س٦٤\n", "غلط.هدف:2: المفتاح ده متكرر: «الآلة»")
 
     def test_bad_value(self) -> None:
-        self._refused("الآلة = arm64\n", "«الآلة» واحدة من «أرم٦٤ س٦٤ أرم٣٢ ريسك٣٢ واسم٣٢»، مش: «arm64»")
+        self._refused("الآلة = arm64\n", "«الآلة» واحدة من «أرم٦٤ س٦٤ أرم٣٢ ريسك٣٢ واسم٣٢ ريسك٦٤»، مش: «arm64»")
 
     def test_missing_key(self) -> None:
         self._refused("الآلة = أرم٦٤\nالنظام = ويندوز\nالخلفية = أصلية\n", "ناقص المفتاح: «الصيغة»")
