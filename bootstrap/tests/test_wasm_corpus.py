@@ -175,6 +175,29 @@ class NativeWasm32(unittest.TestCase):
         ran = subprocess.run(["node", "--no-warnings", HOST, module], capture_output=True, timeout=RUN_TIMEOUT)
         self.assertEqual((ran.returncode, ran.stdout), (0, "أهلا من واسم\n".encode("utf-8")))
 
+    def test_bit_counts_are_clamped_to_the_operand_width(self) -> None:
+        """``@عدّ_أصفار_النهاية``/``@عدّ_أصفار_البداية`` بيتحسبوا على ``i64`` وبيتقصّوا لعرض النوع.
+
+        القص كان مقلوب بـ‎-O0 (``>`` مكان ``<`` قبل ``select``)، فأي قيمة مش صفر كانت بترجّع العرض نفسه: ٣٢ لـ
+        ``0x80_0000`` بدل ٢٣، و٦٤ لصفر على ``مقاس`` بدل ٣٢. طلع وهو المسح كلمة كلمة في ``نص`` بيدوّر على البايت بيه.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "بتات.عين")
+        module = os.path.join(self._tmp.name, "بتات.wasm")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("دالة ابدأ() {\n"
+                         "    حط أ: مقاس = 0x80_0000\n    حط ب: ط٣٢ = 0x80_0000\n    حط ج: ط٦٤ = 0x80_0000\n"
+                         "    حط د: ط١٦ = 0x80\n    حط ه: مقاس = ٠\n"
+                         "    اطبع(\"{@عدّ_أصفار_النهاية(أ)} {@عدّ_أصفار_النهاية(ب)} {@عدّ_أصفار_النهاية(ج)} "
+                         "{@عدّ_أصفار_النهاية(د)} {@عدّ_أصفار_النهاية(ه)}\")\n"
+                         "    اطبع(\"{@عدّ_أصفار_البداية(أ)} {@عدّ_أصفار_البداية(ب)} {@عدّ_أصفار_البداية(د)} "
+                         "{@عدّ_أصفار_البداية(ه)}\")\n}\n")
+        done = subprocess.run([self._exe, "ابني", source, "--مكتبة", LIBRARY, "--هدف", ROW, *self.FLAGS,
+                               "--ناتج", module], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        ran = subprocess.run(["node", "--no-warnings", HOST, module], capture_output=True, timeout=RUN_TIMEOUT)
+        self.assertEqual((ran.returncode, ran.stdout.decode("utf-8")), (0, "23 23 23 7 32\n8 8 8 32\n"))
+
     def test_without_an_os_the_module_talks_to_host_hooks(self) -> None:
         """«--من_غير_نظام»: استيرادات `env.ain_host_*` و`ain_entry` زي صف سي-واسم٣٢، ومفيش WASI."""
         assert self._tmp
