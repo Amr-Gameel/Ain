@@ -1363,6 +1363,16 @@ projects (~2,485 files):
   the first image's words from its own table gives the second image byte for byte, for 198 corpus programs at
   -O0, -O1 and -O1 with every pass off. Without the flag every image is byte-identical to before. A 32-bit
   absolute address (`.long label` in x64 assembly) is now refused with the table, in the raw format (ق-٦) too.
+* **عويس ق-١٢ (2026-09-30): contracts.** `@يتطلب`/`@يضمن` (with `النتيجة` and `قديم`) on functions, `@ثابت_النوع` on
+  structs and `@ثابت_اللفة` before loops -- attributes, so still 41 keywords (spec §24). A contract is lowered before
+  collection: the function becomes a wrapper around `<name>#جسم`, so every return passes the postconditions, and a
+  broken contract stops like `اتأكد` with its message at the contract. Contract expressions only call `@صافي`
+  functions (no printing, global writes, mutable references or `على مسؤوليتي`); `--عقود شيل` keeps the checking and
+  drops the code. At -O1 the wrapper is always inlined, so a precondition is checked at the call site and the caller's
+  facts remove it; the simplifier now also folds a branch its facts decide. `--تقرير_العقود` lists which contracts the
+  optimizer removed and `--عقود_لازم_تتثبت` fails the build when any is left -- the optimizer's proof, not a separate
+  prover, so the judge (`test_stage1_contracts`, 32 programs) runs everything at -O0 and -O1. **Not yet:** `@يضمن` in
+  `طبّق صفة`, invariants on struct literals outside the type, a real verifier.
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a

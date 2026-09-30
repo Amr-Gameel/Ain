@@ -62,7 +62,7 @@ TESTS = os.path.join(STAGE1, "اختبارات")
 #: The directory this module owns, and the floor under its size so a shrunken
 #: corpus is a failure rather than a pass.
 SUITE = "عقود"
-FLOOR = 32
+FLOOR = 34
 #: The **stage-1** library (decision D-13): the prelude traits live only here.
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SOURCE_EXTENSIONS = (".عين", ".ain")

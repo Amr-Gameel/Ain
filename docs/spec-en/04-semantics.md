@@ -583,3 +583,65 @@ Function definitions with the same name in the same module, **each** carrying `@
 `عين افحص file --كل_الأهداف` checks once per descriptor in the `أهداف = "…"` of `عين.حزمة` (or every built-in row); each pass starts from scratch, diagnostics sit under `[name]` with a "surfaces not available here" line, a summary follows, and the exit status is non-zero when any pass failed. `عين ابني … --كل_الأهداف` checks everything and then builds the requested target.
 
 **The C backend is a fourth target that does not assemble:** `فيه_تجميع` is false on it, the attributes C has no shape for (`@نداء(مقاطعة)`, `@قسم`, `@تصدير`) are refused by name, and the emitted file carries stubs for its descriptor's machine only, under `#error` for any other.
+
+## 24. Contracts (ق-١٢)
+
+Owais's request: a verified kernel has to start from the language. Contracts are attributes on functions, types and loops, so
+there are no new keywords (still 41), and stage 0 refuses them like any other stage-1 feature.
+
+### 24.1 The attributes
+
+| Attribute | Where | Checked when |
+|---|---|---|
+| `@يتطلب(cond[، message])` | a function with an ordinary body | on entry, before the body |
+| `@يضمن(cond[، message])` | a function with an ordinary body | at **every** return, with `النتيجة` (the returned value) and `قديم(expr)` (the value on entry, after the preconditions) |
+| `@ثابت_النوع(cond)` | a struct (`نوع`) | after every `&ده` method in `طبّق على` the type, and after every associated function that returns the type (`ده` in the condition becomes `النتيجة`) |
+| `@ثابت_اللفة(cond)` | before `طول ما`/`لحد ما`/`لكل`/`لف` (a statement) | before the loop and at the top of every iteration |
+
+The condition is a full `منطقي` expression (not just a name or a literal like other attributes); the message is an optional
+`نص`. Functions with no body, bare ones (`@بدون_مقدمة`), `@نداء(…)`, `@على(…)` and `@مدمج` take no contracts (`bad-contract`).
+`@يضمن` on a `@مش_بترجع` function is meaningless, and inside `طبّق صفة على …` it is not supported yet (`@يتطلب` is).
+
+### 24.2 Purity
+
+A contract is checked and may be removed, so if it changed anything the program would behave differently without it. A
+contract expression therefore only calls `@صافي` functions, does not print, write a global or go `على مسؤوليتي`
+(`impure-contract`). A `@صافي` function follows the same rules in its body and takes no `&ده` and no `&ت` parameter (only
+`ده`, `&ثابت ده` and `&ثابت ت`). Its locals change freely.
+
+### 24.3 Execution
+
+Contracts are lowered to ordinary code before collection, so checking, borrowing and every backend see plain functions:
+
+* A function with a contract becomes a **wrapper**: its old body moves to `<name>#جسم` (same parameters, generics and return;
+  `#` is not an identifier character, so it cannot collide), and the wrapper is `{ اتأكد(يتطلب) … ؛ خلي $قديم# = … ؛ خلي
+  النتيجة = <name>#جسم(…) ؛ اتأكد(يضمن) … ؛ النتيجة }`. Every `رجّع` in the body passes through the postconditions.
+* `@يتطلب` alone in a `طبّق صفة` goes at the start of the body (the trait has no room for a second function).
+* A broken contract stops exactly like `اتأكد` (exit code 3) with its message, or «@يتطلب» على «name» اتكسر, at the contract.
+* `--عقود شيل` writes the condition as `صح أو <cond>`: the contract is still type- and purity-checked and has no code. The
+  default is `--عقود فحص`.
+
+A by-value parameter of a non-copy type moves into the inner function, so `@يضمن` cannot read it afterwards (an ordinary move
+error).
+
+### 24.4 Proof by the optimizer
+
+At -O1 the wrapper is inlined at every caller whatever its size, so a precondition is checked **at the call site** and the
+caller's facts (a loop test, an `لو`, an earlier trap, ranges) remove it, and a postcondition becomes a fact after the call.
+The simplifier folds a `افرع` whose condition the facts prove, with the same proof as a trap.
+
+`--تقرير_العقود` (with -O1) reports for every emitted contract "proved" (its trap existed before optimization and nothing
+checks it after) or "still checked in n places". `--عقود_لازم_تتثبت` fails the build if any contract is still checked — for
+the trusted base.
+
+**This is the optimizer's proof, not a separate prover.** "Proved" means the optimizer removed the trap, and it is only as
+sound as the optimizer; that is why the oracle runs every contract program at both -O0 and -O1 and compares. The report
+covers the backends that consume the low IR (arm64 and x64); a function that falls back to the old path makes every wrapper
+count as reachable.
+
+### 24.5 Explicit limits
+
+* `@ثابت_النوع` is not checked on a struct literal written outside the type's functions, nor after a `&ده` method in `طبّق صفة`.
+* `@ثابت_اللفة` only precedes a loop **statement**; a loop whose value goes into `خلي` takes no attributes.
+* The simplifier's ranges are non-negative only and a fact is a single comparison, so conditions like `٠ - س ≥ ٠` stay checked.
+* Real proofs (verification conditions and a solver) are a later decision, once the report shows what it leaves in Owais.
