@@ -9,7 +9,17 @@ against the **stage-1 library** ``مكتبة/``:
     entry).  A broken contract traps with its message (or «@يتطلب» على «اسم»
     اتكسر) at the contract's own line.  A contract may only call ``@صافي``
     functions, and a ``@صافي`` body may not print, write a global, take a
-    mutable reference or go ``على مسؤوليتي`` (``impure-contract``).
+    mutable reference or go ``على مسؤوليتي`` (``impure-contract``).  ``@ثابت_النوع``
+    on a struct becomes ``@يضمن`` on every ``&ده`` method and every associated
+    function that returns the type; ``@ثابت_اللفة`` before a loop is checked
+    before it and at the top of every iteration.  ``--عقود شيل`` drops the code
+    and keeps the checking (``// خيارات: …`` passes flags).
+
+``// تقرير: …`` programs are built again with ``-O1 --تقرير_العقود``: the
+contract wrapper is always inlined, so a precondition is checked at the call
+site and the caller's facts (a loop test, an ``لو``) remove it.  The report
+says which contracts the optimizer removed; ``--عقود_لازم_تتثبت`` fails the
+build if any is left.
 
 Every program that compiles is built and run twice, at -O0 and at -O1, and the
 two must agree: at -O1 a contract that passed is a fact the optimizer uses, so
@@ -52,7 +62,7 @@ TESTS = os.path.join(STAGE1, "اختبارات")
 #: The directory this module owns, and the floor under its size so a shrunken
 #: corpus is a failure rather than a pass.
 SUITE = "عقود"
-FLOOR = 22
+FLOOR = 32
 #: The **stage-1** library (decision D-13): the prelude traits live only here.
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SOURCE_EXTENSIONS = (".عين", ".ain")
@@ -72,8 +82,64 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("bad-contract", "على الدوال بس"),
     ("bad-contract", "على دالة ليها جسم عادي بس"),
     ("bad-contract", "لسه مش مدعومة"),
+    ("bad-contract", "على «نوع» (هيكل) بس"),
+    ("bad-contract", "قبل «طول ما» أو «لحد ما»"),
+    ("bad-contract", "اللفة بتاخد «@ثابت_اللفة» بس"),
     ("unknown-name", "مش عارف الاسم"),
 ]
+
+
+#: ``// خيارات: …`` in a program's header: extra compiler flags (``--عقود شيل``).
+D_FLAGS = "// خيارات: "
+
+
+def flags_of(path: str) -> list[str]:
+    """The extra flags a program's header asks for."""
+    with open(path, "r", encoding="utf-8") as handle:
+        for line in handle:
+            stripped = line.strip()
+            if not stripped.startswith("//"):
+                break
+            if stripped.startswith(D_FLAGS):
+                return stripped[len(D_FLAGS):].split()
+    return []
+
+
+#: ``// تقرير: …``: a line ``عين ابني -O1 --تقرير_العقود`` must print, with the ``  path:`` prefix of a
+#: contract line dropped (``13:1: «@يتطلب» على «عنصر»: اتثبت``).  ``// تقرير_لازم: …`` builds with
+#: ``--عقود_لازم_تتثبت`` instead, and that line is what the failed build prints on stderr.
+D_REPORT = "// تقرير: "
+D_REPORT_STRICT = "// تقرير_لازم: "
+_REPORT_PATH = re.compile(r"^  .+?\.عين:(\d+:\d+: .*)$")
+
+
+def report_of(path: str) -> tuple[list[str], str]:
+    """The report lines a program's header expects, and the strict-mode error (or "")."""
+    lines: list[str] = []
+    strict = ""
+    with open(path, "r", encoding="utf-8") as handle:
+        for line in handle:
+            stripped = line.strip()
+            if not stripped.startswith("//"):
+                break
+            if stripped.startswith(D_REPORT):
+                lines.append(stripped[len(D_REPORT):])
+            elif stripped.startswith(D_REPORT_STRICT):
+                strict = stripped[len(D_REPORT_STRICT):]
+    return lines, strict
+
+
+def report_lines(stdout: str) -> list[str]:
+    """The report the compiler printed, with each contract line's path dropped."""
+    found: list[str] = []
+    for line in stdout.replace("\r\n", "\n").split("\n"):
+        if line.startswith("العقود: "):
+            found.append(line)
+            continue
+        match = _REPORT_PATH.match(line)
+        if match:
+            found.append(match.group(1))
+    return found
 
 
 def discover() -> list[tuple[str, str]]:
@@ -161,7 +227,7 @@ class Stage1Contracts(unittest.TestCase):
                 continue
             if expect.errors:
                 out_path = os.path.join(self._tmp.name, f"{SUITE}_{index}.exe")
-                done = self.stage1_build(entry, out_path)
+                done = self.stage1_build(entry, out_path, *flags_of(entry))
                 stderr = done.stderr.decode("utf-8", "replace")
                 got = codes_in(stderr)
                 if got != expect.errors:
@@ -171,7 +237,7 @@ class Stage1Contracts(unittest.TestCase):
                 continue
 
             for opt in ("", "-O1"):
-                flags = (opt,) if opt else ()
+                flags = tuple(flags_of(entry)) + ((opt,) if opt else ())
                 out_path = os.path.join(self._tmp.name, f"{SUITE}_{index}{opt}.exe")
                 done = self.stage1_build(entry, out_path, *flags)
                 stderr = done.stderr.decode("utf-8", "replace")
@@ -199,6 +265,39 @@ class Stage1Contracts(unittest.TestCase):
             f"اتشغّلت: {ran}، وقعت: {len(failed)}"
         )
         self.assertEqual(failed, [], f"\n{report}")
+
+
+class Stage1ContractReport(unittest.TestCase):
+    """``--تقرير_العقود`` at -O1: which contracts the optimizer removed, and ``--عقود_لازم_تتثبت``."""
+
+    maxDiff = None
+
+    def test_contract_reports(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ain-stage1-contract-report-") as tmp:
+            exe = os.path.join(tmp, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            self.assertTrue(ok, f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+            checked = 0
+            for index, (name, entry) in enumerate(discover()):
+                expected, strict = report_of(entry)
+                if not expected:
+                    continue
+                flag = "--عقود_لازم_تتثبت" if strict else "--تقرير_العقود"
+                done = subprocess.run(
+                    [exe, "ابني", entry, "--مكتبة", LIBRARY, "-O1", flag,
+                     "--ناتج", os.path.join(tmp, f"تقرير_{index}.exe")],
+                    capture_output=True, timeout=BUILD_TIMEOUT,
+                )
+                out = done.stdout.decode("utf-8", "replace")
+                err = done.stderr.decode("utf-8", "replace")
+                self.assertEqual(report_lines(out), expected, name)
+                if strict:
+                    self.assertNotEqual(done.returncode, 0, name)
+                    self.assertIn(strict, err, name)
+                else:
+                    self.assertEqual(done.returncode, 0, f"{name}: {err[:400]}")
+                checked += 1
+            self.assertGreaterEqual(checked, 3, "برامج التقرير اتصغّرت")
 
 
 class Stage0StillRefuses(unittest.TestCase):
