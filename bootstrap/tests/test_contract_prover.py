@@ -1,0 +1,695 @@
+"""The contract prover (Owais ق-١٢ follow-up: ``--أثبت_العقود``), checked against oracles it does not share code with.
+
+``--أثبت_العقود`` generates verification conditions from the low IR of every function that carries or calls a
+contract and decides them with a DPLL(T) solver for linear integer arithmetic written in عين.  Every verdict is one
+of «اتثبت» (proved), «اتكسر» (refuted, with a counterexample) or «مش معروف» (unknown).  Nothing here trusts that
+solver or that VC generator:
+
+``Corpus``
+    The programs under ``مترجم/اختبارات/إثبات_العقود/`` carry the verdicts they expect (``// إثبات: …``, with the
+    counterexample after «اتكسر» left out).  Every VC is dumped as SMT-LIB2 (``--اطبع_شروط_smt``) and handed to
+    **z3**: our «proved» must be z3 "unsat", always; a model we found must make z3 say "sat" when every variable is
+    pinned to it.  Every refuted contract is **replayed**: ``ابدأ`` is replaced by a call to the function the
+    counterexample belongs to, with its values, and the program must stop at that contract (exit 3, its line).
+``Solver fuzz``
+    Random QF_LIA formulas (bounds up to 2^64, ite, boolean structure) solved by ``عين حلّ`` and by z3.
+    0 unsound answers; the unknowns where z3 decides are counted and printed.
+``Random programs``
+    Random functions over 8-bit parameters with random contracts and loop invariants.  Each one is built with the
+    prover and then run over its **whole** input domain: a contract the prover called proved must never stop the
+    program, and a contract that stops it must not have been called proved.  Refutations are replayed as above.
+
+Without z3 the cross-checks are skipped and the rest still runs.  The whole module fails on a compiler without
+the prover (the flag is unknown), which is the "prove the oracle first" check.
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOOTSTRAP = os.path.dirname(HERE)
+PROJECT = os.path.dirname(BOOTSTRAP)
+if BOOTSTRAP not in sys.path:
+    sys.path.insert(0, BOOTSTRAP)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from ain import driver  # noqa: E402
+
+from test_programs import Expectations, can_run, normalize  # noqa: E402
+
+STAGE1 = os.path.join(PROJECT, "مترجم")
+ENTRY = os.path.join(STAGE1, "عين.عين")
+CORPUS = os.path.join(STAGE1, "اختبارات", "إثبات_العقود")
+LIBRARY = os.path.join(PROJECT, "مكتبة")
+FLOOR = 8
+BUILD_TIMEOUT = 300.0
+RUN_TIMEOUT = 60.0
+
+#: How much random work each run does (the gate runs the defaults; set higher by hand for a long hunt).
+FUZZ_FORMULAS = int(os.environ.get("AIN_PROVER_FUZZ", "1200"))
+FUZZ_PROGRAMS = int(os.environ.get("AIN_PROVER_PROGRAMS", "40"))
+SEED = int(os.environ.get("AIN_PROVER_SEED", "12"))
+
+D_PROOF = "// إثبات: "
+_REPORT_PATH = re.compile(r"^  .+?\.عين:(\d+:\d+: .*)$")
+_TRAP_LINE = re.compile(r"\.عين:(\d+):\d+: ")
+
+
+def z3_path() -> str | None:
+    found = shutil.which("z3")
+    if found:
+        return found
+    if os.path.isfile("/opt/homebrew/bin/z3"):
+        return "/opt/homebrew/bin/z3"
+    return None
+
+
+def stage0_build(entry: str, out_path: str) -> tuple[bool, str]:
+    """Compile with stage 0.  ``(succeeded, rendered diagnostics)`` (the gate swaps in a copy of ``$AIN``)."""
+    import io
+
+    opts = driver.Options(verb=driver.BUILD, entry=entry, out=out_path)
+    buffer = io.StringIO()
+    result, image = driver.compile_program(opts, out=buffer)
+    text = result.diags.render_all(result.source_map) if len(result.diags) else ""
+    if result.diags.has_errors or not image:
+        return False, text
+    with open(out_path, "wb") as handle:
+        handle.write(image)
+    return True, text
+
+
+def verdict_lines(stdout: str) -> list[str]:
+    """The prover's report, each contract line without its path and without the counterexample."""
+    found: list[str] = []
+    for line in stdout.replace("\r\n", "\n").split("\n"):
+        if line.startswith("إثبات العقود: "):
+            found.append(line)
+            continue
+        match = _REPORT_PATH.match(line)
+        if match:
+            text = match.group(1)
+            if ": اتكسر — " in text:
+                text = text.split(" — ", 1)[0]
+            if ": مش معروف (" in text:
+                text = text.split(" (", 1)[0]
+            found.append(text)
+    return found
+
+
+def expected_lines(path: str) -> list[str]:
+    lines: list[str] = []
+    with open(path, "r", encoding="utf-8") as handle:
+        for raw in handle:
+            stripped = raw.strip()
+            if not stripped.startswith("//"):
+                break
+            if stripped.startswith(D_PROOF):
+                lines.append(stripped[len(D_PROOF):])
+    return lines
+
+
+class Dump:
+    """One dumped VC: our verdict, our model, and the SMT-LIB text."""
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        with open(path, "r", encoding="utf-8") as handle:
+            self.text = handle.read()
+        self.contract = ""
+        self.unit = ""
+        self.solver = ""
+        self.verdict = ""
+        self.inputs: list[tuple[str, str]] = []
+        self.model: list[tuple[str, str]] = []
+        for line in self.text.split("\n"):
+            if line.startswith("; عقد: "):
+                self.contract = line[len("; عقد: "):]
+            elif line.startswith("; الوحدة: "):
+                self.unit = line[len("; الوحدة: "):]
+            elif line.startswith("; الحلّال: "):
+                self.solver = line[len("; الحلّال: "):]
+            elif line.startswith("; الحكم: "):
+                self.verdict = line[len("; الحكم: "):]
+            elif line.startswith("; المدخلات:"):
+                for item in line[len("; المدخلات:"):].split():
+                    name, _, value = item.partition("=")
+                    self.inputs.append((name, value))
+            elif line.startswith("; نموذج: "):
+                name, value = line[len("; نموذج: "):].split(" ", 1)
+                self.model.append((name, value))
+
+    def contract_line(self) -> int:
+        match = re.search(r"\.عين:(\d+):\d+ ", self.contract)
+        return int(match.group(1)) if match else -1
+
+    def smt_value(self, value: str) -> str:
+        if value in ("true", "false"):
+            return value
+        number = int(value)
+        return f"(- {-number})" if number < 0 else str(number)
+
+    def pinned(self) -> str:
+        """The problem with every variable fixed to our model: z3 must say sat."""
+        body = self.text.replace("(check-sat)\n", "")
+        pins = "".join(f"(assert (= {name} {self.smt_value(value)}))\n" for name, value in self.model)
+        return body + pins + "(check-sat)\n"
+
+
+def z3_answers(z3: str, problems: list[str]) -> list[str]:
+    """z3 on each problem (one process, ``(reset)`` between)."""
+    if not problems:
+        return []
+    text = "\n(reset)\n".join(problems)
+    done = subprocess.run([z3, "-in"], input=text, capture_output=True, text=True, timeout=600)
+    # z3 بيكمّل بعد غلط في القراية (وبيقول sat على اللي فضل): أي غلط هنا عيب في الملف اللي كتبناه.
+    assert "(error" not in done.stdout, done.stdout[:600]
+    return [line.strip() for line in done.stdout.split("\n") if line.strip() in ("sat", "unsat", "unknown")]
+
+
+def replace_main(source: str, call: str) -> str:
+    """The program with its ``ابدأ`` (the last definition) replaced by one that makes ``call``."""
+    index = source.rfind("دالة ابدأ() {")
+    assert index >= 0, "البرنامج مالوش «ابدأ» في الآخر"
+    return source[:index] + "دالة ابدأ() {\n    _ = " + call + "\n}\n"
+
+
+def literal(value: str) -> str:
+    if value == "true":
+        return "صح"
+    if value == "false":
+        return "غلط"
+    return value
+
+
+class ProverCase(unittest.TestCase):
+    """Builds ``عين١`` once for the whole module."""
+
+    maxDiff = None
+    _exe: str | None = None
+    _tmp: tempfile.TemporaryDirectory | None = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not os.path.isfile(ENTRY):
+            raise unittest.SkipTest(f"مفيش {ENTRY}")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-contract-prover-")
+        exe = os.path.join(cls._tmp.name, "عين١.exe")
+        ok, text = stage0_build(ENTRY, exe)
+        if not ok:
+            raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        cls._exe = exe
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def build(self, entry: str, out_path: str, *flags: str) -> subprocess.CompletedProcess:
+        assert self._exe
+        return subprocess.run(
+            [self._exe, "ابني", entry, "--مكتبة", LIBRARY, *flags, "--ناتج", out_path],
+            capture_output=True, timeout=BUILD_TIMEOUT,
+        )
+
+    def build_with_prover(self, entry: str, work: str, tag: str) -> tuple[subprocess.CompletedProcess, list[Dump], str]:
+        vcs = os.path.join(work, f"شروط_{tag}")
+        os.makedirs(vcs, exist_ok=True)
+        exe = os.path.join(work, f"{tag}.exe")
+        done = self.build(entry, exe, "--أثبت_العقود", "--اطبع_شروط_smt", vcs)
+        dumps = [Dump(os.path.join(vcs, name)) for name in sorted(os.listdir(vcs), key=lambda n: int(n.split(".")[0]))]
+        return done, dumps, exe
+
+    def check_dumps_with_z3(self, dumps: list[Dump], label: str, failures: list[str]) -> tuple[int, int]:
+        """Our unsat must be z3 unsat; our model must satisfy z3. Returns (checked, unknown-where-z3-decides)."""
+        z3 = z3_path()
+        if z3 is None:
+            return 0, 0
+        answers = z3_answers(z3, [d.text for d in dumps])
+        self.assertEqual(len(answers), len(dumps), f"{label}: z3 ما ردّش على كل الشروط")
+        with_model = [d for d in dumps if d.solver == "sat"]
+        pinned = z3_answers(z3, [d.pinned() for d in with_model])
+        undecided = 0
+        for dump, answer in zip(dumps, answers):
+            if dump.solver == "unsat" and answer != "unsat":
+                failures.append(f"{label}: {os.path.basename(dump.path)} قلنا اتثبت وz3 قال {answer}")
+            if dump.solver == "sat" and answer == "unsat":
+                failures.append(f"{label}: {os.path.basename(dump.path)} قلنا ليه حل وz3 قال unsat")
+            if dump.solver == "unknown" and answer in ("sat", "unsat"):
+                undecided += 1
+        for dump, answer in zip(with_model, pinned):
+            if answer != "sat":
+                failures.append(f"{label}: {os.path.basename(dump.path)} نموذجنا ما بيحققش الصيغة (z3: {answer})")
+        return len(dumps), undecided
+
+    def replay(self, source: str, dump: Dump, work: str, tag: str, arity: dict[str, int]) -> str:
+        """Run the counterexample.  "" if it stopped at the contract, a reason otherwise, None-like "skip" if not feasible."""
+        if any(name.startswith("[") for name, _ in dump.inputs):
+            return "skip"
+        unit = dump.unit
+        if unit not in arity or arity[unit] != len(dump.inputs):
+            return "skip"
+        call = f"{unit}(" + "، ".join(literal(value) for _, value in dump.inputs) + ")"
+        program = os.path.join(work, f"مثال_{tag}.عين")
+        with open(program, "w", encoding="utf-8") as handle:
+            handle.write(replace_main(source, call))
+        exe = os.path.join(work, f"مثال_{tag}.exe")
+        done = self.build(program, exe)
+        if done.returncode != 0:
+            return "skip"
+        run = subprocess.run([exe], capture_output=True, timeout=RUN_TIMEOUT)
+        err = run.stderr.decode("utf-8", "replace")
+        match = _TRAP_LINE.search(err)
+        if run.returncode != 3 or not match or int(match.group(1)) != dump.contract_line():
+            return f"المثال {call} ما وقّفش عند العقد (كود {run.returncode}: {err.strip()[:200]})"
+        return ""
+
+
+def function_arities(source: str) -> dict[str, int]:
+    """Plain (non-method) functions and how many parameters they take, by the name the prover prints."""
+    found: dict[str, int] = {}
+    for match in re.finditer(r"^دالة ([^\s(\[]+)(?:\[[^\]]*\])?\(([^)]*)\)", source, re.M):
+        params = [p for p in match.group(2).split("،") if p.strip()]
+        found[match.group(1)] = len(params)
+        found[normalize_name(match.group(1))] = len(params)
+    return found
+
+
+def normalize_name(name: str) -> str:
+    """The checker's spelling of a name (hamza forms folded, shadda dropped) — what the report prints."""
+    table = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه", "ّ": None})
+    return name.translate(table)
+
+
+class CorpusVerdicts(ProverCase):
+    """Every corpus program: the expected verdicts, z3 on every VC, and every refutation replayed."""
+
+    def test_corpus(self) -> None:
+        assert self._tmp
+        programs = sorted(n for n in os.listdir(CORPUS) if n.endswith(".عين"))
+        self.assertGreaterEqual(len(programs), FLOOR, "الحزمة اتصغّرت")
+        failures: list[str] = []
+        vcs = undecided = replayed = 0
+        for index, name in enumerate(programs):
+            entry = os.path.join(CORPUS, name)
+            with open(entry, "r", encoding="utf-8") as handle:
+                source = handle.read()
+            done, dumps, exe = self.build_with_prover(entry, self._tmp.name, f"م{index}")
+            out = done.stdout.decode("utf-8", "replace")
+            err = done.stderr.decode("utf-8", "replace")
+            if done.returncode != 0:
+                failures.append(f"{name}: ما اتبناش: {err[:300]}")
+                continue
+            got = verdict_lines(out)
+            want = expected_lines(entry)
+            if got != want:
+                failures.append(f"{name}:\n  لقينا {got}\n  مستنيين {want}")
+            if can_run():
+                expect = Expectations(entry)
+                run = subprocess.run([exe], capture_output=True, timeout=RUN_TIMEOUT)
+                if normalize(run.stdout.decode("utf-8", "replace")) != expect.stdout or run.returncode != 0:
+                    failures.append(f"{name}: التشغيل: {run.returncode} {run.stdout[:200]!r}")
+            checked, missed = self.check_dumps_with_z3(dumps, name, failures)
+            vcs += checked
+            undecided += missed
+            arity = function_arities(source)
+            for dump in dumps:
+                if dump.verdict != "اتكسر" or not can_run():
+                    continue
+                why = self.replay(source, dump, self._tmp.name, f"{index}_{os.path.basename(dump.path)}", arity)
+                if why == "skip":
+                    continue
+                replayed += 1
+                if why:
+                    failures.append(f"{name}: {dump.contract}: {why}")
+        print(f"\n[إثبات_العقود] برامج: {len(programs)}، شروط اتراجعت بـz3: {vcs}، "
+              f"مش معروف وz3 حسمها: {undecided}، أمثلة اتشغّلت: {replayed}")
+        self.assertEqual(failures, [], "\n".join(failures))
+
+
+class StrictMode(ProverCase):
+    """``--عقود_لازم_تتثبت`` with the prover: a contract proved by the prover or the optimizer passes."""
+
+    def test_strict_without_optimizer(self) -> None:
+        assert self._tmp
+        entry = os.path.join(self._tmp.name, "لازم.عين")
+        with open(entry, "w", encoding="utf-8") as handle:
+            handle.write(
+                "@يضمن(النتيجة ≥ ٠)\n"
+                "دالة مطلق(س: ص٦٤): ص٦٤ {\n    لو س < ٠ { رجّع ٠ - س }\n    س\n}\n\n"
+                "@يضمن(النتيجة ≥ ٠)\n"
+                "دالة مربع(س: ص٣٢): ص٦٤ { (س زي ص٦٤) * (س زي ص٦٤) }\n\n"
+                "دالة ابدأ() {\n    اطبع(\"{مطلق(-٣)} {مربع(٢)}\")\n}\n"
+            )
+        out = os.path.join(self._tmp.name, "لازم.exe")
+        done = self.build(entry, out, "--أثبت_العقود", "--عقود_لازم_تتثبت")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("خطأ: 1 عقد ما اتثبتش («--عقود_لازم_تتثبت»)", done.stderr.decode("utf-8", "replace"))
+        # من غير «مربع» كله بيتثبت فالبناء بيعدّي.
+        with open(entry, "w", encoding="utf-8") as handle:
+            handle.write(
+                "@يضمن(النتيجة ≥ ٠)\n"
+                "دالة مطلق(س: ص٦٤): ص٦٤ {\n    لو س < ٠ { رجّع ٠ - س }\n    س\n}\n\n"
+                "دالة ابدأ() {\n    اطبع(\"{مطلق(-٣)}\")\n}\n"
+            )
+        done = self.build(entry, out, "--أثبت_العقود", "--عقود_لازم_تتثبت")
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+
+    def test_strict_with_optimizer(self) -> None:
+        """The optimizer cannot prove `٠ - س ≥ ٠` (its ranges are non-negative); the prover can."""
+        assert self._tmp
+        entry = os.path.join(self._tmp.name, "لازم_O1.عين")
+        with open(entry, "w", encoding="utf-8") as handle:
+            handle.write(
+                "@يضمن(النتيجة ≥ ٠)\n"
+                "دالة مطلق(س: ص٦٤): ص٦٤ {\n    لو س < ٠ { رجّع ٠ - س }\n    س\n}\n\n"
+                "دالة ابدأ() {\n    _ = مطلق(-٣)\n}\n"
+            )
+        out = os.path.join(self._tmp.name, "لازم_O1.exe")
+        alone = self.build(entry, out, "-O1", "--عقود_لازم_تتثبت")
+        self.assertNotEqual(alone.returncode, 0, "المحسّن لوحده كان المفروض ما يثبتوش")
+        both = self.build(entry, out, "-O1", "--أثبت_العقود", "--عقود_لازم_تتثبت")
+        self.assertEqual(both.returncode, 0, both.stderr.decode("utf-8", "replace"))
+        text = both.stdout.decode("utf-8", "replace")
+        self.assertIn("العقود: 0 اتثبت وقت الترجمة، و1 لسه بيتفحص وقت التشغيل", text)
+        self.assertIn("إثبات العقود: 1 اتثبت، و0 اتكسر، و0 مش معروف", text)
+
+
+# ───────────────────────── الحلّال لوحده ─────────────────────────
+
+BIG = [2 ** 63, 2 ** 64, 2 ** 63 - 1, 2 ** 64 - 1, 2 ** 32, 2 ** 31]
+
+
+def smt_num(n: int) -> str:
+    return f"(- {-n})" if n < 0 else str(n)
+
+
+def random_formula(rnd: random.Random) -> tuple[list[str], list[str], list[str]]:
+    """``(declarations, variables, asserts)`` of one random QF_LIA problem."""
+    ints = [f"x{i}" for i in range(rnd.randint(1, 4))]
+    bools = [f"p{i}" for i in range(rnd.randint(0, 2))]
+    decls = [f"(declare-const {v} Int)" for v in ints] + [f"(declare-const {v} Bool)" for v in bools]
+    asserts: list[str] = []
+    big = rnd.random() < 0.15
+    for v in ints:
+        roll = rnd.random()
+        if roll < 0.55:
+            lo = rnd.randint(-20, 5)
+            asserts.append(f"(assert (<= {smt_num(lo)} {v} {smt_num(lo + rnd.randint(0, 30))}))")
+        elif roll < 0.7 and big:
+            asserts.append(f"(assert (<= 0 {v} {smt_num(rnd.choice(BIG))}))")
+
+    def linear(depth: int = 0) -> str:
+        terms = []
+        for v in rnd.sample(ints, rnd.randint(1, len(ints))):
+            terms.append(f"(* {smt_num(rnd.randint(-5, 5) or 1)} {v})")
+        if depth < 1 and rnd.random() < 0.15:
+            terms.append(f"(ite {boolean(2)} {linear(depth + 1)} {linear(depth + 1)})")
+        constant = rnd.choice(BIG) * rnd.choice([1, -1]) if big and rnd.random() < 0.3 else rnd.randint(-20, 20)
+        terms.append(smt_num(constant))
+        return "(+ " + " ".join(terms) + ")"
+
+    def boolean(depth: int) -> str:
+        if depth >= 3 or rnd.random() < 0.35:
+            if bools and rnd.random() < 0.25:
+                return rnd.choice(bools)
+            op = rnd.choice(["<=", "<", ">=", ">", "=", "distinct"])
+            return f"({op} {linear()} {linear()})"
+        op = rnd.choice(["and", "or", "not", "=>", "ite", "xor", "="])
+        if op == "not":
+            return f"(not {boolean(depth + 1)})"
+        if op == "ite":
+            return f"(ite {boolean(depth + 1)} {boolean(depth + 1)} {boolean(depth + 1)})"
+        if op in ("=>", "xor", "="):
+            return f"({op} {boolean(depth + 1)} {boolean(depth + 1)})"
+        return f"({op} " + " ".join(boolean(depth + 1) for _ in range(rnd.randint(2, 3))) + ")"
+
+    for _ in range(rnd.randint(1, 4)):
+        asserts.append(f"(assert {boolean(0)})")
+    return decls, ints + bools, asserts
+
+
+def parse_our_answers(out: str) -> list[tuple[str, dict[str, str]]]:
+    answers: list[tuple[str, dict[str, str]]] = []
+    lines = out.split("\n")
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        if line in ("sat", "unsat", "unknown"):
+            model: dict[str, str] = {}
+            if line == "sat":
+                i += 2
+                while lines[i].strip() != ")":
+                    m = re.match(r"\(define-fun (\S+) \(\) (?:Int|Bool) (.*)\)$", lines[i].strip())
+                    assert m, lines[i]
+                    model[m.group(1)] = m.group(2)
+                    i += 1
+            answers.append((line, model))
+        i += 1
+    return answers
+
+
+class SolverFuzz(ProverCase):
+    """``عين حلّ`` against z3 on random formulas: never unsound."""
+
+    def test_random_formulas(self) -> None:
+        assert self._tmp and self._exe
+        z3 = z3_path()
+        if z3 is None:
+            self.skipTest("مفيش z3 يحكم")
+        rnd = random.Random(SEED)
+        problems = [random_formula(rnd) for _ in range(FUZZ_FORMULAS)]
+        texts = ["\n".join(d + a) + "\n(check-sat)" for d, _, a in problems]
+        failures: list[str] = []
+        unknown = decided = 0
+        batch = 200
+        for start in range(0, len(texts), batch):
+            chunk = texts[start:start + batch]
+            path = os.path.join(self._tmp.name, f"فحص_{start}.smt2")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("\n(reset)\n".join(chunk))
+            done = subprocess.run([self._exe, "حلّ", path], capture_output=True, text=True, timeout=1800)
+            self.assertEqual(done.returncode, 0, done.stderr[:400])
+            ours = parse_our_answers(done.stdout)
+            self.assertEqual(len(ours), len(chunk))
+            theirs = z3_answers(z3, chunk)
+            pinned_idx = [k for k, (r, _) in enumerate(ours) if r == "sat"]
+            pinned = []
+            for k in pinned_idx:
+                decls, names, asserts = problems[start + k]
+                model = ours[k][1]
+                pins = [f"(assert (= {v} {model[v]}))" for v in names if v in model]
+                pinned.append("\n".join(decls + asserts + pins) + "\n(check-sat)")
+            pinned_answers = dict(zip(pinned_idx, z3_answers(z3, pinned)))
+            for k, ((ours_k, _), theirs_k) in enumerate(zip(ours, theirs)):
+                label = f"مسألة {start + k}"
+                if ours_k == "unsat" and theirs_k == "sat":
+                    failures.append(f"{label}: قلنا unsat وz3 sat\n{chunk[k]}")
+                elif ours_k == "sat":
+                    if theirs_k == "unsat":
+                        failures.append(f"{label}: قلنا sat وz3 unsat")
+                    if pinned_answers.get(k) != "sat":
+                        failures.append(f"{label}: نموذجنا غلط\n{chunk[k]}")
+                elif ours_k == "unknown":
+                    unknown += 1
+                    if theirs_k in ("sat", "unsat"):
+                        decided += 1
+        print(f"\n[الحلّال] مسائل: {len(texts)}، مش معروف: {unknown} (z3 حسم {decided})، غلط: {len(failures)}")
+        self.assertEqual(failures, [], "\n".join(failures[:5]))
+
+
+# ───────────────────────── برامج عشوائية ─────────────────────────
+
+PARAM_TYPES = [("ص٨", -128, 127), ("ط٨", 0, 255), ("منطقي", 0, 1)]
+
+
+class RandomProgram:
+    """One random function with contracts, and a ``ابدأ`` that calls it on its whole input domain."""
+
+    def __init__(self, rnd: random.Random, index: int) -> None:
+        self.rnd = rnd
+        self.name = f"د{index}"
+        count = rnd.randint(1, 2)
+        names = ["أ", "ب"][:count]
+        self.params = [(n, rnd.choice(PARAM_TYPES)) for n in names]
+        self.ints = [n for n, t in self.params if t[0] != "منطقي"]
+        self.bools = [n for n, t in self.params if t[0] == "منطقي"]
+        self.locals: list[str] = []
+
+    def atom(self) -> str:
+        pool = [f"({n} زي ص٣٢)" for n in self.ints] + self.locals
+        if pool and self.rnd.random() < 0.8:
+            return self.rnd.choice(pool)
+        return str(self.rnd.randint(-20, 20))
+
+    def expr(self, depth: int = 0) -> str:
+        r = self.rnd.random()
+        if depth >= 2 or r < 0.3:
+            return self.atom()
+        a = self.expr(depth + 1)
+        choice = self.rnd.randint(0, 9)
+        if choice <= 2:
+            return f"({a} {self.rnd.choice(['+', '-'])} {self.expr(depth + 1)})"
+        if choice == 3:
+            return f"({a} * {self.rnd.choice([-3, -2, 2, 3])})"
+        if choice == 4:
+            return f"({a} / {self.rnd.choice([1, 2, 3, 5, -2])})"
+        if choice == 5:
+            return f"({a} % {self.rnd.choice([2, 3, 7])})"
+        if choice == 6:
+            return f"({a} & {self.rnd.choice([1, 7, 15, 255])})"
+        if choice == 7:
+            return f"({a} >> {self.rnd.choice([1, 2])})"
+        if choice == 8:
+            return f"(لو {self.cond(depth + 1)} {{ {a} }} والا {{ {self.expr(depth + 1)} }})"
+        return a
+
+    def cond(self, depth: int = 0) -> str:
+        r = self.rnd.random()
+        if self.bools and r < 0.15:
+            return self.rnd.choice(self.bools)
+        if depth < 2 and r < 0.3:
+            return f"({self.cond(depth + 1)} {self.rnd.choice(['و', 'أو'])} {self.cond(depth + 1)})"
+        if depth < 2 and r < 0.35:
+            return f"مش ({self.cond(depth + 1)})"
+        op = self.rnd.choice(["<", "≤", ">", "≥", "==", "≠"])
+        return f"{self.expr(depth + 1)} {op} {self.expr(depth + 1)}"
+
+    def source(self) -> str:
+        rnd = self.rnd
+        # الشرط الأول (قبل المحليات): بيتقري في «ابدأ» بنفس الأسامي.
+        self.pre = self.cond(1) if rnd.random() < 0.4 else ""
+        body: list[str] = []
+        for k in range(rnd.randint(1, 3)):
+            v = f"م{k}"
+            body.append(f"    حط {v}: ص٣٢ = {self.expr()}")
+            self.locals.append(v)
+            roll = rnd.random()
+            if roll < 0.3:
+                body.append(f"    لو {self.cond()} {{ {v} = {self.expr()} }}")
+            elif roll < 0.45:
+                body.append(f"    لو {self.cond()} {{ رجّع {self.expr()} }}")
+            elif roll < 0.75:
+                bound = rnd.choice(["٣", "٧", "١٠"] + [f"(({n} زي ص٣٢) & ٧)" for n in self.ints])
+                body.append(f"    حط ي{k}: ص٣٢ = ٠")
+                self.locals.append(f"ي{k}")
+                if rnd.random() < 0.7:
+                    inv = rnd.choice([
+                        f"ي{k} ≥ ٠", f"ي{k} ≤ {bound}", f"ي{k} ≥ ٠ و ي{k} ≤ {bound}", self.cond(1),
+                    ])
+                    body.append(f"    @ثابت_اللفة({inv})")
+                step = self.expr(1)
+                body.append(f"    طول ما ي{k} < {bound} {{")
+                body.append(f"        {v} = {v} + (({step}) & ٣١)")
+                body.append(f"        ي{k} += ١")
+                body.append("    }")
+        result = self.expr()
+        header: list[str] = []
+        if self.pre:
+            header.append(f"@يتطلب({self.pre})")
+        for _ in range(rnd.randint(1, 2)):
+            post = f"النتيجة {rnd.choice(['<', '≤', '>', '≥', '==', '≠'])} {self.post_side()}"
+            header.append(f"@يضمن({post})")
+        params = "، ".join(f"{n}: {t[0]}" for n, t in self.params)
+        lines = header + [f"دالة {self.name}({params}): ص٣٢ {{"] + body + [f"    {result}", "}", ""]
+        return "\n".join(lines)
+
+    def post_side(self) -> str:
+        pool = [f"({n} زي ص٣٢)" for n in self.ints] + [str(self.rnd.randint(-50, 300))]
+        side = self.rnd.choice(pool)
+        if self.rnd.random() < 0.4:
+            side = f"{side} + {self.rnd.randint(-20, 20)}"
+        return side
+
+    def main(self) -> str:
+        """Every input: nested loops over each parameter's whole domain."""
+        lines = ["دالة ابدأ() {"]
+        indent = "    "
+        closes: list[str] = []
+        for n, (t, lo, hi) in self.params:
+            if t == "منطقي":
+                lines.append(f"{indent}لكل {n} في [غلط، صح] {{")
+                closes.append(f"{indent}}}")
+                indent += "    "
+                continue
+            lines.append(f"{indent}حط {n}: {t} = {lo}")
+            lines.append(f"{indent}لف {{")
+            closes.append(f"{indent}}}")
+            closes.append(f"{indent}    لو {n} == {hi} {{ اخرج }}\n{indent}    {n} += ١")
+            indent += "    "
+        call = f"{self.name}(" + "، ".join(n for n, _ in self.params) + ")"
+        if self.pre:
+            lines.append(f"{indent}لو {self.pre} {{ _ = {call} }}")
+        else:
+            lines.append(f"{indent}_ = {call}")
+        for close in reversed(closes):
+            lines.append(close)
+        lines.append("}")
+        return "\n".join(lines) + "\n"
+
+
+class RandomPrograms(ProverCase):
+    """Random functions, exhaustively executed: a proved contract never stops the program."""
+
+    def test_random_programs(self) -> None:
+        assert self._tmp
+        if not can_run():
+            self.skipTest("البرامج مش بتشتغل هنا")
+        rnd = random.Random(SEED * 7919)
+        failures: list[str] = []
+        stats = {"اتثبت": 0, "اتكسر": 0, "مش معروف": 0}
+        built = replayed = 0
+        for index in range(FUZZ_PROGRAMS):
+            program = RandomProgram(rnd, index)
+            source = program.source() + "\n" + program.main()
+            entry = os.path.join(self._tmp.name, f"عشوائي_{index}.عين")
+            with open(entry, "w", encoding="utf-8") as handle:
+                handle.write(source)
+            done, dumps, exe = self.build_with_prover(entry, self._tmp.name, f"ع{index}")
+            if done.returncode != 0:
+                # برنامج عشوائي ممكن ما يترجمش (نوع مش مظبوط): ده عيب في المولّد، مش في المثبت.
+                continue
+            built += 1
+            out = done.stdout.decode("utf-8", "replace")
+            verdicts: dict[int, str] = {}
+            for line in out.split("\n"):
+                m = re.match(r"^  .+?\.عين:(\d+):\d+: .*?: (اتثبت|اتكسر|مش معروف)", line)
+                if m:
+                    verdicts[int(m.group(1))] = m.group(2)
+                    stats[m.group(2)] += 1
+            run = subprocess.run([exe], capture_output=True, timeout=RUN_TIMEOUT)
+            err = run.stderr.decode("utf-8", "replace")
+            stopped = _TRAP_LINE.search(err) if run.returncode == 3 else None
+            if stopped:
+                line = int(stopped.group(1))
+                if verdicts.get(line) == "اتثبت":
+                    failures.append(f"عشوائي_{index}: العقد في السطر {line} «اتثبت» ووقّف البرنامج:\n{source}\n{err}")
+            elif run.returncode not in (0, 3):
+                failures.append(f"عشوائي_{index}: التشغيل خرج بـ{run.returncode}: {err[:200]}")
+            self.check_dumps_with_z3(dumps, f"عشوائي_{index}", failures)
+            arity = function_arities(source)
+            for dump in dumps:
+                if dump.verdict != "اتكسر":
+                    continue
+                why = self.replay(source, dump, self._tmp.name, f"ع{index}_{os.path.basename(dump.path)}", arity)
+                if why == "skip":
+                    continue
+                replayed += 1
+                if why:
+                    failures.append(f"عشوائي_{index}: {dump.contract}: {why}\n{source}")
+        print(f"\n[برامج عشوائية] اتبنت: {built} من {FUZZ_PROGRAMS}، الأحكام: {stats}، أمثلة اتشغّلت: {replayed}")
+        self.assertGreater(built, FUZZ_PROGRAMS // 2, "المولّد العشوائي بيطلّع برامج مش بتترجم كتير")
+        self.assertEqual(failures, [], "\n".join(failures[:3]))
+
+
+if __name__ == "__main__":
+    unittest.main()

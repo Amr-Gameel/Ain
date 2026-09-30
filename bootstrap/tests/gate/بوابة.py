@@ -321,7 +321,8 @@ def suite(name: str, argv: list[str], frozen: str, report: Report, timeout: floa
 #: الحزم اللي بتبني مترجمها بـ`stage0_build` وبتشغّل برامج `مترجم/اختبارات/<مجلد>` الذهبية (والاختبارات اللي بتسأل
 #: المرحلة صفر نفسها بتتشال في `بمترجم_جاهز.py`).
 GOLDEN_SUITES = (
-    "test_stage1_traits", "test_stage1_const_receiver", "test_stage1_contracts", "test_stage1_closures", "test_stage1_derive",
+    "test_stage1_traits", "test_stage1_const_receiver", "test_stage1_contracts", "test_contract_prover",
+    "test_stage1_closures", "test_stage1_derive",
     "test_stage1_inference", "test_stage1_objects_tuples", "test_stage1_m6", "test_stage1_markers",
     "test_stage1_asm", "test_stage1_barriers", "test_stage1_binding", "test_stage1_alloc_format",
     "test_stage1_iterators", "test_stage1_floats", "test_stage1_backtrace", "test_editor_query",
