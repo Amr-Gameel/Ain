@@ -321,6 +321,69 @@ class InterruptFrame(unittest.TestCase):
 
 
 
+EL2_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "07_مقاطعة_EL2.عين")
+
+
+class InterruptFrameAtEL2(unittest.TestCase):
+    """``@نداء(مقاطعة، EL2)``: the frame holds ``ELR_EL2``/``SPSR_EL2``, so a hypervisor's handler is not naked.
+
+    ``-M virt,virtualization=on`` starts the kernel at EL2.  A ``brk`` at EL2 enters one handler, which adds four
+    to ``الرجوع`` and writes 42 into ``س[٠]``; then the kernel drops to EL1 with ``eret`` and EL1 does ``hvc #0``,
+    which enters the second handler through the lower-EL entry, and it adds 100 to ``x0``.  Each reads the saved
+    mode back from ``الحالة``: 9 is ``EL2h``, 5 is ``EL1h``.  Oracle, checked when this landed: the compiler before
+    it accepted the attribute and saved ``ELR_EL1``, so the change to ``الرجوع`` went nowhere and the kernel looped
+    on the ``brk`` forever after «بدأنا في EL2».
+    """
+
+    _tmp = None
+    _output = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-el2-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        image = os.path.join(cls._tmp.name, "el2.bin")
+        done = subprocess.run(
+            [exe, "ابني", EL2_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)],
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        if done.returncode != 0 or not os.path.isfile(image):
+            raise AssertionError("نواة EL2 مش بتترجم:\n" + done.stderr.decode("utf-8", "replace")[:2000])
+        argv = [qemu, "-machine", "virt,virtualization=on", "-cpu", "cortex-a72", "-nographic", "-kernel", image]
+        try:
+            raw = subprocess.run(argv, capture_output=True, timeout=10).stdout
+        except subprocess.TimeoutExpired as expired:
+            raw = expired.stdout or b""
+        cls._output = raw.decode("utf-8", "replace")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_the_kernel_starts_at_el2(self) -> None:
+        self.assertIn("بدأنا في EL2", self._output, self._output[-1000:])
+
+    def test_a_same_level_exception_moves_elr_el2_and_writes_x0(self) -> None:
+        self.assertIn("بعد البرك: x0 = 42", self._output, self._output[-1000:])
+        self.assertIn("معالج البرك اشتغل 1 مرة، الوضع 9", self._output)   # EL2h
+
+    def test_a_hypervisor_call_from_el1_returns_through_the_frame(self) -> None:
+        self.assertIn("في EL1", self._output, self._output[-1000:])
+        self.assertIn("بعد hvc: x0 = 107", self._output)
+        # EC 0x16 = HVC من AArch64، والوضع ٥ = EL1h.
+        self.assertIn("معالج hvc اشتغل 1 مرة، الوضع 5، السبب 22", self._output)
+        self.assertIn("خلص", self._output)
+
+
 X64_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "02_x64_مقاطعات_وخيط.عين")
 REQUESTS_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "03_طلبات_النواة.عين")
 

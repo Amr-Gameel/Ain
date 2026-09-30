@@ -1496,7 +1496,12 @@ the last header slot.
 **ق-١١: VMX (2026-09-22).** EL2 on arm64 was already there without anyone saying so (`hvc`, `eret`, `tlbi …e2`, `at
 s1e2…`, and the EL2 registers from the ق-١٩ table). What was missing was the x64 assembler: `vmxon/vmclear/
 vmptrld/vmptrst`, `vmread/vmwrite`, `invept/invvpid`, `vmlaunch/vmresume/vmxoff/vmcall/vmfunc` -- 18 forms byte for
-byte as LLVM. Still open: the `@نداء(مقاطعة)` frame saves `ELR_EL1`, so an EL2 handler is written naked.
+byte as LLVM. ~~Still open: the `@نداء(مقاطعة)` frame saves `ELR_EL1`, so an EL2 handler is written naked.~~ Closed 2026-09-30:
+`@نداء(مقاطعة، EL2)` saves and restores `ELR_EL2`/`SPSR_EL2` in the same `إطار_مقاطعة` (only `op1` changes, 0 → 4;
+LLVM reads the words as `mrs x0, ELR_EL2`). Oracle: a kernel booted with `-M virt,virtualization=on` takes a `brk` at EL2
+(the handler adds 4 to `الرجوع` and writes 42) and an `hvc` from EL1 (EC 22, adds 100 → 107); the old compiler
+accepted the attribute in silence, saved `ELR_EL1`, and looped on the `brk` forever. `EL3`, a third argument, and a
+level on any other row are refused.
 
 **Gate 39 over ق-١٨ and ق-١٩ (2026-09-21).** 36 stages passed, including the two new suites
 (`test_sysregs`, `test_run_timeout`), the kernels, the targets and native 32-bit; Linux x64 was skipped

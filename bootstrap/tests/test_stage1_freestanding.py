@@ -872,6 +872,42 @@ class Freestanding(unittest.TestCase):
         self.assertIn(":9:", errors[0])
         self.assertIn("إطار_مقاطعة_س٦٤", errors[0])
 
+    def test_the_exception_level_is_el1_or_el2_and_arm64_only(self) -> None:
+        """``@نداء(مقاطعة، EL2)`` picks ``ELR_EL2``/``SPSR_EL2``; any other level, a third argument, or a level on
+        another row is refused.
+
+        The compiler before it read only the first argument, so ``EL3`` or ``EL2`` on x64 passed in silence and an
+        EL2 handler saved EL1's registers.  ``test_kernel_qemu`` runs the EL2 frame under QEMU.
+        """
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "مستوى.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("هات معدن\n\n"
+                         "@نداء(مقاطعة، EL2)\nدالة سليم١(إطار: &معدن.إطار_مقاطعة) { إطار.الرجوع += ٤ }\n\n"
+                         "@نداء(مقاطعة، EL1)\nدالة سليم٢() { }\n\n"
+                         "@نداء(مقاطعة، EL3)\nدالة غلط١() { }\n\n"
+                         "@نداء(مقاطعة، EL2، EL1)\nدالة غلط٢() { }\n\n"
+                         "دالة ابدأ() {\n    خلي أ = سليم١\n    خلي ب = سليم٢\n    خلي ج = غلط١\n    خلي د = غلط٢\n"
+                         "    _ = أ\n    _ = ب\n    _ = ج\n    _ = د\n}\n")
+        done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--من_غير_نظام"],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        errors = [line for line in done.stderr.decode("utf-8", "replace").splitlines() if "خطأ" in line]
+        self.assertEqual(len(errors), 2, "\n".join(errors))
+        self.assertIn(":9:", errors[0])
+        self.assertIn("«EL1» أو «EL2»", errors[0])
+        self.assertIn(":12:", errors[1])
+        self.assertIn("وسيط واحد بعد «مقاطعة»", errors[1])
+
+        other = os.path.join(self._tmp.name, "مستوى_x64.عين")
+        with open(other, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("@نداء(مقاطعة، EL2)\nدالة م() { }\n\nدالة ابدأ() {\n    خلي ف = م\n    _ = ف\n}\n")
+        for target in (["--هدف", "x64", "--من_غير_نظام"], ["--هدف", "ريسك٦٤"]):
+            with self.subTest(target[1]):
+                done = subprocess.run([self._exe, "افحص", other, "--مكتبة", MAIN_LIBRARY] + target,
+                                      capture_output=True, timeout=BUILD_TIMEOUT)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("مستويات الاستثناء دي بتاعة arm64 الأصلي بس", done.stderr.decode("utf-8", "replace"))
+
     def test_x64_boot_mode_forms_are_refused_outside_code32(self) -> None:
         """The 32-bit boot forms are a mode (``.كود٣٢``), not a free-for-all: long mode still refuses them.
 
