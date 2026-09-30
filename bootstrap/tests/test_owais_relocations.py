@@ -12,6 +12,9 @@
 * من غير الراية: نسخة ١ و٤٨ بايت، زي ما ``test_owais_format`` و``test_owais_target`` بيقولوا.
 * عنوان مطلق ٣٢ بت (``.long لافتة`` في تجميع x64) مالوش مدخل في جدول كلماته ٦٤ بت: بيترفض بدل ما
   الصورة تتنقل وهو شايف العنوان القديم — في صيغة عويس وفي ``--خام`` (ق-٦) كمان.
+* ``ريسك٦٤`` (ق-١٠): نفس الصيغة بنفس الحَكَم، والكود قسم «اقرا ونفّذ» والبيانات قسم «اقرا واكتب» على
+  صفحته. وفوق كده الصورة **بتشتغل**: أقسامها بتتحط في رام ``virt`` بجهاز ``loader`` بتاع QEMU (مفيش محمّل
+  عويس على RISC-V)، مرة في أساسها ومرة بعد ما الجدول يتطبّق على أساس تاني — ونفس الخرج في المرتين.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ for path in (BOOTSTRAP, HERE):
     if path not in sys.path:
         sys.path.insert(0, path)
 
+from test_c32_corpus import qemu  # noqa: E402
 from test_stage1_asm import stage0_build  # noqa: E402
 from test_owais_format import PROGRAM as BARE_PROGRAM  # noqa: E402
 
@@ -42,7 +46,9 @@ MAGIC_IMG = 0x0031_5F53_4941_574F    # "OWAIS_1\0"
 MAGIC_SYM = 0x0031_4D55_4F52_574F    # "OWROUM1\0"
 MAGIC_LIN = 0x0031_5254_5341_574F    # "OWASTR1\0"
 MAGIC_REL = 0x0031_4F4C_4552_574F    # "OWRELO1\0"
-W, X = 2, 4
+R, W, X = 1, 2, 4
+#: خرج «PROGRAM»، و«ريسك٦٤» بيطبعه بـsemihosting من جوّه الصورة.
+PROGRAM_OUT = "مثلث: 3\nمربع: 4\nخماسي: 5\n14\n21\nمشمش\n"
 
 # مؤشرات في البيانات من كل نوع: نص في ثابت، وجدول دوال، ومصفوفة هياكل فيها نصوص، وكائن صفة.
 PROGRAM = """نوع شكل {
@@ -160,7 +166,7 @@ class OwaisRelocations(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         return data
 
-    def check_pair(self, src: str, *flags: str) -> None:
+    def check_pair(self, src: str, *flags: str) -> "tuple[bytes, dict]":
         one = self.build(src, *flags, "--جدول_التموضع", "--أساس_الصورة", hex(BASE))
         two = self.build(src, *flags, "--جدول_التموضع", "--أساس_الصورة", hex(OTHER))
         a, b = read(one), read(two)
@@ -205,6 +211,7 @@ class OwaisRelocations(unittest.TestCase):
         # ومن غير الراية: الصورة القديمة (نسخة ١).
         plain = read(self.build(src, *flags, "--أساس_الصورة", hex(BASE)))
         self.assertEqual((plain["version"], plain["rel"]), (1, 0))
+        return one, a
 
     def test_owais_target(self) -> None:
         self.check_pair(self._app, "--هدف", "عويس-arm64")
@@ -214,6 +221,48 @@ class OwaisRelocations(unittest.TestCase):
 
     def test_bare_owais_format(self) -> None:
         self.check_pair(self._bare, "--صيغة", "عويس")
+
+    def run_rv64(self, image: bytes, info: dict, delta: int) -> "subprocess.CompletedProcess[bytes]":
+        """الأقسام في رام ``virt`` على «أساسها + الفرق» (بعد تطبيق الجدول)، والمعالج بيبدأ من الدخول."""
+        assert self._tmp
+        data = relocated(image, info, delta) if delta else image
+        args = [qemu("qemu-system-riscv64") or "", "-M", "virt", "-bios", "none", "-m", "128M", "-display", "none",
+                "-serial", "null", "-monitor", "none", "-semihosting-config", "enable=on,target=native"]
+        for i, (off, va, size, _) in enumerate(info["sections"]):
+            path = os.path.join(self._tmp.name, "قسم%d.bin" % i)
+            with open(path, "wb") as handle:
+                handle.write(data[off:off + size])
+            args += ["-device", "loader,file=%s,addr=%#x,force-raw=on" % (path, va + delta)]
+        args += ["-device", "loader,addr=%#x,cpu-num=0" % (info["entry"] + delta)]
+        return subprocess.run(args, capture_output=True, timeout=120)
+
+    def test_rv64_owais_format(self) -> None:
+        for flags in ([], ["-O1"]):
+            with self.subTest(flags=flags):
+                one, a = self.check_pair(self._app, "--هدف", "ريسك٦٤", "--صيغة", "عويس", *flags)
+                # «و^ت»: الكود اقرا ونفّذ، والبيانات اقرا واكتب على صفحتها، والباقي للقراية بس.
+                perms = [p for _, _, _, p in a["sections"]]
+                self.assertEqual(perms[0], R | X)
+                self.assertEqual(perms[1], R | W)
+                self.assertTrue(all(p == R for p in perms[2:]), perms)
+                self.assertTrue(all(va % 4096 == 0 for _, va, _, _ in a["sections"]))
+                self.assertEqual(a["entry"], BASE)
+                if not qemu("qemu-system-riscv64"):
+                    continue
+                # في أساسها، وبعد التموضع على ٢ ميجا فوقه (جوّه رام ``virt``).
+                for delta in (0, 0x20_0000):
+                    ran = self.run_rv64(one, a, delta)
+                    self.assertEqual(ran.stdout.decode("utf-8").replace("\r\n", "\n"), PROGRAM_OUT, (delta, ran.stderr[-400:]))
+                    self.assertEqual(ran.returncode, 0)
+
+    def test_rv64_refusals(self) -> None:
+        # من غير صيغة عويس الصورة ELF بعنوانها: مفيش جدول، والأساس لازم على حد صفحة.
+        rc, _, err = self.run_build(self._app, "--هدف", "ريسك٦٤", "--جدول_التموضع")
+        self.assertEqual(rc, 1, err)
+        self.assertIn("خطأ: «--جدول_التموضع» على «ريسك٦٤» مع «--صيغة عويس» بس", err)
+        rc, _, err = self.run_build(self._app, "--هدف", "ريسك٦٤", "--صيغة", "عويس", "--أساس_الصورة", "0x80000100")
+        self.assertEqual(rc, 1, err)
+        self.assertIn("خطأ: «--أساس_الصورة» على «ريسك٦٤» لازم يبقى على حد صفحة", err)
 
     def test_absolute32_is_refused(self) -> None:
         for flags in (["--صيغة", "عويس"], ["--خام"]):
