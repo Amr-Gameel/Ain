@@ -159,5 +159,30 @@ class NativeRiscv64(unittest.TestCase):
         self.assertGreaterEqual(len(tally["agrees"]), FLOOR[1])
 
 
+class NativeRiscv64Interrupts(NativeRiscv64):
+    """``@نداء(مقاطعة)`` على ريسك٦٤: روتين بيحفظ كل حاجة و``mret``، والإطار بيرجع (``data/مقاطعات_ريسك٦٤.عين``)."""
+
+    PROGRAM = os.path.join(HERE, "data", "مقاطعات_ريسك٦٤.عين")
+    EXPECTED = "ecall: 42 (1)\nنبضات: 1\n".encode("utf-8")
+
+    # الحزم الكبيرة في الفئة الأب؛ هنا البرنامج ده بس.
+    test_the_golden_corpus = None  # type: ignore[assignment]
+    test_the_feature_suites = None  # type: ignore[assignment]
+
+    def test_ecall_and_timer_interrupts(self) -> None:
+        assert self._tmp
+        for flags in ([], ["-O1"]):
+            with self.subTest(flags=flags):
+                out = os.path.join(self._tmp.name, "مقاطعات%s.elf" % "".join(flags))
+                ok, err = self.build(self.PROGRAM, ROW, out, flags)
+                self.assertTrue(ok, err[:2000])
+                got = subprocess.run([qemu("qemu-system-riscv64")] + MACHINE + ["-kernel", out, "-display", "none",
+                                      "-serial", "null", "-monitor", "none",
+                                      "-semihosting-config", "enable=on,target=native"],
+                                     capture_output=True, timeout=120)
+                self.assertEqual(normalise(got.stdout), self.EXPECTED, got.stderr[-400:])
+                self.assertEqual(got.returncode & 255, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

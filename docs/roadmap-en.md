@@ -1355,7 +1355,7 @@ projects (~2,485 files):
   (325 instructions, 27 `li` edge values); the corpus under `qemu-system-riscv64` matches the native Mac on 57
   programs and 134 suite programs at -O0, -O1 and -O1 with every pass off (the rest refuse by name: threads, A64
   text); every RV32/Thumb image is byte-identical to before; and the Mac, ainbox (Linux x64) and ainarm (Windows
-  arm64) build the same bytes for all 1,206 builds. **Not yet:** interrupt handlers, boards, `--كائن`, DWARF.
+  arm64) build the same bytes for all 1,206 builds. **2026-09-30:** `@نداء(مقاطعة)` with `(إطار: &معدن.إطار_مقاطعة_ريسك)` -- a routine saves `x0–x31`, `mepc` and `mstatus`, calls the body, restores the frame (`sp` last) and `mret`s; `ecall` and a CLINT timer interrupt run under QEMU at -O0 and -O1. **Not yet:** boards, `--كائن`, DWARF, the Owais format on RV64.
 * **عويس ق-٣٥ (2026-09-29): a relocation table in the Owais format.** `--جدول_التموضع` with `--صيغة عويس` or
   `عويس-arm64` makes the header 56 bytes (version 2) with the address of an `OWRELO1` section at byte 48: sorted
   64-bit offsets of every word holding an address, including every symbol and line-table address, so the loader

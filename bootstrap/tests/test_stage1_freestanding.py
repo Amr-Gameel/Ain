@@ -848,7 +848,7 @@ class Freestanding(unittest.TestCase):
         done = subprocess.run([self._exe, "افحص", source, "--مكتبة", MAIN_LIBRARY, "--لوحة", "sifive_e"],
                               capture_output=True, timeout=BUILD_TIMEOUT)
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("منطقة الحفظ دي بتاعة arm64 وx64 الأصليين بس", done.stderr.decode("utf-8", "replace"))
+        self.assertIn("منطقة الحفظ دي بتاعة arm64 وx64 وريسك٦٤ الأصليين بس", done.stderr.decode("utf-8", "replace"))
 
     def test_x64_takes_its_own_frame_and_an_optional_error_code(self) -> None:
         """On x64 the frame is ``&معدن.إطار_مقاطعة_س٦٤`` plus an optional ``كود: ط٦٤``; the arm64 frame is refused.
