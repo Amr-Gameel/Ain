@@ -35,7 +35,7 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 > | M11 | ✅ done |
 > | M12 | ✅ A, B and C; macOS threads run natively and through C (`pthread`, `os_sync`) |
 > | M13–M16 | ✓ except hardware (Pico 2, Nucleo, ROS 2); x64 freestanding is now complete (Intel `@تجميع`, `@نداء(مقاطعة)` with a frame, `@محلي_للخيط`, an x64 kernel on QEMU) — and **the boot path itself is عين now** (2026-09-17): a 32-bit mode in the assembler, memory protection, and a timer interrupt |
-> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. **On the Mac (2026-09-23, native Mach-O against the Mac's clang):** geomean ×1.12, worst ×1.37, after fill loops became `__ain_memset` (`غربال` ×1.50 → ×1.37); `bench/قيس.py` runs there. **17-e landed (2026-09-24): wasm at ‑O1 from the low IR**, ×1.57–×13 on `bench/` under node. **x64 (2026-09-27, on a Linux x64 box):** SSE2 vectors (`ضرب_مصفوفات` 1.66 s → 0.70 s, clang -O2 0.43 s) and slices as two words under SysV (`تعابير` 6.82 s → 5.99 s). Left: SWAR scanning, and x64 fill loops (17-f closed: what remains cannot be proven locally) |
+> | M17 | ✅ **acceptance met: 10 of 10 inside 1.5×, geomean 1.16×** (was 1.29×): 17-c NEON vectors (`ضرب_مصفوفات` 2.02× → 1.41×), 17-g slices as two words (`تعابير` 1.62× → 0.90×), 17-a devirtualization, and constant-branch folding after CSE (`كلمات` 1.47×). a 17-d batch (first-byte filtering in نص.دوّر) and a 17-f batch (the range lattice) landed too. **On the Mac (2026-09-23, native Mach-O against the Mac's clang):** geomean ×1.12, worst ×1.37, after fill loops became `__ain_memset` (`غربال` ×1.50 → ×1.37); `bench/قيس.py` runs there. **17-e landed (2026-09-24): wasm at ‑O1 from the low IR**, ×1.57–×13 on `bench/` under node. **x64 (2026-09-27, on a Linux x64 box):** SSE2 vectors (`ضرب_مصفوفات` 1.66 s → 0.70 s, clang -O2 0.43 s) and slices as two words under SysV (`تعابير` 6.82 s → 5.99 s). SWAR scanning landed 2026-10-01 (17-d: a rare needle in 32 MB × 10 102 → 18 ms). Left: x64 fill loops (17-f closed: what remains cannot be proven locally) |
 > | Year-two ownership (Part 4 §13.2) | ✅ `تنضيف` and linear moves; ◐ local borrow checker (4 rules; found 21 sites in the compiler itself) |
 >
 > **-O1 self-build: 8.5 s** (was ~145 s): 57% of the time was inside a byte-at-a-time `__ain_memcpy`, and the
@@ -43,8 +43,8 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 >
 > **Open, not waiting on hardware:**
 >
-> 1. **M17 (acceptance met; the rest is upside):** ~~17-e wasm on the low IR~~ (landed 2026-09-24), the rest of 17-d (word-wise SWAR
->    scanning — deferred over unaligned loads on the 32-bit rows and no benchmark landing on it), and ~~the rest
+> 1. **M17 (acceptance met; the rest is upside):** ~~17-e wasm on the low IR~~ (landed 2026-09-24), ~~the rest of 17-d (word-wise SWAR
+>    scanning)~~ (landed 2026-10-01: aligned words only, 3–10× on long scans — see 17-d), and ~~the rest
 >    of 17-f~~ (measured and closed 2026-09-24: a call summary would remove under 1% — see 17-f below);
 >    ~~vectors on x64 (SSE2) and slices-as-words on Linux x64 (SysV)~~ (landed 2026-09-27, measured on the new
 >    Linux x64 box, run on Windows x64 2026-09-28); ~~fill loops on x64~~ (landed 2026-09-28: the routine existed
@@ -1071,13 +1071,30 @@ runs after optimisation and before lowering.
   computation out of twelve instructions).
 * **17-c Vectorization.** A simple pass for counted loops (SLP at least), an explicit `@متّجه` for hand-written
   code, and NEON/SSE in the backends. `matmul` also wants tiling and unrolling.
-* **17-d Library primitives (half of it landed 2026-09-17).** `ذاكرة.انسخ`/`املا`/`قارن`/`تساوي` in the
+* **17-d Library primitives ✓ (first half 2026-09-17, SWAR 2026-10-01).** `ذاكرة.انسخ`/`املا`/`قارن`/`تساوي` in the
   runtime became word-wise on 2026-09-17 (the -O1 self-build went 145 s → 8.5 s), and `نص.دوّر` now filters on
   the first byte before the full compare — searching 30 MB for a rare needle went from ~500 ms to ~140 ms.
-  **What remains:** real SWAR/SIMD scanning (word-wise `memchr`, UTF-8 decode, JSON scan) — **deferred with a
-  reason**: not every 32-bit row allows unaligned loads, the library has no count-trailing-zeros builtin to
-  locate the byte inside a word, and no `bench/` program lands on that scan, so the work needs measured
-  evidence first.
+  **Word-wise scanning (2026-10-01):** one routine in `نص` (`دوّر_بايت`) finds a byte `مقاس` bytes at a time --
+  the byte by byte head up to the first aligned address, then **aligned word loads only** (the 32-bit rows and
+  Device memory with the MMU off never see an unaligned word, and nothing past the end is read), then a byte by
+  byte tail; `(x -% ones) & ~x & high` flags the word and `@عدّ_أصفار_النهاية` / 8 locates the byte (the two
+  objections of 2026-09-17 were stale: that builtin exists on every row, and the head/tail rule avoids unaligned
+  loads). `دوّر`'s first-byte filter, `سطور()` and `اقسم` go through it. **Measured** with
+  [bench/مجهري/مسح.عين](../bench/مجهري/مسح.عين) and its memchr twin `مسح.c` (32 MB × 10, -O1, the Mac, best of
+  7; the clang -O2 column is libc memchr): rare needle 102 → 18 ms (C 8), `سطور()` with 90-byte lines 107 → 34
+  (C 25), 4000-byte lines 111 → 19 (C 7), `اقسم` 198 → 19 (C 7), a first byte that occurs every 23 bytes 35 →
+  24 (C 23); short lines (12 bytes) 64 → 54 and a 16-byte haystack 14 → 16, i.e. no loss where words cannot pay.
+  (Locating the byte by a byte loop instead of the count made the 12-byte lines 25% *slower* than before; the
+  count is what fixed that.) At -O0 the gains are 5–9×; on the Linux x64 box at -O1 rare 777 → 185 ms, lines
+  857 → 318, `اقسم` 1406 → 189. No `bench/` program calls these functions (checked by symbol in every -O1
+  image), so the suite's numbers do not move. The judges: `مترجم/اختبارات/نصوص/08_مسح_كلمة_كلمة.عين` compares
+  with a naive scan at every offset 0–7 and length 0–48 (four of five mutations of the routine are caught -- the fifth is equivalent; it runs on
+  the Mac -O0/-O1, x64 Linux, wasm32 -O0/-O1, ريسك٣٢/ريسك٣٢-إ/أرم٣٢/أرم٣٢-م٠/ريسك٦٤ native -O0/-O1 under QEMU,
+  and سي-أرم٣٢/سي-واسم٣٢), and `test_kernel_qemu.WordScanWithTheMmuOff` runs the scans in a kernel with the MMU
+  off (removing the aligned head there takes a Data Abort). **It also caught a bug:** on wasm32 at -O0
+  `@عدّ_أصفار_النهاية`/`@عدّ_أصفار_البداية` returned the type's width for every non-zero value (the clamp's `>`
+  was a `<`); fixed, with its own test. Not done: UTF-8 decode and a JSON scan by words (no caller in the
+  library or `bench/` would see them).
 * **17-e wasm on the low IR ✓ (landed 2026-09-24).** With `-O1` every function is built from `ت_منخفض` after
   the optimizer (inlining, simplification, trap removal, bounds) — the 32-bit rows' path up to `اخرج_من_الصيغة`,
   without `خفض_العرض` (wasm has `i64`): the register allocator, with a large virtual file and no call clobbers, maps

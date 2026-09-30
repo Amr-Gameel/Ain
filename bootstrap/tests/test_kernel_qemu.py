@@ -384,6 +384,62 @@ class InterruptFrameAtEL2(unittest.TestCase):
         self.assertIn("خلص", self._output)
 
 
+SCAN_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "08_مسح_من_غير_MMU.عين")
+
+
+class WordScanWithTheMmuOff(unittest.TestCase):
+    """17-d: ``نص.دوّر``/``سطور()``/``اقسم`` scan word by word, and a kernel with the MMU off still runs them.
+
+    With the MMU off all memory is Device memory, where an unaligned word load is a Data Abort.  The kernel
+    scans strings starting at every offset 0..7, at -O0 and -O1; the answer (1856) is the byte-by-byte
+    library's.  Oracle, checked when this landed: the same scan with the aligned head removed (word loads from
+    the string's first byte) passes every hosted test and takes the exception here («استثناء»).
+    """
+
+    _tmp = None
+    _outputs: "dict[str, str]" = {}
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-scan-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        cls._outputs = {}
+        for flags in ([], ["-O1"]):
+            image = os.path.join(cls._tmp.name, "مسح%s.bin" % "".join(flags))
+            done = subprocess.run(
+                [exe, "ابني", SCAN_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+                 "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)] + flags,
+                capture_output=True, timeout=BUILD_TIMEOUT)
+            if done.returncode != 0 or not os.path.isfile(image):
+                raise AssertionError("نواة المسح مش بتترجم:\n" + done.stderr.decode("utf-8", "replace")[:2000])
+            argv = [qemu, "-machine", "virt", "-cpu", "cortex-a72", "-nographic", "-kernel", image]
+            try:
+                raw = subprocess.run(argv, capture_output=True, timeout=10).stdout
+            except subprocess.TimeoutExpired as expired:
+                raw = expired.stdout or b""
+            cls._outputs["".join(flags) or "-O0"] = raw.decode("utf-8", "replace")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def test_every_offset_scans_without_a_fault(self) -> None:
+        for level, output in self._outputs.items():
+            with self.subTest(level):
+                self.assertNotIn("استثناء", output)
+                self.assertIn("المجموع 1856", output, output[-500:])
+                self.assertIn("خلص", output)
+
+
 X64_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "02_x64_مقاطعات_وخيط.عين")
 REQUESTS_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "03_طلبات_النواة.عين")
 
