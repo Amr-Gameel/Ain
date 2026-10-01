@@ -1388,8 +1388,8 @@ projects (~2,485 files):
   drops the code. At -O1 the wrapper is always inlined, so a precondition is checked at the call site and the caller's
   facts remove it; the simplifier now also folds a branch its facts decide. `--تقرير_العقود` lists which contracts the
   optimizer removed and `--عقود_لازم_تتثبت` fails the build when any is left -- the optimizer's proof, not a separate
-  prover, so the judge (`test_stage1_contracts`, 32 programs) runs everything at -O0 and -O1. **Not yet:** invariants on
-  struct literals outside the type (`@يضمن` in `طبّق صفة` and the real verifier are done below).
+  prover, so the judge (`test_stage1_contracts`, 32 programs) runs everything at -O0 and -O1. (`@يضمن` in `طبّق صفة`,
+  invariants on struct literals and the real verifier are done below.)
 * **عويس ق-١٢ (2026-10-01): the prover.** `--أثبت_العقود` generates verification conditions from the low IR (before
   optimization) and decides them with a DPLL(T) solver for linear integer arithmetic written in عين (CDCL + simplex in
   exact 256-bit rationals + branch-and-bound): every contract is proved, refuted with a counterexample (input values
@@ -1411,7 +1411,12 @@ projects (~2,485 files):
   call, a generic function and `&أي صفة`; `@يتطلب` there is a wrapper too and is proved when all its calls are direct
   and proved. The prover now counts a function's address as taken when it sits in a constant (a table of functions)
   or in a trait table -- before, the precondition of a function called only through a constant table was reported
-  proved while it stopped the program.
+  proved while it stopped the program. (2) `@ثابت_النوع` is now checked on every **struct literal** of the type, in any
+  module (`ن { … }` becomes `ن { … }.افحص#()`; a literal in a constant expression is folded at compile time, and
+  `broken-invariant` if it is broken), and after `&ده` methods in `طبّق صفة على` the type. The condition is written
+  once, in a generated `ثابت#ك` function, and every check is a call to it. A `@صافي` function may now carry contracts,
+  and a contract whose condition is directly a call to an impure function is now refused (it used to slip past the
+  purity check).
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a

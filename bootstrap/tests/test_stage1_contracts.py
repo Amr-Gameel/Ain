@@ -62,7 +62,7 @@ TESTS = os.path.join(STAGE1, "اختبارات")
 #: The directory this module owns, and the floor under its size so a shrunken
 #: corpus is a failure rather than a pass.
 SUITE = "عقود"
-FLOOR = 35
+FLOOR = 42
 #: The **stage-1** library (decision D-13): the prelude traits live only here.
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SOURCE_EXTENSIONS = (".عين", ".ain")
@@ -82,6 +82,7 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("bad-contract", "على الدوال بس"),
     ("bad-contract", "على دالة ليها جسم عادي بس"),
     ("bad-contract", "على «نوع» (هيكل) بس"),
+    ("broken-invariant", "مكسور في القيمة الثابتة دي"),
     ("bad-contract", "قبل «طول ما» أو «لحد ما»"),
     ("bad-contract", "اللفة بتاخد «@ثابت_اللفة» بس"),
     ("unknown-name", "مش عارف الاسم"),

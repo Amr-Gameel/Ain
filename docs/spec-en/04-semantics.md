@@ -595,7 +595,7 @@ there are no new keywords (still 41), and stage 0 refuses them like any other st
 |---|---|---|
 | `@يتطلب(cond[، message])` | a function with an ordinary body | on entry, before the body |
 | `@يضمن(cond[، message])` | a function with an ordinary body | at **every** return, with `النتيجة` (the returned value) and `قديم(expr)` (the value on entry, after the preconditions) |
-| `@ثابت_النوع(cond)` | a struct (`نوع`) | after every `&ده` method in `طبّق على` the type, and after every associated function that returns the type (`ده` in the condition becomes `النتيجة`) |
+| `@ثابت_النوع(cond[، message])` | a struct (`نوع`) | on every **struct literal** of the type (`ن { … }`), after every `&ده` method in `طبّق على` the type and in `طبّق صفة على` the type, and after every associated function that returns the type |
 | `@ثابت_اللفة(cond)` | before `طول ما`/`لحد ما`/`لكل`/`لف` (a statement) | before the loop and at the top of every iteration |
 
 The condition is a full `منطقي` expression (not just a name or a literal like other attributes); the message is an optional
@@ -627,6 +627,26 @@ Contracts are lowered to ordinary code before collection, so checking, borrowing
 
 A by-value parameter of a non-copy type moves into the inner function, so `@يضمن` cannot read it afterwards (an ordinary move
 error).
+
+**`@ثابت_النوع`.** Every invariant gets a generated `@صافي` function on the type, `ثابت#ك(&ثابت ده): منطقي`, whose body is
+the condition — it is written once and every check is a call to it (the optimizer always inlines it, like a wrapper):
+
+* A `&ده` method in `طبّق على` the type or `طبّق صفة على` the type (in the type's module) gets `@يضمن(ده.ثابت#ك())`, and
+  an associated function that returns the type gets `@يضمن(النتيجة.ثابت#ك())`.
+* A **struct literal** `ن { … }` (also `ده { … }`, through an alias, from another module, of a generic struct) becomes
+  `ن { … }.افحص#()`, where `افحص#(ده): ده` checks every invariant of the type and returns the value. That holds
+  anywhere: an argument, a field of another literal, an array element, inside a contract — and inside the type's own
+  functions too (an intermediate state is built by writing the fields of `ده`, not by a literal). A literal that is
+  **directly the result of an associated function returning the type** (the tail of its body or the value of a `رجّع`)
+  is not wrapped: the function's postcondition checks that very value after the return, so the message stays
+  «… اتكسر بعد «function»». Otherwise the message is ««@ثابت_النوع» لـ«ن» اتكسر في قيمة مكتوبة» (or the invariant's own).
+* A literal in a **constant expression** (`ثابت`, a global, a local constant, a default value) has no run time: the
+  condition is folded on it at compile time (`ده.field` is the element of the value). Folded to false, it is the compile
+  error `broken-invariant`; if it does not fold (it calls a function) the value passes unchecked.
+* With `--عقود شيل` no function is generated and no literal is wrapped (the condition is copied as `صح أو <cond>` into
+  the postconditions like any contract).
+
+A `@صافي` function may carry contracts as well (its wrapper and its body are both pure), so another contract can call it.
 
 ### 24.4 Proof by the optimizer
 
@@ -712,8 +732,11 @@ random functions over 8-bit inputs are run on their whole input domain (a proved
 
 ### 24.6 Explicit limits
 
-* `@ثابت_النوع` is not checked on a struct literal written outside the type's functions, nor after a `&ده` method in `طبّق صفة`.
-  For the same reason the prover does not assume it on entry to a method.
+* `@ثابت_النوع` is checked at a struct literal and after the type's mutating functions, not at every write: writing a
+  field from outside the type's functions (a visible field, another function of the same module, or a `طبّق صفة على`
+  the type written in a module other than the type's) is not checked. A value that does not come from a literal (zeroed
+  memory, `@مش_مهيأ`, a union, a raw pointer, `بره`) and a constant whose condition does not fold are not checked either.
+  For that reason the prover does not assume it on entry to a method.
 * `@ثابت_اللفة` only precedes a loop **statement**; a loop whose value goes into `خلي` takes no attributes.
 * The simplifier's ranges are non-negative only and a fact is a single comparison, so conditions like `٠ - س ≥ ٠` stay
   checked (the prover proves them).
