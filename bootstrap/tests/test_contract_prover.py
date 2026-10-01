@@ -524,19 +524,45 @@ class RandomProgram:
         self.ints = [n for n, t in self.params if t[0] != "منطقي"]
         self.bools = [n for n, t in self.params if t[0] == "منطقي"]
         self.locals: list[str] = []
+        # دوال مساعدة بعقودها (س: ص٣٢): الدالة بتناديها، فشروطها أهداف عند النداء وضماناتها فروض بعده.
+        self.helpers: list[str] = []
+        self.helper_sources: list[str] = []
+        self.calls_allowed = True
+        for k in range(rnd.randint(0, 2)):
+            self.add_helper(f"{self.name}_م{k}")
+
+    def add_helper(self, name: str) -> None:
+        rnd = self.rnd
+        c = rnd.randint(-10, 10)
+        body = rnd.choice([
+            f"س * {rnd.choice([2, 3, -1])} + {c}",
+            f"س / {rnd.choice([2, 3, -4])}",
+            f"لو س < {c} {{ {c} - س }} والا {{ س - {c} }}",
+            f"(س & ٦٣) + {c}",
+            f"(((س زي ط٨) +% {abs(c)}) زي ص٣٢)",
+        ])
+        header = []
+        if rnd.random() < 0.5:
+            header.append(f"@يتطلب(س {rnd.choice(['≥', '≤', '>', '<'])} {rnd.randint(-100, 100)})")
+        op = rnd.choice(["≥", "≤", ">", "<", "≠"])
+        side = rnd.choice(["س", "٠", str(rnd.randint(-50, 50)), f"س + {c}"])
+        header.append(f"@يضمن(النتيجة {op} {side})")
+        self.helper_sources.append("\n".join(header + [f"دالة {name}(س: ص٣٢): ص٣٢ {{ {body} }}", ""]))
+        self.helpers.append(name)
 
     def atom(self) -> str:
         pool = [f"({n} زي ص٣٢)" for n in self.ints] + self.locals
         if pool and self.rnd.random() < 0.8:
             return self.rnd.choice(pool)
-        return str(self.rnd.randint(-20, 20))
+        # الثابت بنوعه: الزحف ما بينزّلش النوع المستني لثابت من غير نوع.
+        return f"({self.rnd.randint(-20, 20)} زي ص٣٢)"
 
     def expr(self, depth: int = 0) -> str:
         r = self.rnd.random()
         if depth >= 2 or r < 0.3:
             return self.atom()
         a = self.expr(depth + 1)
-        choice = self.rnd.randint(0, 9)
+        choice = self.rnd.randint(0, 12)
         if choice <= 2:
             return f"({a} {self.rnd.choice(['+', '-'])} {self.expr(depth + 1)})"
         if choice == 3:
@@ -551,6 +577,14 @@ class RandomProgram:
             return f"({a} >> {self.rnd.choice([1, 2])})"
         if choice == 8:
             return f"(لو {self.cond(depth + 1)} {{ {a} }} والا {{ {self.expr(depth + 1)} }})"
+        if choice == 9:
+            # «زي» بيقص من غير فخ (٠٤ §٣).
+            return f"(({a} زي {self.rnd.choice(['ط٨', 'ص٨'])}) زي ص٣٢)"
+        if choice == 10:
+            op = self.rnd.choice(["+%", "-%", "*%"])
+            return f"((({a} زي ط٨) {op} ({self.expr(depth + 1)} زي ط٨)) زي ص٣٢)"
+        if choice == 11 and self.helpers and self.calls_allowed:
+            return f"{self.rnd.choice(self.helpers)}({a})"
         return a
 
     def cond(self, depth: int = 0) -> str:
@@ -566,8 +600,10 @@ class RandomProgram:
 
     def source(self) -> str:
         rnd = self.rnd
-        # الشرط الأول (قبل المحليات): بيتقري في «ابدأ» بنفس الأسامي.
+        # الشرط الأول (قبل المحليات ومن غير نداءات): بيتقري في «ابدأ» بنفس الأسامي.
+        self.calls_allowed = False
         self.pre = self.cond(1) if rnd.random() < 0.4 else ""
+        self.calls_allowed = True
         body: list[str] = []
         for k in range(rnd.randint(1, 3)):
             v = f"م{k}"
@@ -589,6 +625,11 @@ class RandomProgram:
                     body.append(f"    @ثابت_اللفة({inv})")
                 step = self.expr(1)
                 body.append(f"    طول ما ي{k} < {bound} {{")
+                exit_roll = rnd.random()
+                if exit_roll < 0.15:
+                    body.append(f"        لو {self.cond(1)} {{ اخرج }}")
+                elif exit_roll < 0.3:
+                    body.append(f"        لو {self.cond(1)} {{ ي{k} += ١ ؛ كمّل }}")
                 body.append(f"        {v} = {v} + (({step}) & ٣١)")
                 body.append(f"        ي{k} += ١")
                 body.append("    }")
@@ -601,7 +642,7 @@ class RandomProgram:
             header.append(f"@يضمن({post})")
         params = "، ".join(f"{n}: {t[0]}" for n, t in self.params)
         lines = header + [f"دالة {self.name}({params}): ص٣٢ {{"] + body + [f"    {result}", "}", ""]
-        return "\n".join(lines)
+        return "\n".join(self.helper_sources + lines)
 
     def post_side(self) -> str:
         pool = [f"({n} زي ص٣٢)" for n in self.ints] + [str(self.rnd.randint(-50, 300))]

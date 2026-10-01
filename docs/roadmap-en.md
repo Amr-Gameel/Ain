@@ -1390,6 +1390,21 @@ projects (~2,485 files):
   optimizer removed and `--عقود_لازم_تتثبت` fails the build when any is left -- the optimizer's proof, not a separate
   prover, so the judge (`test_stage1_contracts`, 32 programs) runs everything at -O0 and -O1. **Not yet:** `@يضمن` in
   `طبّق صفة`, invariants on struct literals outside the type, a real verifier.
+* **عويس ق-١٢ (2026-10-01): the prover.** `--أثبت_العقود` generates verification conditions from the low IR (before
+  optimization) and decides them with a DPLL(T) solver for linear integer arithmetic written in عين (CDCL + simplex in
+  exact 256-bit rationals + branch-and-bound): every contract is proved, refuted with a counterexample (input values
+  that stop the program there), or unknown with a reason (spec §24.5). Integers are exact per width and signedness
+  (checked operations give ranges, wrapping uses auxiliaries, division/remainder/shift by constants are exact); calls
+  are modular (a callee's preconditions are goals at the call site, its postconditions assumptions); loops are cut at
+  their head with `@ثابت_اللفة`, which must hold on entry and on every return, and a proof that uses an unproved
+  invariant is reported unknown. `--اطبع_شروط_smt` dumps every condition as SMT-LIB2, `عين حلّ` runs the solver alone,
+  and `--عقود_لازم_تتثبت` accepts what either the prover or the optimizer proved. The judge (`test_contract_prover`)
+  re-decides every condition with z3, replays every counterexample, fuzzes the solver against z3, and runs random
+  contract functions over their whole 8-bit input domain. On Owais's `نواة/صفحات.عين` pilot it proves the
+  page-aligned call of `ضيف_مدى` and says why the rest is unknown (device-tree values, page-table reads,
+  `بتاعتنا`); the other two calls pass the device tree's RAM end, which is never rounded to a page — rounded down,
+  all three are proved. **Not yet:** non-linear arithmetic, frame conditions for calls without contracts, `@ثابت_النوع` assumed
+  on entry.
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a

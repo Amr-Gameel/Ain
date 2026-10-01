@@ -639,9 +639,77 @@ sound as the optimizer; that is why the oracle runs every contract program at bo
 covers the backends that consume the low IR (arm64 and x64); a function that falls back to the old path makes every wrapper
 count as reachable.
 
-### 24.5 Explicit limits
+### 24.5 The prover (`--أثبت_العقود`)
+
+`--أثبت_العقود` proves contracts for real: it generates verification conditions and decides them with a solver written
+in عين (no external solver at compile time). Every contract gets one verdict:
+
+* **«اتثبت» (proved)**: no execution breaks it.
+* **«اتكسر» (refuted)**, with a counterexample: values for the inputs of one function (`في «ف»: س = 5، ص = 0`, or
+  "من غير مدخلات") with which the contract stops the program.
+* **«مش معروف» (unknown)**, with the reason (a non-linear product, the result of a call, memory after a call, a loop
+  invariant that is not inductive, a solver limit, …). Unknown is never reported as proved.
+
+The report is one line per contract location (like §24.4), and it changes nothing in the generated code: with or without
+the flag the image is the same byte for byte.
+
+**Where the conditions come from.** The prover builds its own copy of the **low IR** of every function (before
+optimization: only copy propagation and slot promotion run, so no proof leans on the optimizer's facts) and executes it
+symbolically, block by block in reverse post-order. That level is the one that runs: every trap is explicit (overflow in
+the checked operations, bounds, division, casts), every comparison knows its signedness, patterns, optionals, `لكل` and
+generics are already lowered, and a contract check is a branch to a stop block (or a `فخ_لو` on freestanding targets)
+whose source is the contract. It is SSA, so the state of a loop is exactly the `فاي`s of its head.
+
+* **Integers are exact.** A value is a mathematical integer with a view (signed or unsigned) at the width of its class.
+  A checked operation (`+ - *` outside `@بدون_فحص`) continues only when the result is in range — execution would have
+  trapped otherwise — so after it the prover may assume the range. Wrapping (`+%`, `@بدون_فحص`), truncation and
+  extension use an auxiliary integer: `r = s − 2^w·k`. Division, remainder and shifts by a constant are exact
+  (truncation towards zero, the sign of the remainder, floor for the arithmetic shift); a mask `& (2^k − 1)` is a
+  remainder. A product of two variables, division by a variable, floats and the other bit operations are unknown
+  values in their range.
+* **Memory** is a chain of immutable states (store, copy, zero, merge, unknown). A load walks back through them; a call
+  that is not inlined makes memory unknown **except** the local slots whose address had not escaped before it (the
+  escape points are computed per slot and per block). Loads from the memory a function was entered with are inputs.
+* **Calls are modular.** A call to a function with contracts inlines its wrapper and leaves its body unknown: the
+  preconditions are goals at the call site, the postconditions are assumed after it — sound because the wrapper checks
+  them at run time before returning. A `@صافي` function without contracts is uninterpreted (same arguments and same
+  memory, same result); any other call makes its result and memory unknown. When the function being proved has a
+  `@يضمن`, its body is inlined whole, so the postconditions are goals with the preconditions assumed.
+* **A precondition is proved** when it is proved at every call site. It stays unknown if the function is exported or
+  the entry point, if its address is taken, or if some reachable function could not be built in the low IR (it might
+  call it). `@يتطلب` in a `طبّق صفة` is unknown (its callers are not checked).
+* **Loops are cut at their head.** The `فاي`s become unknown values (and memory too, if the loop writes). The
+  `@ثابت_اللفة` is evaluated on that state and assumed, and it must hold on entry and on every edge back to the head.
+  That is stronger than the run-time check, which runs at the top of an iteration only — the prover also needs the
+  invariant when the loop exits, because the code after the loop is proved with it. A proof that uses an invariant which
+  is not itself proved is reported unknown ("بيعتمد على «@ثابت_اللفة» ما اتثبتش"). A loop without an invariant is cut
+  with "true": goals that do not depend on it are still proved.
+
+**Counterexamples.** "Refuted" is reported only when the goal's formula contains no abstraction — every variable is an
+input or an auxiliary determined by the inputs. Otherwise a model is only a possible counterexample and the verdict is
+unknown. A failure to preserve a loop invariant is always unknown (the run-time check may never see it).
+
+**The solver** decides quantifier-free linear integer arithmetic with booleans: CDCL (two watched literals, 1UIP
+learning, a VSIDS heap, phase saving, restarts) over atoms `Σ aᵢxᵢ ≤ k`, with a general simplex over bounds in exact
+256-bit rationals (an overflow gives unknown), and branch-and-bound on demand for integrality. An atom is divided by the
+gcd of its coefficients and rounded, so `4096·(q₁ − q₂)` between 1 and 4095 is refuted without branching. Every limit
+(conflicts, splits, pivots) gives unknown, and a model is evaluated against the formula before it is believed.
+
+**Tools.** `--اطبع_شروط_smt <dir>` writes every condition as an SMT-LIB2 file with our verdict and model in comments;
+`عين حلّ ملف.smt2` runs the solver alone on an SMT-LIB2 (`QF_LIA`) file. With `--أثبت_العقود`, `--عقود_لازم_تتثبت`
+accepts a contract proved by the prover **or** by the optimizer (§24.4) and works without -O1 (the prover alone).
+
+**The judge** (`test_contract_prover`) trusts neither the solver nor the generator: z3 re-decides every dumped
+condition (our "proved" must be z3 "unsat", our models must satisfy the formula), every refutation is replayed by
+running the program with its counterexample (it must stop at that contract), random formulas are compared with z3, and
+random functions over 8-bit inputs are run on their whole input domain (a proved contract must never stop them).
+
+### 24.6 Explicit limits
 
 * `@ثابت_النوع` is not checked on a struct literal written outside the type's functions, nor after a `&ده` method in `طبّق صفة`.
+  For the same reason the prover does not assume it on entry to a method.
 * `@ثابت_اللفة` only precedes a loop **statement**; a loop whose value goes into `خلي` takes no attributes.
-* The simplifier's ranges are non-negative only and a fact is a single comparison, so conditions like `٠ - س ≥ ٠` stay checked.
-* Real proofs (verification conditions and a solver) are a later decision, once the report shows what it leaves in Owais.
+* The simplifier's ranges are non-negative only and a fact is a single comparison, so conditions like `٠ - س ≥ ٠` stay
+  checked (the prover proves them).
+* The prover does not model non-linear arithmetic, floats, what a call without contracts does (beyond its result's
+  range), globals at entry, or volatile reads; a loop needs an inductive `@ثابت_اللفة` for goals that depend on it.
