@@ -18,6 +18,13 @@ solver or that VC generator:
     Random functions over 8-bit parameters with random contracts and loop invariants.  Each one is built with the
     prover and then run over its **whole** input domain: a contract the prover called proved must never stop the
     program, and a contract that stops it must not have been called proved.  Refutations are replayed as above.
+``Random types``
+    Random structs with a ``@ثابت_النوع``, mutators, getters whose postconditions lean on the invariant, a trait
+    impl — and, at random, each way the invariant can be broken behind a method's back: a field written from
+    outside the type, a method called (directly, or through a global that aliases the receiver) while a mutator
+    has the fields half-written, a reference to a field handed out, ``ده`` passed whole.  ``ابدأ`` drives every
+    object of a small domain through every method.  The prover assumes the invariant on entry only for a type it
+    calls «مفروض»; the same rule holds: a proved contract never stops the program.
 
 Without z3 the cross-checks are skipped and the rest still runs.  The whole module fails on a compiler without
 the prover (the flag is unknown), which is the "prove the oracle first" check.
@@ -50,13 +57,14 @@ STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
 CORPUS = os.path.join(STAGE1, "اختبارات", "إثبات_العقود")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
-FLOOR = 9
+FLOOR = 11
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 60.0
 
 #: How much random work each run does (the gate runs the defaults; set higher by hand for a long hunt).
 FUZZ_FORMULAS = int(os.environ.get("AIN_PROVER_FUZZ", "1200"))
 FUZZ_PROGRAMS = int(os.environ.get("AIN_PROVER_PROGRAMS", "40"))
+FUZZ_TYPES = int(os.environ.get("AIN_PROVER_TYPES", "60"))
 SEED = int(os.environ.get("AIN_PROVER_SEED", "12"))
 
 D_PROOF = "// إثبات: "
@@ -730,6 +738,239 @@ class RandomPrograms(ProverCase):
         print(f"\n[برامج عشوائية] اتبنت: {built} من {FUZZ_PROGRAMS}، الأحكام: {stats}، أمثلة اتشغّلت: {replayed}")
         self.assertGreater(built, FUZZ_PROGRAMS // 2, "المولّد العشوائي بيطلّع برامج مش بتترجم كتير")
         self.assertEqual(failures, [], "\n".join(failures[:3]))
+
+
+# ───────────────────────── أنواع عشوائية بثوابت ─────────────────────────
+
+#: الثوابت: (النص بعين على «ده.أ» و«ده.ب»، ونفس الشرط ببايثون).
+INVARIANTS = [
+    ("ده.أ ≤ ده.ب", lambda a, b: a <= b),
+    ("ده.أ ≥ ٠ و ده.ب ≥ ده.أ", lambda a, b: a >= 0 and b >= a),
+    ("ده.أ ≥ ٠ و ده.أ ≤ ٥", lambda a, b: 0 <= a <= 5),
+    ("ده.أ + ده.ب ≤ ٦", lambda a, b: a + b <= 6),
+    ("ده.ب > ٠", lambda a, b: b > 0),
+    ("ده.أ ≥ ٠ و ده.ب ≥ ٠ و ده.أ + ده.ب ≤ ٨", lambda a, b: a >= 0 and b >= 0 and a + b <= 8),
+    ("ده.أ ≠ ده.ب أو ده.أ == ٠", lambda a, b: a != b or a == 0),
+]
+
+#: جمل بتغيّر الحقول («س»: ص٣٢ معامل الدالة): بعضها بيحفظ ثوابت وبعضها بيكسرها.
+MUTATIONS = [
+    "لو ده.أ < ده.ب {{ ده.أ += ١ }}",
+    "لو ده.أ > ٠ {{ ده.أ -= ١ }}",
+    "ده.ب = ده.ب + (س & ٣)",
+    "ده.أ = س",
+    "ده.ب = ده.أ",
+    "ده.أ = ٠",
+    "ده.ب -= ١",
+    "لو ده.أ + ده.ب < ٦ {{ ده.ب += ١ }}",
+    "لو س ≥ ٠ و س ≤ ٥ {{ ده.أ = س }}",
+    "ده.أ = ده.ب - (س & ١)",
+    "لو ده.ب > ١ {{ ده.ب -= ١ }}",
+]
+
+#: دوال القراية: (ضمان على «النتيجة»، الجسم).
+GETTERS = [
+    ("النتيجة ≥ ٠", "ده.ب - ده.أ"),
+    ("النتيجة ≥ ٠", "ده.أ"),
+    ("النتيجة ≤ ٥", "ده.أ"),
+    ("النتيجة ≤ ٦", "ده.أ + ده.ب"),
+    ("النتيجة > ٠", "ده.ب"),
+    ("النتيجة ≤ ٨", "ده.أ + ده.ب"),
+    ("النتيجة ≥ ده.أ", "ده.ب"),
+    ("النتيجة ≠ ٠", "ده.ب * ٢ + ١"),
+    ("النتيجة ≥ ٠", "ده.ب"),
+    ("النتيجة == ده.أ أو النتيجة == ده.ب", "لو ده.أ > ده.ب {{ ده.أ }} والا {{ ده.ب }}"),
+]
+
+DOMAIN = list(range(-2, 7))
+
+
+class RandomType:
+    """One struct with an invariant, its methods, and a ``ابدأ`` that drives every object of the domain."""
+
+    def __init__(self, rnd: random.Random, index: int) -> None:
+        self.rnd = rnd
+        self.name = f"ن{index}"
+        self.inv_text, self.inv = rnd.choice(INVARIANTS)
+        self.second = rnd.choice(INVARIANTS) if rnd.random() < 0.25 else None
+        self.global_object = rnd.random() < 0.35
+        self.holes = {h for h in ("برّه", "في_النص", "عام", "مرجع", "كلها") if rnd.random() < 0.25}
+        if "عام" in self.holes or ("مرجع" in self.holes and rnd.random() < 0.6):
+            self.global_object = True
+        self.getters = rnd.sample(GETTERS, rnd.randint(1, 3))
+        self.mutators = [rnd.sample(MUTATIONS, rnd.randint(1, 2)) for _ in range(rnd.randint(1, 3))]
+        self.trait = rnd.random() < 0.4
+
+    def holds(self, a: int, b: int) -> bool:
+        return self.inv(a, b) and (self.second is None or self.second[1](a, b))
+
+    def source(self) -> str:
+        rnd = self.rnd
+        n = self.name
+        valid = [(a, b) for a in DOMAIN for b in DOMAIN if self.holds(a, b)]
+        self.valid = valid
+        lines: list[str] = []
+        if self.trait:
+            lines += [f"صفة بيتهز_{n} {{", "    دالة هز(&ده، س: ص٣٢)", "}", ""]
+        lines.append(f"@ثابت_النوع({self.inv_text})")
+        if self.second is not None:
+            lines.append(f"@ثابت_النوع({self.second[0]})")
+        lines += [f"نوع {n} {{", "    أ: ص٣٢", "    ب: ص٣٢", "}", ""]
+        if "كلها" in self.holes:
+            lines += [f"دالة خد_{n}(م: &{n}): ص٣٢ {{ م.ق٠() }}", ""]
+        if self.global_object and valid:
+            a, b = rnd.choice(valid)
+            lines += [f"حط عام_{n}: {n} = {n} {{ أ: {a}، ب: {b} }}", ""]
+            lines += [f"دالة المس_{n}(): ص٣٢ {{ عام_{n}.ق٠() }}", ""]
+        if "مرجع" in self.holes:
+            # اللي معاه مرجع لحقل بيكتب فيه — ولو القيمة عامة بينادي دالة من دوال النوع عليها والحقل لسه متلخبط.
+            touch = f" ؛ _ = المس_{n}()" if self.global_object and valid else ""
+            lines += [f"دالة اكتب_{n}(م: &ص٣٢، س: ص٣٢) {{ *م = س{touch} }}", ""]
+        lines.append(f"طبّق على {n} {{")
+        for k, (post, body) in enumerate(self.getters):
+            lines.append(f"    @يضمن({post})")
+            receiver = "ده" if rnd.random() < 0.2 else "&ثابت ده"
+            lines.append(f"    دالة ق{to_arabic(k)}({receiver}): ص٣٢ {{ {body.format()} }}")
+            lines.append("")
+        for k, steps in enumerate(self.mutators):
+            lines.append(f"    دالة غ{to_arabic(k)}(&ده، س: ص٣٢) {{")
+            body = [step.format() for step in steps]
+            # ثغرة «في النص»: نداء والحقول متلخبطة — على «ده» أو على العام اللي هو نفس القيمة.
+            if "في_النص" in self.holes and rnd.random() < 0.7:
+                at = rnd.randint(0, len(body))
+                body[at:at] = ["خلي قديمة = ده.أ", "ده.أ = س", "خلي _ق = ده.ق٠()", "ده.أ = قديمة"]
+            if "عام" in self.holes and self.global_object and valid and rnd.random() < 0.7:
+                at = rnd.randint(0, len(body))
+                body[at:at] = ["خلي قديمة٢ = ده.ب", "ده.ب = س", f"خلي _ع = المس_{n}()", "ده.ب = قديمة٢"]
+            if "مرجع" in self.holes and rnd.random() < 0.7:
+                at = rnd.randint(0, len(body))
+                body[at:at] = ["خلي قديمة٣ = ده.أ", f"اكتب_{n}(&ده.أ، س)", "ده.أ = قديمة٣"]
+            if "كلها" in self.holes and rnd.random() < 0.7:
+                at = rnd.randint(0, len(body))
+                if rnd.random() < 0.5:
+                    body.insert(at, f"_ = خد_{n}(ده)")
+                else:
+                    # نسخة من «ده» والحقول متلخبطة: قيمة من النوع مكسورة ومحدش فحصها.
+                    body[at:at] = ["خلي قديمة٤ = ده.ب", "ده.ب = س", "خلي نسخة = *ده", "ده.ب = قديمة٤", "_ = نسخة.ق٠()"]
+            lines += [f"        {step}" for step in body]
+            lines += ["    }", ""]
+        lines += ["}", ""]
+        if self.trait:
+            step = rnd.choice(MUTATIONS).format()
+            lines += [f"طبّق بيتهز_{n} على {n} {{", f"    دالة هز(&ده، س: ص٣٢) {{ {step} }}", "}", ""]
+        return "\n".join(lines)
+
+    def main(self) -> str:
+        n = self.name
+        calls: list[str] = []
+        target = f"عام_{n}" if self.global_object and self.valid else "م"
+        # ترتيب عشوائي: دالة القراية اللي بتتنادى قبل أي دالة بتغيّر هي اللي بتشوف الكتابة من برّه.
+        for k in range(len(self.mutators)):
+            calls.append(f"{target}.غ{to_arabic(k)}(س)")
+        if self.trait:
+            calls.append(f"{target}.هز(س)")
+        for k in range(len(self.getters)):
+            calls.append(f"_ = {target}.ق{to_arabic(k)}()")
+            calls.append(f"_ = {target}.ق{to_arabic(k)}()")
+        self.rnd.shuffle(calls)
+        lo, hi = DOMAIN[0], DOMAIN[-1]
+        out = ["دالة ابدأ() {"]
+        if target == "م":
+            out += [f"    حط أ: ص٣٢ = {lo}", "    لف {", f"        حط ب: ص٣٢ = {lo}", "        لف {",
+                    f"            حط س: ص٣٢ = {lo}", "            لف {",
+                    f"                لو {self.cond('أ', 'ب')} {{",
+                    f"                    حط م = {n} {{ أ: أ، ب: ب }}"]
+            if "برّه" in self.holes:
+                out.append("                    م.أ = س")
+            out += [f"                    {c}" for c in calls]
+            out += ["                }", f"                لو س == {hi} {{ اخرج }}", "                س += ١", "            }",
+                    f"            لو ب == {hi} {{ اخرج }}", "            ب += ١", "        }",
+                    f"        لو أ == {hi} {{ اخرج }}", "        أ += ١", "    }"]
+        else:
+            out += [f"    حط س: ص٣٢ = {lo}", "    لف {"]
+            if "برّه" in self.holes:
+                out.append(f"        {target}.أ = س")
+            out += [f"        {c}" for c in calls]
+            out += [f"        لو س == {hi} {{ اخرج }}", "        س += ١", "    }"]
+        out.append("}")
+        return "\n".join(out) + "\n"
+
+    def cond(self, a: str, b: str) -> str:
+        text = self.inv_text
+        if self.second is not None:
+            text = f"({text}) و ({self.second[0]})"
+        return text.replace("ده.أ", a).replace("ده.ب", b)
+
+
+def to_arabic(number: int) -> str:
+    return str(number).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+
+
+_VERDICT = re.compile(r"^  .+?\.عين:(\d+):\d+: («[^»]+») على «([^»]+)»: (اتثبت|اتكسر|مش معروف)")
+_ASSUMED = re.compile(r"^  .+?\.عين:\d+:\d+: «@ثابت_النوع» لـ«[^»]+»: (مفروض|مش مفروض)")
+_STOP_AFTER = re.compile(r"اتكسر بعد «([^»]+)»$")
+_STOP_ON = re.compile(r"«(@[^»]+)» على «([^»]+)» اتكسر$")
+
+
+class RandomTypes(ProverCase):
+    """Random types with invariants, exhaustively driven: a proved contract never stops the program."""
+
+    def test_random_types(self) -> None:
+        assert self._tmp
+        if not can_run():
+            self.skipTest("البرامج مش بتشتغل هنا")
+        rnd = random.Random(SEED * 104729)
+        failures: list[str] = []
+        stats = {"اتثبت": 0, "اتكسر": 0, "مش معروف": 0}
+        assumed = {"مفروض": 0, "مش مفروض": 0}
+        built = stopped_runs = vcs = 0
+        for index in range(FUZZ_TYPES):
+            program = RandomType(rnd, index)
+            source = program.source() + "\n" + program.main()
+            entry = os.path.join(self._tmp.name, f"نوع_{index}.عين")
+            with open(entry, "w", encoding="utf-8") as handle:
+                handle.write(source)
+            done, dumps, exe = self.build_with_prover(entry, self._tmp.name, f"ن{index}")
+            if done.returncode != 0:
+                err = done.stderr.decode("utf-8", "replace")
+                # القيمة العامة ممكن تبقى مكسورة بثابت تاني ما اتحسبش هنا — غير كده ده عيب في المولّد.
+                failures.append(f"نوع_{index}: ما اتبناش:\n{err[:400]}\n{source}")
+                continue
+            built += 1
+            out = done.stdout.decode("utf-8", "replace")
+            verdicts: dict[tuple[int, str], str] = {}
+            for line in out.split("\n"):
+                m = _VERDICT.match(line)
+                if m:
+                    verdicts[(int(m.group(1)), m.group(3))] = m.group(4)
+                    stats[m.group(4)] += 1
+                m = _ASSUMED.match(line)
+                if m:
+                    assumed[m.group(1)] += 1
+            run = subprocess.run([exe], capture_output=True, timeout=RUN_TIMEOUT)
+            err = run.stderr.decode("utf-8", "replace").strip()
+            stopped = _TRAP_LINE.search(err) if run.returncode == 3 else None
+            if stopped:
+                stopped_runs += 1
+                line = int(stopped.group(1))
+                after = _STOP_AFTER.search(err)
+                on = _STOP_ON.search(err)
+                names = [after.group(1)] if after else ([on.group(2)] if on else [program.name])
+                # الاسم في التقرير متسوّي (الهمزات)؛ هنا الأسامي من غير همزات فهي هي.
+                for name in names:
+                    if verdicts.get((line, name)) == "اتثبت":
+                        failures.append(f"نوع_{index}: «{name}» في السطر {line} «اتثبت» ووقّف البرنامج:\n{source}\n{err}\n{out}")
+                if not any((line, name) in verdicts for name in names):
+                    failures.append(f"نوع_{index}: الوقفة مالهاش سطر في التقرير: {err}\n{out}")
+            elif run.returncode not in (0, 3):
+                failures.append(f"نوع_{index}: التشغيل خرج بـ{run.returncode}: {err[:200]}\n{source}")
+            checked, _ = self.check_dumps_with_z3(dumps, f"نوع_{index}", failures)
+            vcs += checked
+        print(f"\n[أنواع عشوائية] اتبنت: {built} من {FUZZ_TYPES}، وقفت: {stopped_runs}، الأحكام: {stats}، "
+              f"الثابت: {assumed}، شروط بـz3: {vcs}")
+        self.assertEqual(failures, [], "\n".join(failures[:3]))
+        self.assertGreater(assumed["مفروض"], 0, "ولا نوع اتفرض ثابته: الحَكَم مش بيختبر الفرض")
+        self.assertGreater(assumed["مش مفروض"], 0, "ولا نوع اتفتح: الحَكَم مش بيختبر الثغرات")
 
 
 if __name__ == "__main__":

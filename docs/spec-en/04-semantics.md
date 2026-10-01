@@ -710,6 +710,29 @@ whose source is the contract. It is SSA, so the state of a loop is exactly the `
   invariant when the loop exits, because the code after the loop is proved with it. A proof that uses an invariant which
   is not itself proved is reported unknown ("بيعتمد على «@ثابت_اللفة» ما اتثبتش"). A loop without an invariant is cut
   with "true": goals that do not depend on it are still proved.
+* **`@ثابت_النوع` is assumed on entry.** A unit that is one of the functions of a type with an invariant (in
+  `طبّق [صفة] على` the type, in its module, with a receiver: `&ده`, `&ثابت ده` or `ده`) starts with the invariant assumed
+  on the receiver — if the type is **sealed**. The assumption is sound because every value of the type satisfies the
+  invariant, except the receiver inside a `&ده` function of the type that is still running: a struct literal is
+  checked and `&ده` functions check on return (§24.3), and a type is sealed when there is no third way:
+  * its fields are written by **assignment** to `ده.<field>…` inside a `&ده` function of the type only — not from
+    outside its functions, not on another value of the type, and not through a mutable reference to a field
+    (`&ده.field`, a slice of it, a `&ده` method on the field, `لكل &`): the reference leaves the function;
+  * a `&ده` function does not pass `ده` whole and does not copy it (it only calls the type's functions on it);
+  * the condition reads **the value itself only**: fields stored inside it (and elements of arrays inside it, and
+    `.طول`), constants, and arithmetic, comparisons and logic over integers, booleans and characters — no call, no
+    dereference of a reference or a slice, no global, no float;
+  * no value of the type that the checker can see comes without a check: `@مش_مهيأ`, a global without a written value,
+    a zeroed field, a constant whose condition did not fold;
+  * and the prover proved that the invariant **holds at every call** inside every `&ده` function of the type. A call
+    may let another function reach the value while its fields are half-written — it calls a function of the type on
+    it, or reaches it through the global it is stored in. That goal is decided with the assumption itself in force
+    (induction on the first entry with a broken invariant) and is dumped with the conditions (`; الهدف: قفل`). One
+    goal not proved (or proved under a loop invariant) and the type is not sealed.
+
+  The report has one line per type with an invariant: «مفروض عند دخول دواله» (assumed), or «مش مفروض عند دخول دواله
+  (reason, and where)». The functions of a type that is not assumed are analysed without the assumption, so a
+  postcondition that leans on the invariant is refuted with a broken value — rightly: the value can arrive like that.
 
 **Counterexamples.** "Refuted" is reported only when the goal's formula contains no abstraction — every variable is an
 input or an auxiliary determined by the inputs. Otherwise a model is only a possible counterexample and the verdict is
@@ -729,6 +752,10 @@ accepts a contract proved by the prover **or** by the optimizer (§24.4) and wor
 condition (our "proved" must be z3 "unsat", our models must satisfy the formula), every refutation is replayed by
 running the program with its counterexample (it must stop at that contract), random formulas are compared with z3, and
 random functions over 8-bit inputs are run on their whole input domain (a proved contract must never stop them).
+Random types with their invariants and methods are run over all their small values, with, at random, every way of
+breaking the invariant behind a method's back (a write from outside, a call while the fields are half-written —
+direct or through a global — a reference to a field, a copy of `ده`): the same rule. Each sealing rule was removed
+on its own and the judge caught the prover calling a contract proved that stops the program.
 
 ### 24.6 Explicit limits
 
@@ -736,7 +763,11 @@ random functions over 8-bit inputs are run on their whole input domain (a proved
   field from outside the type's functions (a visible field, another function of the same module, or a `طبّق صفة على`
   the type written in a module other than the type's) is not checked. A value that does not come from a literal (zeroed
   memory, `@مش_مهيأ`, a union, a raw pointer, `بره`) and a constant whose condition does not fold are not checked either.
-  For that reason the prover does not assume it on entry to a method.
+  A type for which the checker sees any of these is «مش مفروض» for the prover (§24.5); what happens inside
+  `على مسؤوليتي` (a raw pointer, `@فسّر`, a union) is its author's responsibility.
+* The assumption is on the **receiver** only: not on another parameter of the type, nor on the result of a call. A
+  type whose functions borrow a field mutably (`ده.قايمة.ضيف(…)`) or pass `ده` to a function is not sealed. After a
+  call to a `&ثابت ده` function the fields of the value are unknown at the caller (no frame conditions).
 * `@ثابت_اللفة` only precedes a loop **statement**; a loop whose value goes into `خلي` takes no attributes.
 * The simplifier's ranges are non-negative only and a fact is a single comparison, so conditions like `٠ - س ≥ ٠` stay
   checked (the prover proves them).

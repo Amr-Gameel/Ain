@@ -1403,8 +1403,8 @@ projects (~2,485 files):
   contract functions over their whole 8-bit input domain. On Owais's `نواة/صفحات.عين` pilot it proves the
   page-aligned call of `ضيف_مدى` and says why the rest is unknown (device-tree values, page-table reads,
   `بتاعتنا`); the other two calls pass the device tree's RAM end, which is never rounded to a page — rounded down,
-  all three are proved. **Not yet:** non-linear arithmetic, frame conditions for calls without contracts, `@ثابت_النوع` assumed
-  on entry.
+  all three are proved. **Not yet:** non-linear arithmetic, frame conditions for calls without contracts (`@ثابت_النوع`
+  assumed on entry is done below).
 * **عويس ق-١٢ (2026-10-01): contracts, completed.** (1) Contracts in `طبّق صفة على …` work like on any function:
   `<name>#جسم` is an extra member of the impl, registered as a method of the type (`<name>#<number>#جسم` for a trait
   with arguments), and the wrapper is what the trait table holds, so `@يضمن` is checked at every return from a direct
@@ -1416,7 +1416,13 @@ projects (~2,485 files):
   `broken-invariant` if it is broken), and after `&ده` methods in `طبّق صفة على` the type. The condition is written
   once, in a generated `ثابت#ك` function, and every check is a call to it. A `@صافي` function may now carry contracts,
   and a contract whose condition is directly a call to an impure function is now refused (it used to slip past the
-  purity check).
+  purity check). (3) The prover assumes `@ثابت_النوع` on the receiver on entry to the type's functions when the type
+  is **sealed** (spec §24.5): its fields are written by assignment to `ده.<field>` inside its `&ده` functions only,
+  `ده` is never passed whole, the condition reads the value only, and no value comes without a check -- those the
+  checker verifies -- and the prover itself proves that the invariant holds at every call inside the `&ده` functions
+  (a call may reach the value through a global while its fields are half-written). The report says «مفروض» or «مش
+  مفروض» and why for every type. The judge grew: random types with their methods run over all their small values,
+  with every hole at random; each sealing rule was removed on its own and the judge caught a "proved" that stops.
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a
