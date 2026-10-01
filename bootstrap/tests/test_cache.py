@@ -78,11 +78,14 @@ class BuildCache(unittest.TestCase):
 
     def test_hit_miss_and_bypass(self) -> None:
         src = self.write("برنامج.عين", MAIN)
-        a, b, c = (os.path.join(self.dir, n) for n in ("أ.exe", "ب.exe", "ج.exe"))
+        # المخزن بيفرّق باسم الناتج (هوية التوقيع في Mach-O من اسم الملف)، فالتلاتة بنفس الاسم في مجلدات مختلفة.
+        for n in ("ب", "ج"):
+            os.makedirs(os.path.join(self.dir, n), exist_ok=True)
+        a, b, c = (os.path.join(self.dir, n) for n in ("أ.exe", os.path.join("ب", "أ.exe"), os.path.join("ج", "أ.exe")))
         self.assertEqual(0, self.build(src, a).returncode)
         self.assertEqual(1, len(self.entries()))
         real = self.read(a)
-        # نفس البناء باسم ناتج تاني: من المخزن، ومفيش مدخل جديد.
+        # نفس البناء في مكان تاني: من المخزن، ومفيش مدخل جديد.
         self.assertEqual(0, self.build(src, b).returncode)
         self.assertEqual(real, self.read(b))
         self.assertEqual(1, len(self.entries()))
