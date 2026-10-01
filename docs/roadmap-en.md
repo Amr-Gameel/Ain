@@ -1388,8 +1388,8 @@ projects (~2,485 files):
   drops the code. At -O1 the wrapper is always inlined, so a precondition is checked at the call site and the caller's
   facts remove it; the simplifier now also folds a branch its facts decide. `--تقرير_العقود` lists which contracts the
   optimizer removed and `--عقود_لازم_تتثبت` fails the build when any is left -- the optimizer's proof, not a separate
-  prover, so the judge (`test_stage1_contracts`, 32 programs) runs everything at -O0 and -O1. **Not yet:** `@يضمن` in
-  `طبّق صفة`, invariants on struct literals outside the type, a real verifier.
+  prover, so the judge (`test_stage1_contracts`, 32 programs) runs everything at -O0 and -O1. **Not yet:** invariants on
+  struct literals outside the type (`@يضمن` in `طبّق صفة` and the real verifier are done below).
 * **عويس ق-١٢ (2026-10-01): the prover.** `--أثبت_العقود` generates verification conditions from the low IR (before
   optimization) and decides them with a DPLL(T) solver for linear integer arithmetic written in عين (CDCL + simplex in
   exact 256-bit rationals + branch-and-bound): every contract is proved, refuted with a counterexample (input values
@@ -1405,6 +1405,13 @@ projects (~2,485 files):
   `بتاعتنا`); the other two calls pass the device tree's RAM end, which is never rounded to a page — rounded down,
   all three are proved. **Not yet:** non-linear arithmetic, frame conditions for calls without contracts, `@ثابت_النوع` assumed
   on entry.
+* **عويس ق-١٢ (2026-10-01): contracts, completed.** (1) Contracts in `طبّق صفة على …` work like on any function:
+  `<name>#جسم` is an extra member of the impl, registered as a method of the type (`<name>#<number>#جسم` for a trait
+  with arguments), and the wrapper is what the trait table holds, so `@يضمن` is checked at every return from a direct
+  call, a generic function and `&أي صفة`; `@يتطلب` there is a wrapper too and is proved when all its calls are direct
+  and proved. The prover now counts a function's address as taken when it sits in a constant (a table of functions)
+  or in a trait table -- before, the precondition of a function called only through a constant table was reported
+  proved while it stopped the program.
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a

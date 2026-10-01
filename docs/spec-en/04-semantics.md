@@ -600,7 +600,8 @@ there are no new keywords (still 41), and stage 0 refuses them like any other st
 
 The condition is a full `منطقي` expression (not just a name or a literal like other attributes); the message is an optional
 `نص`. Functions with no body, bare ones (`@بدون_مقدمة`), `@نداء(…)`, `@على(…)` and `@مدمج` take no contracts (`bad-contract`).
-`@يضمن` on a `@مش_بترجع` function is meaningless, and inside `طبّق صفة على …` it is not supported yet (`@يتطلب` is).
+`@يضمن` on a `@مش_بترجع` function is meaningless. Contracts on a function inside `طبّق صفة على …` work like on any
+other function.
 
 ### 24.2 Purity
 
@@ -616,7 +617,10 @@ Contracts are lowered to ordinary code before collection, so checking, borrowing
 * A function with a contract becomes a **wrapper**: its old body moves to `<name>#جسم` (same parameters, generics and return;
   `#` is not an identifier character, so it cannot collide), and the wrapper is `{ اتأكد(يتطلب) … ؛ خلي $قديم# = … ؛ خلي
   النتيجة = <name>#جسم(…) ؛ اتأكد(يضمن) … ؛ النتيجة }`. Every `رجّع` in the body passes through the postconditions.
-* `@يتطلب` alone in a `طبّق صفة` goes at the start of the body (the trait has no room for a second function).
+* Inside `طبّق صفة على …` the shape is the same: `<name>#جسم` becomes an extra member of the impl (not of the trait),
+  registered as a method of the type, and the wrapper is what the trait table holds — so the contract is checked from a
+  direct call, from a generic function and through `&أي صفة` alike. For a trait with arguments (`جاي_من[غ]`, which may
+  have several impls on one type) the name is `<name>#<number>#جسم`.
 * A broken contract stops exactly like `اتأكد` (exit code 3) with its message, or «@يتطلب» على «name» اتكسر, at the contract.
 * `--عقود شيل` writes the condition as `صح أو <cond>`: the contract is still type- and purity-checked and has no code. The
   default is `--عقود فحص`.
@@ -676,8 +680,10 @@ whose source is the contract. It is SSA, so the state of a loop is exactly the `
   memory, same result); any other call makes its result and memory unknown. When the function being proved has a
   `@يضمن`, its body is inlined whole, so the postconditions are goals with the preconditions assumed.
 * **A precondition is proved** when it is proved at every call site. It stays unknown if the function is exported or
-  the entry point, if its address is taken, or if some reachable function could not be built in the low IR (it might
-  call it). `@يتطلب` in a `طبّق صفة` is unknown (its callers are not checked).
+  the entry point, if its address is taken (by an instruction, in a constant such as a table of functions, or in a
+  trait table — a call through `&أي صفة` is not seen), or if some reachable function could not be built in the low IR
+  (it might call it). `@يتطلب` in a `طبّق صفة` follows the same rule: proved when all its calls are direct (on the
+  type itself or from an instance of a generic function) and proved.
 * **Loops are cut at their head.** The `فاي`s become unknown values (and memory too, if the loop writes). The
   `@ثابت_اللفة` is evaluated on that state and assumed, and it must hold on entry and on every edge back to the head.
   That is stronger than the run-time check, which runs at the top of an iteration only — the prover also needs the
