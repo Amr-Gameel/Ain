@@ -746,7 +746,10 @@ gcd of its coefficients and rounded, so `4096·(q₁ − q₂)` between 1 and 40
 
 **Tools.** `--اطبع_شروط_smt <dir>` writes every condition as an SMT-LIB2 file with our verdict and model in comments;
 `عين حلّ ملف.smt2` runs the solver alone on an SMT-LIB2 (`QF_LIA`) file. With `--أثبت_العقود`, `--عقود_لازم_تتثبت`
-accepts a contract proved by the prover **or** by the optimizer (§24.4) and works without -O1 (the prover alone).
+accepts a contract proved by the prover **or** by the optimizer (§24.4) and works without -O1 (the prover alone). The
+flag works with `ابني`, `افحص`, `شغّل` and `اختبر`: with the last two the report is printed before the program's output,
+and with `--عقود_لازم_تتثبت` the program does not run if a contract is not proved. A build with the flag does not read
+the build cache (a cached image used to skip the prover).
 
 **The judge** (`test_contract_prover`) trusts neither the solver nor the generator: z3 re-decides every dumped
 condition (our "proved" must be z3 "unsat", our models must satisfy the formula), every refutation is replayed by

@@ -1423,6 +1423,10 @@ projects (~2,485 files):
   (a call may reach the value through a global while its fields are half-written). The report says «مفروض» or «مش
   مفروض» and why for every type. The judge grew: random types with their methods run over all their small values,
   with every hole at random; each sealing rule was removed on its own and the judge caught a "proved" that stops.
+  (4) `--أثبت_العقود` (with `--اطبع_شروط_smt` and `--عقود_لازم_تتثبت`) now works with `شغّل` and `اختبر` too -- the
+  report comes before the program's output, and the program does not run when a contract is not proved under
+  `--عقود_لازم_تتثبت` -- and a build with the flag no longer takes the image from the build cache without running
+  the prover.
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a

@@ -26,6 +26,10 @@ solver or that VC generator:
     object of a small domain through every method.  The prover assumes the invariant on entry only for a type it
     calls «مفروض»; the same rule holds: a proved contract never stops the program.
 
+``Verbs``
+    ``شغّل`` and ``اختبر`` carry the flag over to the build they make (the report comes before the program's
+    output; ``--عقود_لازم_تتثبت`` keeps the program from running), and a cached build still runs the prover.
+
 Without z3 the cross-checks are skipped and the rest still runs.  The whole module fails on a compiler without
 the prover (the flag is unknown), which is the "prove the oracle first" check.
 """
@@ -390,6 +394,76 @@ class StrictMode(ProverCase):
         text = both.stdout.decode("utf-8", "replace")
         self.assertIn("العقود: 0 اتثبت وقت الترجمة، و1 لسه بيتفحص وقت التشغيل", text)
         self.assertIn("إثبات العقود: 1 اتثبت، و0 اتكسر، و0 مش معروف", text)
+
+
+class RunAndTestVerbs(ProverCase):
+    """``--أثبت_العقود`` with ``شغّل`` and ``اختبر`` (they build with fresh options, so the flag has to be carried
+    over), and with the build cache on (a cached image must not skip the prover)."""
+
+    PROVED = (
+        "@يضمن(النتيجة ≥ ٠)\n"
+        "دالة مطلق(س: ص٦٤): ص٦٤ {\n    لو س < ٠ { رجّع ٠ - س }\n    س\n}\n\n"
+    )
+    UNPROVED = (
+        "@يضمن(النتيجة ≥ ٠)\n"
+        "دالة مربع(س: ص٣٢): ص٦٤ { (س زي ص٦٤) * (س زي ص٦٤) }\n\n"
+    )
+
+    def verb(self, verb: str, entry: str, *flags: str) -> subprocess.CompletedProcess:
+        assert self._exe
+        return subprocess.run([self._exe, verb, entry, "--مكتبة", LIBRARY, *flags], capture_output=True,
+                              timeout=BUILD_TIMEOUT)
+
+    def write(self, name: str, text: str) -> str:
+        assert self._tmp
+        entry = os.path.join(self._tmp.name, name)
+        with open(entry, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return entry
+
+    def test_run_prints_the_report_then_the_program(self) -> None:
+        if not can_run():
+            self.skipTest("البرامج مش بتشتغل هنا")
+        entry = self.write("شغّل_مثبت.عين", self.PROVED + "دالة ابدأ() {\n    اطبع(\"{مطلق(-٣)}\")\n}\n")
+        done = self.verb("شغّل", entry, "--أثبت_العقود")
+        out = done.stdout.decode("utf-8", "replace").split("\n")
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertEqual(out[0], "إثبات العقود: 1 اتثبت، و0 اتكسر، و0 مش معروف")
+        self.assertIn("«@يضمن» على «مطلق»: اتثبت", out[1])
+        self.assertEqual(out[2], "3")
+
+    def test_run_refuses_an_unproved_contract(self) -> None:
+        if not can_run():
+            self.skipTest("البرامج مش بتشتغل هنا")
+        entry = self.write("شغّل_لازم.عين",
+                           self.PROVED + self.UNPROVED + "دالة ابدأ() {\n    اطبع(\"اشتغل {مطلق(-٣)} {مربع(٢)}\")\n}\n")
+        done = self.verb("شغّل", entry, "--أثبت_العقود", "--عقود_لازم_تتثبت")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("خطأ: 1 عقد ما اتثبتش («--عقود_لازم_تتثبت»)", done.stderr.decode("utf-8", "replace"))
+        self.assertNotIn("اشتغل", done.stdout.decode("utf-8", "replace"), "البرنامج اشتغل وفيه عقد ما اتثبتش")
+
+    def test_test_verb_prints_the_report(self) -> None:
+        if not can_run():
+            self.skipTest("البرامج مش بتشتغل هنا")
+        entry = self.write("اختبر_مثبت.عين",
+                           self.PROVED + "@اختبار\nدالة اختبار_المطلق() {\n    اتأكد(مطلق(-٣) == ٣، \"مطلق\")\n}\n")
+        done = self.verb("اختبر", entry, "--أثبت_العقود")
+        out = done.stdout.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertIn("إثبات العقود: 1 اتثبت، و0 اتكسر، و0 مش معروف", out)
+        self.assertIn("اختبار_المطلق … تمام", out)
+        self.assertLess(out.index("إثبات العقود"), out.index("اختبار_المطلق … تمام"))
+
+    def test_cached_build_still_proves(self) -> None:
+        """The second build of the same source hits the build cache; the report must still be printed."""
+        assert self._tmp
+        entry = self.write("مخزن_مثبت.عين", self.PROVED + "دالة ابدأ() {\n    _ = مطلق(-٣)\n}\n")
+        exe = os.path.join(self._tmp.name, "مخزن_مثبت.exe")
+        for attempt in ("الأول", "التاني"):
+            done = self.build(entry, exe, "--أثبت_العقود")
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+            self.assertIn("إثبات العقود: 1 اتثبت، و0 اتكسر، و0 مش معروف", done.stdout.decode("utf-8", "replace"),
+                          f"البناء {attempt} ما طبعش تقرير المثبت")
 
 
 # ───────────────────────── الحلّال لوحده ─────────────────────────
