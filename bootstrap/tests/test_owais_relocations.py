@@ -222,6 +222,23 @@ class OwaisRelocations(unittest.TestCase):
     def test_bare_owais_format(self) -> None:
         self.check_pair(self._bare, "--صيغة", "عويس")
 
+    def test_bare_owais_format_x64(self) -> None:
+        """ق-٤٠ (عويس): صيغة عويس وجدول تموضعها على س٦٤ — نفس الرابط ونفس القارئ، على ‎-O0 و‎-O1.
+
+        ده اللي عويس كان بيعمله بأداة عنده (صورة خام بجدول وتتلفّ بالصيغة). هدف ``عويس-x64`` ببيئة تشغيل
+        لسه: محتاج اصطلاح نداءات نواة عويس على س٦٤، وده لسه ما اتحددش عندهم.
+        """
+        for flags in ((), ("-O1",)):
+            with self.subTest(flags=flags):
+                # نفس البرنامج العاري بتعليمات س٦٤ مكان A64 (النداء شكله بس — الصورة ما بتتشغّلش هنا).
+                text = BARE_PROGRAM.replace('@تجميع("b شغّال")', '@تجميع("jmp شغّال")').replace(
+                    '"mov x0, {١} ; mov x1, {٢} ; svc #0 ; mov {٠}, x0"',
+                    '"mov rax, {١} ; mov rdx, {٢} ; syscall ; mov {٠}, rax"').replace(
+                    'يبوظ: ["x0"، "x1"]', 'يبوظ: ["rax"، "rdx"، "rcx"، "r11"]')
+                self.assertNotIn("svc", text)
+                bare = self.write("عاري٦٤.عين", text)
+                self.check_pair(bare, "--هدف", "x64", "--صيغة", "عويس", *flags)
+
     def run_rv64(self, image: bytes, info: dict, delta: int) -> "subprocess.CompletedProcess[bytes]":
         """الأقسام في رام ``virt`` على «أساسها + الفرق» (بعد تطبيق الجدول)، والمعالج بيبدأ من الدخول."""
         assert self._tmp

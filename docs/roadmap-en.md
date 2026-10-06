@@ -1440,6 +1440,16 @@ projects (~2,485 files):
   arguments (image handle, system table) -- no assembly `_start`. And `bic` with an immediate in `@تجميع` (it is
   `and` with the inverted mask). The judge (`test_uefi`): the independent PE reader, and edk2 firmware under QEMU on
   both architectures, which runs the application and refuses the same image with subsystem 3.
+* **عويس ق-٣٩, ق-٤١ and ق-٤٢ (2026-10-06): freestanding x64, and debugging on Owais.** ق-٣٩: the byte routines in a
+  freestanding `x64` image came out of the A64 assembler (`#UD` on the first call) and implicit copies and zero
+  fills never requested them; now, after the last function, every routine the image calls and nobody defined is
+  emitted in the target's instructions (kernel `09_x64_روتينات_البايتات` under `qemu-system-x86_64`). ق-٤١: `lock`,
+  `cmpxchg`/`xadd`/`xchg` with memory, `fs:`/`gs:`, 16-bit segment loads, `retfq`, `xsetbv`/`xgetbv`, `bt*`, and a
+  conditional jump to a function, in x64 `@تجميع` -- byte for byte with clang (`test_asm_x64_kernel`). ق-٤٢:
+  `--معلومات_تصحيح` with an Owais image writes DWARF 4 to an ELF file next to it (`<output>.dwarf`), and the image
+  stays byte-identical. ق-٤٠ (an `عويس-x64` target): the Owais format and its relocation table work on x64
+  (`--هدف x64 --صيغة عويس`, now judged); the runtime and `نظام/عويس.عين` on x64 wait for Owais to fix its
+  system-call convention there.
 * **ASQL's requests (2026-10-06).** ط-٤: a valueless `اخرج` in a `لف` that must yield a value is now a type error --
   it used to pass and the function returned whatever was in the register (stage 0 too). ط-٣: `@بتات(س)` -- the bits
   of an `ع٣٢`/`ع٦٤` as `ط٣٢`/`ط٦٤`, with no `على مسؤوليتي`. ط-٥: `==` and `≠` on byte slices (`[]بايت`, `[]ثابت بايت`)
