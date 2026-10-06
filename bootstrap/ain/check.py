@@ -2776,6 +2776,9 @@ class LoopFrame:
     #: survives the loop (Part 4 §1.3); every other loop form may run zero
     #: times, so nothing its body wrote survives.
     break_assigned: list[set[int]] = field(default_factory=list)
+    #: the first ``اخرج`` with no value: a ``لف`` that must yield a value has a
+    #: path without one (the function used to return whatever was in x0).
+    bare_break: Any = None
 
 
 class Body:
@@ -2993,6 +2996,8 @@ class Body:
                 elif frame is not None:
                     frame.result = ty if frame.result is None else frame.result
                     frame.values.append(node.value)
+            elif frame is not None and frame.can_break_with_value and frame.bare_break is None:
+                frame.bare_break = node.span
             return True
         if isinstance(node, ast.Continue):
             self.loop_frame(node.label, node.label_span, node.span, "كمّل")
@@ -4953,6 +4958,17 @@ class Body:
             # it, so the literal settles here rather than travelling untyped
             # into the code generator (Part 4 §1.4, ARCHITECTURE §3.3).
             result = types.default_type(result)
+        if (
+            frame.bare_break is not None
+            and result is not types.UNIT
+            and result is not types.NEVER
+            and result is not types.ERROR
+        ):
+            self.error(
+                diag.type_mismatch(
+                    result.key(), types.UNIT.key(), frame.bare_break, "«اخرج» من غير قيمة"
+                )
+            )
         for value in frame.values:
             self.adopt(value, result)
         return result
