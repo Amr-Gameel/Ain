@@ -141,7 +141,7 @@ Everything else needs `زي`:
 - Literal `مستطيل { أصل: ن }` supplies the fields without defaults; `نقطة { س، ص }` is shorthand for `نقطة { س: س، ص: ص }`; `ده { … }` inside a `طبّق` builds `Self`.
 - Fields are private to the module unless `عام`; `عام(قراءة)` makes a field readable from other modules but assignable only inside its own (`قايمة.طول` is such a field, so user code can read it and cannot break the bounds check). Methods live in `طبّق على النوع { }` blocks (any number, any module that owns the type or the trait — the orphan rule).
   *Decision (stage 0):* "assignable only inside its own module" covers **taking a mutable `&`**: `&س.حقل` on a `عام(قراءة)` field from another module yields `&ثابت ت`, not `&ت`, because a mutable reference is a write channel. The practical consequence is that a free function outside the module that wants `&قايمة[ت]` on an internal field needs a same-named method **inside** the module to hand it over.
-- `==` on structs requires `متساوي` (`@اشتق(متساوي)`); in عين-٠ `==` is defined only for primitives (`حرف` included), pointers, `نص` (byte equality), payload-less unions, and `مفيش` against any optional (§4). Padding bytes are never compared: `@اشتق(متساوي)` compares field by field.
+- `==` on structs requires `متساوي` (`@اشتق(متساوي)`); in عين-٠ `==` is defined only for primitives (`حرف` included), pointers, `نص` and byte slices `[]بايت`/`[]ثابت بايت` (byte equality), payload-less unions, and `مفيش` against any optional (§4). Padding bytes are never compared: `@اشتق(متساوي)` compares field by field.
 - Layout is C layout by default (§13); `@تخطيط(عين)` opts into field reordering.
 
 ## 6. Tagged unions (`نوع … { يا … }`)
