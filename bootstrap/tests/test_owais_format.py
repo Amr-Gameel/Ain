@@ -198,7 +198,7 @@ class OwaisFormat(unittest.TestCase):
         done = subprocess.run([self._exe, "ابني", self._src, "--مكتبة", LIBRARY, "--صيغة", "elf",
                                "--أساس_الصورة", hex(BASE)], capture_output=True, timeout=300)
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("«--صيغة» بتاخد «عويس» بس", done.stderr.decode("utf-8", "replace"))
+        self.assertIn("«--صيغة» بتاخد «عويس» أو «uefi»", done.stderr.decode("utf-8", "replace"))
 
 
 if __name__ == "__main__":
