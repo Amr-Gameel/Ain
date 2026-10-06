@@ -1427,6 +1427,27 @@ projects (~2,485 files):
   report comes before the program's output, and the program does not run when a contract is not proved under
   `--عقود_لازم_تتثبت` -- and a build with the flag no longer takes the image from the build cache without running
   the prover.
+* **عويس ق-٣٧ and ق-٣٨ (2026-10-06): the heap on the 0.4 map, and the compiler itself on Owais.** `نظام/عويس.عين`
+  now puts the heap at `0x1_0000_0000` (it was `0xB000_0000`, capped at 64 MiB) with the program's manifest limit as
+  its only limit, and freed runs go back to per-page-count lists and are reused zeroed. `bootstrap/تراكب_عويس` is a
+  fourth overlay next to Mac, Linux and WASI: `ابني مترجم/عين.عين --مكتبة bootstrap/مكتبة٠ --تراكب
+  bootstrap/تراكب_عويس --هدف عويس-arm64` produces the compiler as an Owais image. Both were a workaround in the Owais
+  repository (`أدوات/مترجم_عويس`) and moved here at their request. Judges: `test_owais_selfhost`, and Owais's own
+  judge on a copy of their repository -- the compiler built with this overlay ran on Owais under QEMU and built a
+  program byte-identical to the host's.
+* **عويس ق-٣٦ (2026-10-06): UEFI applications.** `--صيغة uefi` with `--هدف arm64` or `x64`: a freestanding `PE32+`
+  image with its relocation table and subsystem 10, entered at `@تصدير @اسم("efi_main")`, an ordinary function of two
+  arguments (image handle, system table) -- no assembly `_start`. And `bic` with an immediate in `@تجميع` (it is
+  `and` with the inverted mask). The judge (`test_uefi`): the independent PE reader, and edk2 firmware under QEMU on
+  both architectures, which runs the application and refuses the same image with subsystem 3.
+* **ASQL's requests (2026-10-06).** ط-٤: a valueless `اخرج` in a `لف` that must yield a value is now a type error --
+  it used to pass and the function returned whatever was in the register (stage 0 too). ط-٣: `@بتات(س)` -- the bits
+  of an `ع٣٢`/`ع٦٤` as `ط٣٢`/`ط٦٤`, with no `على مسؤوليتي`. ط-٥: `==` and `≠` on byte slices (`[]بايت`, `[]ثابت بايت`)
+  compare bytes like `نص`; slices of other types still do not. ط-١: `ملفات.افتح_للتعديل`, `ملف.اقرا_عند`,
+  `اكتب_عند` and `ثبّت` on every host (`pread`/`pwrite`/`fsync`; `OVERLAPPED` and `FlushFileBuffers`;
+  `fd_pread`/`fd_pwrite`/`fd_sync`; file-server calls 12/13 on Owais) -- run on Mac, Linux x64 and WASI (node:wasi);
+  **Windows is built only** (both machines were off). ط-٢ (interpolation as a `نص` argument) was not done: the spec
+  (04 §12) says interpolation never allocates, so that is a language decision.
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a
