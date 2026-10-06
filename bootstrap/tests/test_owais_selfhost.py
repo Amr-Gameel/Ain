@@ -151,5 +151,107 @@ class OwaisSelfHost(unittest.TestCase):
             self.assertNotIn("عين على عويس: الكومة وصلت".encode("utf-8"), handle.read())
 
 
+DEBUG_PROGRAM = """دالة اجمع(أول: ص٦٤، تاني: ص٦٤): ص٦٤ {
+    خلي مجموعهم = أول + تاني
+    رجّع مجموعهم * ٢
+}
+
+دالة ابدأ() {
+    خلي ناتج = اجمع(٢، ٥)
+    اطبع("{ناتج}")
+}
+"""
+
+
+def elf_sections(data: bytes) -> dict[str, bytes]:
+    """قارئ ELF64 صغير مكتوب من الوصف: اسم كل قسم وبايتاته."""
+    assert data[:4] == b"\x7fELF" and data[4] == 2 and data[5] == 1
+    shoff = struct.unpack_from("<Q", data, 0x28)[0]
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x3A)
+    headers = []
+    for index in range(shnum):
+        name, kind, _flags, _addr, offset, size = struct.unpack_from("<IIQQQQ", data, shoff + index * shentsize)
+        headers.append((name, kind, offset, size))
+    names = data[headers[shstrndx][2]: headers[shstrndx][2] + headers[shstrndx][3]]
+    out = {}
+    for name, _kind, offset, size in headers[1:]:
+        text = names[name: names.index(b"\0", name)].decode("ascii")
+        out[text] = data[offset: offset + size]
+    return out
+
+
+class OwaisDebugInfo(OwaisSelfHost):
+    """ق-٤٢: ``--معلومات_تصحيح`` مع ``--هدف عويس-arm64`` — ``DWARF`` في ملف جنب الصورة.
+
+    صورة عويس مالهاش أقسام مش بتتحمّل، فالصورة بتفضل **زي ما هي بالبايت** والمعلومات في ``<الناتج>.dwarf``:
+    ملف ELF64 فيه الأقسام الأربعة بس. قبل كده الراية كانت بتترفض على الهدف ده، ومصحّح عويس ما كانش عنده
+    نهايات الدوال ولا أماكن المتغيرات. الحَكَم: قارئ ELF هنا، و``llvm-dwarfdump --verify`` لو موجود.
+    """
+
+    test_the_compiler_builds_for_owais_with_the_overlay = None  # type: ignore[assignment]
+    test_without_the_overlay_the_platform_is_refused = None  # type: ignore[assignment]
+    test_the_heap_is_on_the_0_4_map = None  # type: ignore[assignment]
+
+    def build_pair(self) -> tuple[bytes, bytes, str]:
+        assert self._tmp
+        source = os.path.join(self._tmp.name, "تصحيح.عين")
+        with open(source, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(DEBUG_PROGRAM)
+        plain = os.path.join(self._tmp.name, "بلا.صورة")
+        debug = os.path.join(self._tmp.name, "مع.صورة")
+        for out, extra in ((plain, ()), (debug, ("--معلومات_تصحيح",))):
+            done = self.run_compiler("ابني", source, "--مكتبة", LIBRARY, "--هدف", "عويس-arm64",
+                                     "--جدول_التموضع", *extra, "--ناتج", out)
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:4000])
+        self.assertFalse(os.path.exists(plain + ".dwarf"), "من غير الراية مفيش ملف جنبي")
+        with open(plain, "rb") as a, open(debug, "rb") as b:
+            return a.read(), b.read(), debug + ".dwarf"
+
+    def test_the_image_is_untouched_and_the_side_file_is_elf(self) -> None:
+        plain, debug, side = self.build_pair()
+        self.assertEqual(plain, debug, "الراية غيّرت الصورة نفسها")
+        with open(side, "rb") as handle:
+            data = handle.read()
+        self.assertEqual(struct.unpack_from("<HH", data, 0x10), (2, 183), "ET_EXEC و EM_AARCH64")
+        sections = elf_sections(data)
+        for name in (".debug_abbrev", ".debug_info", ".debug_line"):
+            self.assertGreater(len(sections.get(name, b"")), 0, name)
+        # `DWARF` ٤، وحجم العنوان ٨.
+        _length, version, _abbrev, address_size = struct.unpack_from("<IHIB", sections[".debug_info"], 0)
+        self.assertEqual((version, address_size), (4, 8))
+        # أسامي الدالتين والمتغير والمعامل موجودة بالبايت زي ما اتكتبت.
+        for name in ("اجمع", "ابدا", "مجموعهم", "تاني"):
+            self.assertIn(name.encode("utf-8"), sections[".debug_info"], name)
+
+    def test_llvm_reads_functions_variables_and_lines(self) -> None:
+        import shutil
+
+        dump = shutil.which("llvm-dwarfdump") or "/opt/homebrew/opt/llvm/bin/llvm-dwarfdump"
+        if not os.path.isfile(dump):
+            self.skipTest("مفيش llvm-dwarfdump")
+        _image, _same, side = self.build_pair()
+        verify = subprocess.run([dump, "--verify", side], capture_output=True, timeout=120)
+        self.assertEqual(verify.returncode, 0, verify.stdout.decode("utf-8", "replace")[-2000:])
+        text = subprocess.run([dump, "--debug-info", "--debug-line", side], capture_output=True,
+                              timeout=120).stdout.decode("utf-8", "replace")
+        self.assertEqual(text.count("DW_TAG_subprogram"), 2)
+        self.assertEqual(text.count("DW_TAG_formal_parameter"), 2)
+        self.assertGreaterEqual(text.count("DW_OP_breg29"), 4)
+        # كل دالة ليها بداية ونهاية جوّه مدى الصورة (`0x8000_0000` ولحد ٣٢ ميجا — الأقسام في الذاكرة
+        # صفحات، فحجم الملف مش الحد)، والنهاية بعد البداية.
+        import re
+
+        lows = [int(x, 16) for x in re.findall(r"DW_AT_low_pc\s+\(0x([0-9a-f]+)\)", text)][1:]
+        highs = [int(x, 16) for x in re.findall(r"DW_AT_high_pc\s+\(0x([0-9a-f]+)\)", text)]
+        self.assertEqual(len(lows), 2)
+        self.assertEqual(len(highs), 2)
+        for low, high in zip(lows, highs):
+            self.assertTrue(0x8000_0000 <= low < high <= 0x8200_0000, (hex(low), hex(high)))
+        # السطور: سطر تعريف «اجمع» (١) وسطر الرجوع (٣) ليهم صفوف.
+        rows = re.findall(r"^0x[0-9a-f]+\s+(\d+)\s", text, re.M)
+        self.assertIn("1", rows)
+        self.assertIn("3", rows)
+
+
 if __name__ == "__main__":
     unittest.main()
