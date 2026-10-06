@@ -441,6 +441,7 @@ class WordScanWithTheMmuOff(unittest.TestCase):
 
 
 X64_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "02_x64_مقاطعات_وخيط.عين")
+X64_ROUTINES = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "09_x64_روتينات_البايتات.عين")
 REQUESTS_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "03_طلبات_النواة.عين")
 
 
@@ -804,46 +805,22 @@ class RelocationTable(unittest.TestCase):
         self.assertIn("خلص", self._moved)
         self.assertNotIn("مش في الجدول", self._moved)
 
-    def test_x64_gets_the_same_table_from_the_same_linker(self) -> None:
-        """Parity: the table is written by the shared linker, and the x64 backend records the same fixups.
+    def test_x64_multiboot_image_refuses_the_table_by_name(self) -> None:
+        """A multiboot header needs 32-bit absolute addresses (``.long الترويسة``), and the table's words are
+        64-bit: since ق-٣٥ the linker refuses that pair by name instead of writing a table that misses them.
 
-        Also the reason the count sits at byte 8 and not byte 0: a multiboot image carries its magic,
-        flags and checksum in a header QEMU hunts for, and this asserts the image still boots after the
-        table was appended -- the header lives in a page-aligned section, well past byte 16.
+        This test used to assert that the x64 kernel boots with the table appended.  It had been failing since
+        the refusal landed, unseen: the Mac gate runs without QEMU on its PATH, so the whole class was skipped.
         """
-        qemu = find_qemu()
-        assert qemu is not None and self._tmp is not None
-        x64 = os.path.join(os.path.dirname(qemu), "qemu-system-x86_64.exe")
-        if not os.path.isfile(x64):
-            x64 = shutil.which("qemu-system-x86_64") or ""
-            if not x64:
-                self.skipTest("مفيش qemu-system-x86_64")
+        assert self._tmp is not None
         exe = os.environ.get("AIN") or os.path.join(self._tmp.name, "عين١.exe")
-        # ‏`qemu-system-x86_64` على ويندوز مش بيفتح مسار فيه حروف عربي (بخلاف `aarch64`
-        # اللي في نفس البناية) — فالاسم هنا لاتيني بالقصد.
         image = os.path.join(self._tmp.name, "x64-reloc.bin")
         done = subprocess.run(
             [exe, "ابني", X64_KERNEL, "--مكتبة", LIBRARY, "--هدف", "x64", "--من_غير_نظام",
              "--خام", "--أساس_الصورة", str(X64_LOAD), "--ناتج", image, "--جدول_التموضع"],
             capture_output=True, timeout=BUILD_TIMEOUT)
-        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
-        with open(image, "rb") as handle:
-            blob = handle.read()
-        count, offset = struct.unpack_from("<II", blob, 8)
-        self.assertGreater(count, 0)
-        self.assertEqual(offset + count * 4, len(blob))
-        for rva in struct.unpack_from("<%dI" % count, blob, offset):
-            word = struct.unpack_from("<Q", blob, rva)[0]
-            self.assertTrue(X64_LOAD <= word < X64_LOAD + len(blob),
-                            f"الكلمة عند {rva:#x} مش عنوان في الصورة: {word:#x}")
-        argv = [x64, "-kernel", image, "-serial", "stdio", "-display", "none", "-monitor", "none",
-                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-no-reboot"]
-        try:
-            ran = subprocess.run(argv, capture_output=True, timeout=BOOT_SECONDS)
-            text = ran.stdout.decode("utf-8", "replace")
-        except subprocess.TimeoutExpired as expired:
-            text = (expired.stdout or b"").decode("utf-8", "replace")
-        self.assertIn("خلص", text, text[-1500:])
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("عنوان مطلق ٣٢ بت", done.stderr.decode("utf-8", "replace"))
 
     def test_without_the_flag_there_is_no_table_and_no_move(self) -> None:
         """The other half of the oracle, and the image is smaller by exactly the table."""
@@ -966,6 +943,78 @@ class X64KernelBoots(unittest.TestCase):
         there and QEMU would time out instead of printing three ticks.
         """
         self.assertIn("دقّات: 3", self._output)
+
+
+class X64RoutinesKernel(unittest.TestCase):
+    """ق-٣٩ (عويس): روتينات البايتات في صورة x64 من غير نظام لازم تبقى تعليمات x64 وتتطلب لوحدها.
+
+    قبل الإصلاح الصورة دي ما كانتش بتتربط («رمز مش متعرّف: __ain_fmt_int»)، و``__ain_memcpy`` لما كان بيتطلب
+    كان بيطلع من مجمّع A64 (أول كلمة ``927df049``) فأول نداء ``#UD``. الحَكَم هنا المعالج نفسه: النواة بتنسخ
+    وتصفّر وتقارن وتحشي أرقام تحت ``qemu-system-x86_64``، ومجاميعها محسوبة بالإيد؛ وعلى ‎-O0 و‎-O1.
+    """
+
+    EXPECTED = (
+        "النسخ: 1340 1047",
+        "الملا: 385",
+        "انسخ: 200 0550",
+        "قارن: أصغر",
+        "النصوص: تمام",
+        "الحشو: -12345 18446744073709551615 ffffffffffffffff",
+        "خلص",
+    )
+
+    _tmp = None
+    _exe = ""
+    _qemu = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = os.path.join(os.path.dirname(find_qemu() or ""), "qemu-system-x86_64.exe")
+        if not os.path.isfile(qemu):
+            qemu = shutil.which("qemu-system-x86_64") or ""
+        if not find_qemu() or not qemu:
+            raise unittest.SkipTest("مفيش qemu-system-x86_64")
+        cls._qemu = qemu
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-x64-routines-", ignore_cleanup_errors=True)
+        cls._exe = os.environ.get("AIN") or ""
+        if not cls._exe:
+            cls._exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, cls._exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def boot(self, name: str, *flags: str) -> tuple[int | None, str]:
+        assert self._tmp
+        image = os.path.join(self._tmp.name, name)
+        done = subprocess.run(
+            [self._exe, "ابني", X64_ROUTINES, "--مكتبة", LIBRARY, "--هدف", "x64", "--من_غير_نظام", "--خام",
+             "--أساس_الصورة", hex(X64_LOAD), *flags, "--ناتج", image],
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+        argv = [self._qemu, "-kernel", image, "-serial", "stdio", "-display", "none", "-monitor", "none",
+                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-no-reboot"]
+        try:
+            ran = subprocess.run(argv, capture_output=True, timeout=30)
+            return ran.returncode, ran.stdout.decode("utf-8", "replace")
+        except subprocess.TimeoutExpired as expired:
+            return None, (expired.stdout or b"").decode("utf-8", "replace")
+
+    def check(self, name: str, *flags: str) -> None:
+        rc, output = self.boot(name, *flags)
+        self.assertEqual(rc, 33, output[-1000:])
+        for line in self.EXPECTED:
+            self.assertIn(line, output)
+
+    def test_the_routines_run_at_o0(self) -> None:
+        self.check("o0.bin")
+
+    def test_the_routines_run_at_o1(self) -> None:
+        self.check("o1.bin", "-O1")
 
 
 if __name__ == "__main__":
