@@ -59,7 +59,9 @@ ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 HOSTS = os.path.join(HERE, "c32")
 BUILD_TIMEOUT = 600.0
-RUN_TIMEOUT = 60.0
+#: بيمسك التعليق، مش بيقيس السرعة: «كسور/فرق_الكسور» على صف armv7 تحت QEMU عدّى ٦٠ ثانية والجهاز محمّل (زي
+#: `test_c_corpus` و`test_native32`) — الحد القديم كان بيحكم على الحِمل.
+RUN_TIMEOUT = 600.0
 
 QEMU_DIR = r"C:\Program Files\qemu"
 ESP_GCC = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Arduino15", "packages", "esp32", "tools",
