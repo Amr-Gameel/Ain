@@ -7,7 +7,7 @@
 * ``llvm-symbolizer`` بيحوّل عنوان كل صف للدالة و«ملف:سطر»، و``lldb`` (من غير ما يشغّل حاجة: ``image lookup -a``)
   بيقول نفس السطر.
 * البايتات المحمّلة زي ما هي بالراية ومن غيرها: التصحيح عمره ما بيغيّر البرنامج.
-* ومع ``--كائن`` أو ``--صيغة عويس`` بيترفض بالاسم (الملف الكائني لسه هيتربط، وعويس ليها جدول سطورها).
+* ومع ``--كائن`` (أقسام بتموضعاتها) أو ``--صيغة عويس`` (ملف جنب الصورة) الحَكَم في ``test_dwarf_owais_rows``.
 """
 
 from __future__ import annotations
@@ -161,15 +161,6 @@ class DwarfRv64(unittest.TestCase):
 
     def test_dwarf_optimised(self) -> None:
         self.check("-O1")
-
-    def test_refusals(self) -> None:
-        for flags in (["--كائن"], ["--صيغة", "عويس"]):
-            with self.subTest(flags=flags):
-                done = self.build("x.o", "--معلومات_تصحيح", *flags)
-                self.assertEqual(1, done.returncode)
-                self.assertIn("خطأ: «--معلومات_تصحيح» على «ريسك٦٤» في صورة ELF بس",
-                              done.stderr.decode("utf-8", "replace"))
-
 
 if __name__ == "__main__":
     unittest.main()
