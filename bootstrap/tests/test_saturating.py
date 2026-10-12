@@ -5,7 +5,7 @@ clamped with a signed 64-bit compare, so ``ط٣٢ *| ط٣٢`` past 2^63 came out
 saturate at all; x64 refused 64-bit saturation; the C backend had the same 2^63 clamp and refused 64-bit.
 Each width gets its extremes and a few middle values, every ordered pair, all three operators; the expected
 line is ``clamp(a op b)`` computed in Python. Paths: arm64 -O0/-O1, x64 -O0/-O1 (the host runs x64 images),
-RV32 and Thumb-2 under QEMU semihosting, and the C backend through clang.
+RV32 and Thumb-2 under QEMU semihosting, wasm32 under node (tree and -O1), and the C backend through clang.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from test_spec_samples import stage0_build  # noqa: E402
 
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
+WASI_HOST = os.path.join(HERE, "c32", "wasi_host.mjs")
 SDK = r"C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\arm64"
 
 TYPES = {"ص٨": (8, True), "ط٨": (8, False), "ص١٦": (16, True), "ط١٦": (16, False),
@@ -114,6 +115,16 @@ class Saturating(unittest.TestCase):
     def test_thumb2(self) -> None:
         elf = self.build("t.elf", "--هدف", "أرم٣٢")
         self.check(self.run_qemu("qemu-system-arm", ["-M", "mps2-an385"], elf))
+
+    @unittest.skipUnless(shutil.which("node"), "مفيش node")
+    def test_wasm(self) -> None:
+        """واسم٣٢ تحت node: الشجرة (من غير ‎-O1) كانت بترفض المشبع ٦٤ بت وضرب ط٣٢ المشبع («واسم: مشبع ٦٤ لسه»)."""
+        for flags in ((), ("-O1",)):
+            with self.subTest(flags=flags):
+                module = self.build("w%d.wasm" % len(flags), "--هدف", "واسم٣٢", *flags)
+                done = subprocess.run(["node", "--no-warnings", WASI_HOST, module], capture_output=True, timeout=120)
+                self.assertEqual((0, b""), (done.returncode, done.stderr))
+                self.check(done.stdout)
 
     @unittest.skipUnless(shutil.which("clang") and os.path.isdir(SDK), "مفيش clang وSDK ويندوز")
     def test_c_backend(self) -> None:
