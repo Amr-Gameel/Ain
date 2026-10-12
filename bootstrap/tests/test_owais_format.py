@@ -12,6 +12,10 @@
 * السطور (ق-٣): مترتّبة، وصفوف الدالة ``اكتب`` بتبدأ عند سطر تعريفها، والكتابة في الكود
   (``خرّب``) عند سطرها بالظبط — ده اللي مصحّح عويس هيقوله لما البرنامج يقع.
 
+ق-٤٥: الصورة اللي مفيهاش ``_start`` مصدَّرة مدخلها كعب المترجم بيطلّعه — نداء لـ«ابدأ» ووراه فخ، من غير
+تجميع في البرنامج. البايتات بتتفك هنا بالإيد من دليل Arm ودليل Intel، وهدف النداء لازم يبقى عنوان «ابدأ» في
+جدول الرموز (:class:`OwaisEntryStub`).
+
 و«و^ت» ما ينفعش تتكسر من المصدر (القسم المسمّى باسمه، والمتغيّر بيروح ``.data``)، فالرفض اتشاف
 بتوسيع الشرط مرة (``مترجم/صيغة_عويس.عين``).
 """
@@ -78,7 +82,8 @@ PROGRAM = """ثابت نداء_اكتب: ط٦٤ = ١
 
 def read(data: bytes) -> dict:
     magic, ver, entry, n, syms, lines = struct.unpack_from("<6Q", data, 0)
-    secs = [struct.unpack_from("<4Q", data, 48 + 32 * i) for i in range(n)]
+    header = 56 if ver == 2 else 48          # النسخة ٢ (ق-٣٥): خانة جدول التموضع بعد السطور
+    secs = [struct.unpack_from("<4Q", data, header + 32 * i) for i in range(n)]
 
     def at(va: int) -> int:
         for off, sva, size, _ in secs:
@@ -199,6 +204,134 @@ class OwaisFormat(unittest.TestCase):
                                "--أساس_الصورة", hex(BASE)], capture_output=True, timeout=300)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("«--صيغة» بتاخد «عويس» أو «uefi»", done.stderr.decode("utf-8", "replace"))
+
+
+#: ق-٤٥: برنامج من غير ``_start`` ومن غير تجميع — «ابدأ» وبس.
+NO_ASM = """حط عداد: ط٦٤ = ٠
+
+دالة زوّد(س: ط٦٤): ط٦٤ {
+    عداد = عداد + س
+    رجّع عداد
+}
+
+دالة ابدأ() {
+    طول ما صح { _ = زوّد(١) }
+}
+"""
+
+#: نفس البرنامج ومعاه ``_start`` بإيده: المصدَّرة هي المدخل، و«ابدأ» دالة زي أي دالة.
+BOTH = NO_ASM + """
+@تصدير @اسم("_start")
+دالة بداية() {
+    طول ما صح {}
+}
+"""
+
+NEITHER = '@تصدير @اسم("حاجة")\nدالة شغّال(): ط٦٤ = ٧\n'
+
+
+class OwaisEntryStub(unittest.TestCase):
+    """ق-٤٥ (عويس): مدخل ``--صيغة عويس`` من غير تجميع في التطبيق."""
+
+    _tmp: tempfile.TemporaryDirectory | None = None
+    _exe: str | None = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-owais-entry-", ignore_cleanup_errors=True)
+        exe = os.path.join(cls._tmp.name, "عين١.exe")
+        ok, text = stage0_build(ENTRY, exe)
+        if not ok:
+            raise AssertionError("مترجم المرحلة ١ مش بيترجم:\n" + text)
+        cls._exe = exe
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def run_build(self, text: str, *flags: str) -> "tuple[int, bytes, str]":
+        assert self._tmp and self._exe
+        src = os.path.join(self._tmp.name, "تطبيق.عين")
+        with open(src, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        out = os.path.join(self._tmp.name, "تطبيق.صورة")
+        if os.path.exists(out):
+            os.remove(out)
+        done = subprocess.run([self._exe, "ابني", src, "--مكتبة", LIBRARY, *flags, "--أساس_الصورة", hex(BASE),
+                               "--ناتج", out], capture_output=True, timeout=300)
+        data = b""
+        if done.returncode == 0:
+            with open(out, "rb") as handle:
+                data = handle.read()
+        return done.returncode, data, done.stderr.decode("utf-8", "replace")
+
+    def image(self, text: str, *flags: str) -> "tuple[bytes, dict, dict]":
+        rc, data, err = self.run_build(text, *flags)
+        self.assertEqual(rc, 0, err)
+        info = read(data)
+        return data, info, dict((n, a) for a, n in info["symbols"])
+
+    def code_at(self, data: bytes, info: dict, va: int, size: int) -> bytes:
+        for off, sva, ssize, perm in info["sections"]:
+            if sva <= va and va + size <= sva + ssize:
+                self.assertTrue(perm & X, "المدخل مش في قسم بيتنفّذ")
+                return data[off + va - sva: off + va - sva + size]
+        self.fail("%#x مش جوّه قسم" % va)
+
+    def test_arm64_entry_calls_the_start_function(self) -> None:
+        for flags in ((), ("-O1",), ("--جدول_التموضع",)):
+            with self.subTest(flags=flags):
+                data, info, sym = self.image(NO_ASM, "--صيغة", "عويس", *flags)
+                entry = info["entry"]
+                self.assertEqual(sym.get("_start"), entry, "الكعب لازم يتسمّى في جدول الرموز")
+                bl, brk = struct.unpack("<2I", self.code_at(data, info, entry, 8))
+                # C6.2.33 BL: ‎100101 imm26؛ الهدف = عنوان التعليمة + imm26 × ٤ (بإشارة).
+                self.assertEqual(bl >> 26, 0b100101, hex(bl))
+                imm = bl & 0x3FF_FFFF
+                if imm & (1 << 25):
+                    imm -= 1 << 26
+                self.assertEqual(entry + imm * 4, sym["ابدا"])
+                # C6.2.40 BRK #0.
+                self.assertEqual(brk, 0xD420_0000)
+
+    def test_x64_entry_calls_the_start_function(self) -> None:
+        for flags in ((), ("-O1",), ("--جدول_التموضع",)):
+            with self.subTest(flags=flags):
+                data, info, sym = self.image(NO_ASM, "--هدف", "x64", "--صيغة", "عويس", *flags)
+                entry = info["entry"]
+                self.assertEqual(sym.get("_start"), entry)
+                code = self.code_at(data, info, entry, 10)
+                # النواة بتدخل بـrsp متحاذي على ١٦ ومن غير عنوان رجوع: ‎sub rsp, 0x20‎ (REX.W 83 /5 ib) منطقة الظل،
+                # و‎call rel32‎ (E8) بيخلّي rsp ≡ ٨ عند الدالة، و‎int3‎ (CC) لو رجعت.
+                self.assertEqual(code[:4], bytes([0x48, 0x83, 0xEC, 0x20]), code.hex())
+                self.assertEqual(code[4], 0xE8, code.hex())
+                rel = struct.unpack_from("<i", code, 5)[0]
+                self.assertEqual(entry + 9 + rel, sym["ابدا"])
+                self.assertEqual(code[9], 0xCC, code.hex())
+
+    def test_an_exported_start_still_wins(self) -> None:
+        for target in ((), ("--هدف", "x64")):
+            with self.subTest(target=target):
+                _, info, sym = self.image(BOTH, *target, "--صيغة", "عويس")
+                self.assertEqual(info["entry"], sym["بداية"])
+                self.assertNotIn("_start", sym)
+                self.assertIn("ابدا", sym)
+
+    def test_no_entry_at_all_is_refused_by_name(self) -> None:
+        for target in ((), ("--هدف", "x64")):
+            with self.subTest(target=target):
+                rc, _, err = self.run_build(NEITHER, *target, "--صيغة", "عويس")
+                self.assertEqual(rc, 1, err)
+                self.assertIn("خطأ: «--صيغة عويس» من غير دالة «ابدأ» ولا «@تصدير @اسم(\"_start\")»", err)
+
+    def test_other_freestanding_images_still_want_start(self) -> None:
+        # الكعب لصورة عويس بس: هناك عقد الدخول معروف. الخام والنواة لسه بيسمّوا بدايتهم بإيدهم.
+        for flags in (("--خام",), ("--من_غير_نظام",), ("--هدف", "x64", "--خام")):
+            with self.subTest(flags=flags):
+                rc, _, err = self.run_build(NO_ASM, *flags)
+                self.assertEqual(rc, 1, err)
+                self.assertIn("خطأ: «--بدون_نظام» من غير «@تصدير @اسم(\"_start\")»", err)
 
 
 if __name__ == "__main__":
