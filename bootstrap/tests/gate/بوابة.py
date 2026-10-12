@@ -207,7 +207,8 @@ def rows32(frozen: str, work: str, row: str, report: Report) -> None:
     def one(item):
         name, entry = item
         base = os.path.join(out, "p" + hashlib.sha1(name.encode()).hexdigest()[:12])
-        ok, _ = build(frozen, entry, base + ".exe", LIB, "--هدف", "arm64", timeout=600)
+        # المرجع بيشتغل على المضيف: على ماك الصف الأصلي بتاعه (صورة ويندوز هناك «Exec format error»).
+        ok, _ = build(frozen, entry, base + ".exe", LIB, *([] if MAC else ["--هدف", "arm64"]), timeout=600)
         if not ok:
             return name, "skip", ""
         ok, err = build(frozen, entry, base + ".elf", LIB, "--هدف", row, "--اطبع_التحسين", timeout=600)
