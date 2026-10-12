@@ -30,9 +30,13 @@ from test_spec_samples import stage0_build  # noqa: E402
 ENTRY = os.path.join(PROJECT, "مترجم", "عين.عين")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 TOOLS = os.path.expandvars(r"%LOCALAPPDATA%\Programs\Swift\Toolchains\6.3.3+Asserts\usr\bin")
-DWARFDUMP = os.path.join(TOOLS, "llvm-dwarfdump.exe")
-SYMBOLIZER = os.path.join(TOOLS, "llvm-symbolizer.exe")
-READELF = os.path.join(TOOLS, "llvm-readelf.exe")
+EXE = ".exe"
+if os.name != "nt":
+    # على ماك: LLVM بتاع Homebrew (الحزمة كانت بتتخطّى كلها هناك من غير ما حد ياخد باله).
+    TOOLS, EXE = "/opt/homebrew/opt/llvm/bin", ""
+DWARFDUMP = os.path.join(TOOLS, "llvm-dwarfdump" + EXE)
+SYMBOLIZER = os.path.join(TOOLS, "llvm-symbolizer" + EXE)
+READELF = os.path.join(TOOLS, "llvm-readelf" + EXE)
 
 SOURCE = """\
 دالة ضعف(ن: ص٦٤): ص٦٤ {
