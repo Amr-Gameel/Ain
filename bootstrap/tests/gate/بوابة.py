@@ -361,8 +361,12 @@ def main() -> int:
         for row in ("ريسك٣٢", "أرم٣٢", "أرم٣٢-م٠"):
             rows32(frozen, work, row, report)
         suite("test_stage1_freestanding", [py, "-m", "unittest", "tests.test_stage1_freestanding"], frozen, report)
-        suite("test_kernel_qemu", [py, "tests/test_kernel_qemu.py"], frozen, report)
-        suite("test_board_qemu", [py, "-m", "unittest", "tests.test_board_qemu"], frozen, report)
+        # الحزمتين دول بيبنوا مترجمهم بالمرحلة صفر (صورة PE) — على ماك بياخدوا المتجمّد زي باقي الحزم.
+        ready = [py, os.path.join(HERE, "بمترجم_جاهز.py")]
+        suite("test_kernel_qemu", ready + ["test_kernel_qemu"] if MAC else [py, "tests/test_kernel_qemu.py"],
+              frozen, report)
+        suite("test_board_qemu", ready + ["test_board_qemu"] if MAC else [py, "-m", "unittest", "tests.test_board_qemu"],
+              frozen, report)
         suite("test_book", [py, "-m", "unittest", "tests.test_book"], frozen, report)
         suite("test_spec_samples", [py, os.path.join(HERE, "بمترجم_جاهز.py"), "test_spec_samples"], frozen, report)
         # الحزم الذهبية للمرحلة ١ (مترجم/اختبارات/…) واستعلام المحرر، بنفس المترجم المتجمّد.
