@@ -547,7 +547,7 @@ A compilation runs under one **target descriptor**: name, machine (`أرم٦٤ �
 
 An `لو`/`والا لو`/`والا` or `شوف` whose condition or scrutinee **folds to a constant derived from a target constant** is a target branch. Both arms are checked under the current descriptor like any code (a type error in the Linux arm is an error in a Windows build); only the selected arm is built. A condition mixing a target constant with a run-time value is an ordinary `لو`. `لو` and `شوف` fold as constant expressions: `ثابت ن: ص٦٤ = شوف هدف.الآلة { هدف.آلة.أرم٦٤ يبقى ٦٤ ؛ _ يبقى ١ }`.
 
-Inside the unselected arm: `@تجميع` text is not assembled, refusals by target are silent, and a function first specialized from there is **tentative** — if no selected code reaches it its body is not built, and `بره` functions only it reaches stay out of the import directory.
+Inside the unselected arm: `@تجميع` text is not assembled and its operands are not judged by the register count or register width of the machine being built (it is written for another machine), refusals by target are silent, and a function first specialized from there is **tentative** — if no selected code reaches it its body is not built, and `بره` functions only it reaches stay out of the import directory.
 
 ### 23.3 Refusal by name
 
