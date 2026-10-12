@@ -228,7 +228,8 @@ class Boards(unittest.TestCase):
         done = self.ain("افحص", path, "--مكتبة", LIBRARY, "--هدف", "سي-أرم٣٢")
         self.assertNotIn("بالبرمجة", done.stderr.decode("utf-8", "replace"))
 
-    def test_a_board_is_32_bit_only(self) -> None:
+    def test_a_board_is_32_bit_or_riscv64(self) -> None:
+        """«ريسك٦٤» بقى ليه لوحات (ق-١٠، ``test_board_rv64.py``)؛ arm64 وx64 لسه لأ."""
         assert self._tmp
         # «أصل» بيتقرا جنب الملف.
         shutil.copy(os.path.join(PROJECT, "مترجم", "أهداف", "من_غير_نظام-arm64.هدف"), self._tmp.name)
@@ -237,7 +238,7 @@ class Boards(unittest.TestCase):
             handle.write('أصل = "من_غير_نظام-arm64"\nفلاش = "0x0 1M"\nرام = "0x40000000 1M"\n')
         done = self.ain("افحص", HELLO, "--مكتبة", LIBRARY, "--هدف", path)
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("اللوحات «أرم٣٢» أو «ريسك٣٢» بس", done.stderr.decode("utf-8", "replace"))
+        self.assertIn("لوحة64.هدف: اللوحات «أرم٣٢» أو «ريسك٣٢» أو «ريسك٦٤» بس\n", done.stderr.decode("utf-8", "replace"))
 
 
 if __name__ == "__main__":
