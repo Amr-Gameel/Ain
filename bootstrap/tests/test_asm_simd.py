@@ -1,7 +1,9 @@
 """ق-٢٢ (عويس): رجيسترات الـSIMD وتوجيه `.كلمة` في المجمّع المضمّن — الكلمات بالبايت زي مجمّع clang.
 
 المجمّع (`مترجم/تجميع.عين`) كان بيعرف `x`/`w` بس. دلوقتي `ldr`/`str`/`ldur`/`stur` بـ`b`/`h`/`s`/`d`/`q`، و`ldp`/`stp`
-بـ`s`/`d`/`q` (إزاحة وقبل وبعد)، و`movi` بالبايت (`8b`/`16b`) وبقناع الـ٦٤ بت (`2d` و`dN`)، و`.كلمة`/`.word`. الحَكَم:
+بـ`s`/`d`/`q` (إزاحة وقبل وبعد)، و`movi` بالبايت (`8b`/`16b`) وبقناع الـ٦٤ بت (`2d` و`dN`)، و`.كلمة`/`.word`. وبعدها
+(باقي الخطة): الوصول بفهرس (`[Xn, Xm{, مدّ #زحف}]`) بالرجيسترات دي، و`movi` بـ`4s`/`2s`/`8h`/`4h` (`lsl` و`msl`)،
+و`hlt`/`extr`/`rev16`/`rev32`/`bfi`/`bfxil`/`csneg` اللي كانوا بيردّوا «لسه ما اتعملتش». الحَكَم:
 دالة عارية جوّاها البلوك ده بس، والكلمات اللي في صورة الماك بتتقارن **كلمة كلمة** بالكلمات اللي clang بيطلّعها لنفس
 النص. والتشغيل الحقيقي (الذاكرة بتتكتب وتتقري بالرجيسترات دي) في `مترجم/اختبارات/تجميع/43_…`.
 """
@@ -64,6 +66,55 @@ movi d3, #0xffffffffffffffff
 movi d4, #0
 .word 0xd503201f
 .word 0x12345678
+ldr q0, [x1, x2]
+str q31, [sp, x3, lsl #4]
+ldr d4, [x5, x6, lsl #3]
+str d7, [x8, w9, uxtw]
+ldr s10, [x11, w12, sxtw #2]
+str s13, [x14, x15, sxtx]
+ldr h16, [x17, x18, lsl #1]
+str h19, [x20, w21, uxtw #1]
+ldr b22, [x23, x24]
+str b25, [x26, w27, sxtw]
+ldr q28, [x29, w30, uxtw #4]
+movi v0.4s, #0x5a
+movi v1.2s, #255
+movi v2.4s, #1, lsl #8
+movi v3.4s, #0x80, lsl #16
+movi v4.2s, #7, lsl #24
+movi v5.4s, #0, lsl #0
+movi v6.4s, #0x12, msl #8
+movi v7.2s, #0xff, msl #16
+movi v8.8h, #0xa5
+movi v9.4h, #1
+movi v10.8h, #0xff, lsl #8
+movi v31.4h, #0, lsl #0
+hlt #0
+hlt #0xf000
+hlt #65535
+extr x0, x1, x2, #8
+extr w3, w4, w5, #31
+extr x30, x29, x28, #63
+extr w6, w7, w8, #0
+rev16 x0, x1
+rev16 w2, w3
+rev32 x4, x5
+rev32 x30, x29
+bfi x0, x1, #4, #8
+bfi w2, w3, #0, #32
+bfi x4, x5, #63, #1
+bfi w6, w7, #31, #1
+bfi x8, x9, #0, #64
+bfi x10, x11, #17, #30
+bfxil x0, x1, #4, #8
+bfxil w2, w3, #0, #32
+bfxil x4, x5, #63, #1
+bfxil w6, w7, #5, #20
+bfxil x8, x9, #0, #64
+csneg x0, x1, x2, eq
+csneg w3, w4, w5, lt
+csneg x30, x29, x28, hi
+csneg w6, w7, w7, ge
 """
 #: `.كلمة` بالاسم العربي هي هي `.word`.
 ARABIC = LINES.replace(".word", ".كلمة")
