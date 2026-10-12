@@ -62,6 +62,29 @@ BOARDS = os.path.join(PROJECT, "مترجم", "اختبارات", "لوحات")
 HELLO = os.path.join(BOARDS, "أهلا.عين")
 DATA = os.path.join(BOARDS, "بيانات.عين")
 INTERRUPTS = os.path.join(BOARDS, "مقاطعات.عين")
+PRINT_HOOK = os.path.join(BOARDS, "خطاف_الطباعة.عين")
+
+#: ``نظام.عند_الطباعة`` on RV32 (``sifive_e`` prints through semihosting, so the hook has no second device
+#: to write to): the hook only counts what it is handed, and the exit code carries the counts out.
+HOOK_COUNTS = """\
+هات نظام
+
+حط خرج: ص٣٢ = ٠
+حط أخطاء: ص٣٢ = ٠
+
+دالة عدّاد(قناة: ط٣٢، بايتات: []ثابت بايت) {
+    لو قناة == ١ { خرج += بايتات.طول زي ص٣٢ }
+    لو قناة == ٢ { أخطاء += بايتات.طول زي ص٣٢ }
+}
+
+دالة ابدأ() {
+    اطبع("قبل")
+    نظام.عند_الطباعة(عدّاد)
+    اطبع("بعد {٤٠ + ٢}")
+    اطبع_خطأ("خطأ")
+    نظام.اطلع(خرج + ١٠ * أخطاء)
+}
+"""
 TIMEOUT = 60.0
 
 #: board -> (compiler kind, C flags, QEMU binary, machine, output on serial?)
@@ -166,6 +189,45 @@ class Boards(unittest.TestCase):
                            else self.build_board(INTERRUPTS, board, stem))
                     rc, out = self.run_board(elf, board)
                     self.assertEqual((rc, out), (0, "الذرّي تمام\nالممنوع تمام\n"))
+
+    def test_the_print_hook_takes_over_the_output(self) -> None:
+        """``نظام.عند_الطباعة``: before it is installed the descriptor's device prints; after it every
+        byte of ``اطبع``/``اطبع_خطأ`` and the trap line goes to the hook with its channel."""
+        for native in (False, True):
+            with self.subTest(native=native):
+                stem = "native_hook" if native else "hook"
+                elf = (self.build_native(PRINT_HOOK, "lm3s6965evb", stem) if native
+                       else self.build_board(PRINT_HOOK, "lm3s6965evb", stem))
+                rc, out = self.run_board(elf, "lm3s6965evb")
+                lines = out.splitlines()
+                self.assertEqual(lines[:3], ["قبل الخطّاف", "بعد الخطّاف 42|1", "على الأخطاء|2"], out)
+                self.assertEqual(len(lines), 4, out)
+                self.assertTrue(lines[3].endswith("خطاف_الطباعة.عين:35:12: فهرس بره المدى|2"), out)
+                self.assertEqual(rc, 3, out)
+
+    def test_the_print_hook_on_riscv(self) -> None:
+        """The same hook on RV32: "بعد 42\\n" is 10 bytes on channel 1 and "خطأ\\n" 7 on channel 2, and
+        nothing after the hook is installed reaches the semihosting console."""
+        assert self._tmp
+        path = os.path.join(self._tmp.name, "خطاف_عدّاد.عين")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(HOOK_COUNTS)
+        rc, out = self.run_board(self.build_native(path, "sifive_e", "native_hook_rv"), "sifive_e")
+        self.assertEqual((rc, out), (10 + 10 * 7, "قبل\n"))
+
+    def test_the_print_hook_is_refused_where_there_is_an_os(self) -> None:
+        """A hosted target prints through its OS: the hook is a build error naming itself, not a silent no-op."""
+        assert self._tmp
+        path = os.path.join(self._tmp.name, "خطاف_مستضاف.عين")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(HOOK_COUNTS)
+        for target in ("ماك-arm64", "لينكس-arm64", "لينكس-x64", "arm64", "x64"):
+            with self.subTest(target):
+                done = self.ain("ابني", path, "--مكتبة", LIBRARY, "--هدف", target,
+                                "--ناتج", os.path.join(self._tmp.name, "مستضاف.out"))
+                self.assertEqual(done.returncode, 1)
+                self.assertEqual(done.stderr.decode("utf-8", "replace").strip(),
+                                 "خطأ: «نظام.عند_الطباعة» في البناء من غير نظام بس")
 
     def test_data_is_loaded_in_flash_and_copied_to_ram(self) -> None:
         for native in (False, True):

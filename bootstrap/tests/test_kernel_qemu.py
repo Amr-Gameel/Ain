@@ -516,6 +516,79 @@ class KernelRequests(unittest.TestCase):
         self.assertIn("خلص", self._output)
 
 
+PRINT_HOOK_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "10_خطاف_الطباعة.عين")
+
+
+class PrintHook(unittest.TestCase):
+    """``نظام.عند_الطباعة`` in a kernel with no board descriptor, on ``qemu-system-aarch64``.
+
+    Without the hook ``اطبع`` is a compile error on this row (no output device). A program that installs
+    one gets ``__ain_write`` as a call into it: bytes printed before the installation are dropped, the
+    channel arrives with the bytes, and the trap writes its ``file:line:col: reason`` line through the same
+    hook before the halt hook runs.
+    """
+
+    _tmp: "tempfile.TemporaryDirectory | None" = None
+    _exe = ""
+    _qemu = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        cls._qemu = qemu
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-print-hook-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        cls._exe = exe
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def boot(self, name: str, extra: "list[str]") -> "list[str]":
+        assert self._tmp
+        image = os.path.join(self._tmp.name, name + ".bin")
+        done = subprocess.run(
+            [self._exe, "ابني", PRINT_HOOK_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)] + extra,
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+        argv = [self._qemu, "-machine", "virt", "-cpu", "cortex-a72", "-nographic", "-kernel", image]
+        try:
+            raw = subprocess.run(argv, capture_output=True, stdin=subprocess.DEVNULL, timeout=6.0).stdout
+        except subprocess.TimeoutExpired as expired:
+            raw = expired.stdout or b""
+        return raw.decode("utf-8", "replace").replace("\r\n", "\n").splitlines()
+
+    def test_printing_and_the_trap_line_go_through_the_hook(self) -> None:
+        lines = self.boot("خطاف", [])
+        self.assertEqual(len(lines), 4, lines)
+        self.assertEqual(lines[:2], ["أهلا من النواة 42", "!على الأخطاء!"])
+        self.assertTrue(lines[2].startswith("!") and lines[2].endswith("10_خطاف_الطباعة.عين:58:10: فهرس بره المدى!"),
+                        lines)
+        self.assertEqual(lines[3], "الخطّاف خد الرسالة")
+
+    def test_without_the_hook_printing_is_still_a_compile_error(self) -> None:
+        """The same row without ``نظام.عند_الطباعة``: exactly the diagnostic it always was."""
+        assert self._tmp
+        path = os.path.join(self._tmp.name, "من_غير_خطاف.عين")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('@تصدير @اسم("_start")\nدالة بداية() {\n    اطبع("أهلا")\n}\n')
+        done = subprocess.run(
+            [self._exe, "ابني", path, "--مكتبة", LIBRARY, "--ناتج", os.path.join(self._tmp.name, "لا.bin"),
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("خطأ: «اطبع» مش موجودة في البناء من غير نظام تحتك (من_غير_نظام-arm64)",
+                      done.stderr.decode("utf-8", "replace"))
+
+
 GUARD_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "04_حارس_المكدس.عين")
 
 

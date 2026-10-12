@@ -935,6 +935,16 @@
             ده.المخرج.ضيف("void ain_host_exit(int32_t);\n")
             ده.المخرج.ضيف("void* ain_host_alloc(uintptr_t);\n")
             ده.المخرج.ضيف("static void ExitProcess(uint32_t c) {{ ain_host_exit((int32_t)c); for (;;) {{}} }}\n")
+            // `نظام.عند_الطباعة` موصولة: كل كتابة — من `اطبع` ومن المكتبة — بتسأل الخطّاف الأول
+            // (`دالة(ط٣٢، []ثابت بايت)`: القناة وعنوان الشريحة)، وقبل ما يتركّب بتكمّل على خطّاف المضيف.
+            لو ده.فيه_خطاف_طباعة() {
+                ده.المخرج.ضيف("static void (*ain_write_hook)(uint32_t, unsigned char*);\n")
+                ده.المخرج.ضيف("static void ain_hooked_write(int32_t fd, const unsigned char* p, int32_t n) {{\n")
+                ده.المخرج.ضيف("    if (ain_write_hook) {{ uintptr_t s[2] = {{ (uintptr_t)p, (uintptr_t)(uint32_t)n }}; ")
+                ده.المخرج.ضيف("ain_write_hook((uint32_t)fd, (unsigned char*)s); return; }}\n")
+                ده.المخرج.ضيف("    ain_host_write(fd, p, n);\n}}\n")
+                ده.المخرج.ضيف("#define ain_host_write ain_hooked_write\n")
+            }
             ده.المخرج.ضيف("static void ain_write(int64_t m, const unsigned char* p, int64_t n) {{\n")
             ده.المخرج.ضيف("    if (n > 0) ain_host_write(m == 2 ? 2 : 1, p, (int32_t)n);\n")
             ده.المخرج.ضيف("}}\n\n")
@@ -3371,6 +3381,18 @@
     /// (`رياضيات.عين`) — الجذر المقرّب صح بالبرمجيات.
     ///
     /// **المعاملات `a0`/`a1`/`a2`** زي ما `اطلّع_التوقيع` بتسمّيها.
+    /// البرنامج بيركّب خطّاف خرج (`نظام.عند_الطباعة` موصولة) على صف من غير نظام؟
+    دالة فيه_خطاف_طباعة(&ده): منطقي {
+        لو مش ده.معدن { رجّع غلط }
+        حط ي: مقاس = ٠
+        طول ما ي < ده.البرنامج.الدوال.طول {
+            خلي د_ = ده.البرنامج.الدوال[ي]
+            لو د_.مدمجة و مش د_.مش_موصولة و د_.الاسم == "ركب_خطاف_الطباعة_خام" { رجّع صح }
+            ي += ١
+        }
+        رجّع غلط
+    }
+
     دالة اطلّع_مدمجة(&ده، ي: مقاس) {
         خلي اسمها = ده.البرنامج.الدوال[ي].الاسم
         لو اسمها == "انسخ" {
@@ -3467,6 +3489,11 @@
             ده.استعمل_عشري = صح
             ده.اطلّع_التوقيع(ي)
             ده.المخرج.ضيف(" {{ return ain_bd(ain_sqrt_bits(ain_db(a0))); }}\n\n")
+            رجّع
+        }
+        لو اسمها == "ركب_خطاف_الطباعة_خام" و ده.معدن {
+            ده.اطلّع_التوقيع(ي)
+            ده.المخرج.ضيف(" {{ ain_write_hook = (void (*)(uint32_t, unsigned char*))(uintptr_t)a0; }}\n\n")
             رجّع
         }
         ده.مسو.فضّي()
@@ -6804,6 +6831,7 @@
             ده.المخرج.ضيف("__asm__(\".text\\n.option push\\n.option norvc\\n.balign 4\\n.globl ain_semihost\\nain_semihost:\\n slli zero, zero, 0x1f\\n ebreak\\n srai zero, zero, 7\\n ret\\n.option pop\\n\");\n")
         }
         // الخرج.
+        لو ده.فيه_خطاف_طباعة() { ده.المخرج.ضيف("#undef ain_host_write\n") }
         ده.المخرج.ضيف("void ain_host_write(int32_t fd, const unsigned char* p, int32_t n) {{\n")
         لو جهاز == "semihosting" {
             ده.المخرج.ضيف("    static int32_t h[3] = {{ -1, -1, -1 }};\n")
