@@ -451,6 +451,60 @@ class Stage1Library(unittest.TestCase):
             got = done.stdout.decode("utf-8").split("\n")[:-1]
             self.assertEqual(got, want, repr(data[:60]))
 
+    # ───────────────────────── واسي: المجلدات والوقت ─────────────────────────
+
+    def directory_and_time(self, *run: str) -> None:
+        """``مقارنة/مجلد_ووقت`` under one WASI host (or natively when ``run`` is empty) against Python."""
+        workdir = self.path("dirs_%d" % len(run))
+        inner = os.path.join(workdir, "دليل", "جوه")
+        os.makedirs(inner, exist_ok=True)
+        for name in ("ب.txt", "أ.txt", "z", "Z", "فاضي.d"):
+            open(os.path.join(workdir, "دليل", name), "w").close()
+        for link, target in (("رابط_مجلد", "جوه"), ("رابط_ملف", "أ.txt")):
+            if not os.path.lexists(os.path.join(workdir, "دليل", link)):
+                os.symlink(target, os.path.join(workdir, "دليل", link))
+        # ٣٠٠ اسم طويل: أكتر من مخزن `fd_readdir` بتاع المكتبة (٢٠٤٨ بايت) بكتير، فالكوكي بيتجرّب.
+        for index in range(300):
+            open(os.path.join(inner, "ملف_طويل_الاسم_عشان_المخزن_يتملى_%d.txt" % index), "w").close()
+        out = os.path.join(workdir, "prog.wasm" if run else "prog.exe")
+        ok, err = self.build(os.path.join(SUITE, "مقارنة", "مجلد_ووقت.عين"), out, *(("--هدف", "واسم٣٢") if run else ()))
+        self.assertTrue(ok, err[:2000])
+        before = __import__("time").time()
+        done = subprocess.run([*run, out], capture_output=True, timeout=RUN_TIMEOUT, cwd=workdir)
+        after = __import__("time").time()
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:1000])
+        got = normalize(done.stdout.decode("utf-8", "replace"))
+        want = []
+        for relative in ("دليل", "دليل/جوه"):
+            folder = os.path.join(workdir, *relative.split("/"))
+            names = sorted(os.listdir(folder), key=lambda name: name.encode("utf-8"))
+            want += ["%s %s" % ("م" if os.path.isdir(os.path.join(folder, name)) else "ف", name) for name in names]
+            want.append("%s: %d" % (relative, len(names)))
+        want.append("مش_موجود: الملف مش موجود")
+        self.assertEqual(got[:len(want)], want)
+        slept, unix, year = got[len(want):]
+        nanos = int(slept.split()[1])
+        self.assertGreaterEqual(nanos, 50_000_000, "النوم رجع بدري")
+        self.assertLess(nanos, 5_000_000_000)
+        self.assertTrue(before - 2 <= int(unix.split()[1]) <= after + 2, unix)
+        self.assertEqual(year, "سنة %d" % __import__("time").gmtime().tm_year)
+
+    def test_directory_listing_and_time_on_the_host(self) -> None:
+        if not can_run():
+            self.skipTest("البرامج المبنية مش بتشتغل على المضيف ده")
+        self.directory_and_time()
+
+    def test_directory_listing_and_time_under_the_wasi_shim(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("مفيش node")
+        self.directory_and_time("node", "--no-warnings", WASI_HOST)
+
+    def test_directory_listing_and_time_under_node_wasi(self) -> None:
+        """The same under node's own ``node:wasi`` (uvwasi) -- a host this project did not write."""
+        if not shutil.which("node") or sys.platform == "win32":
+            self.skipTest("node:wasi: `fd_readdir` مش متعملة على ويندوز")
+        self.directory_and_time("node", "--no-warnings", os.path.join(HERE, "c32", "wasi_node.mjs"))
+
 
 if __name__ == "__main__":
     unittest.main()

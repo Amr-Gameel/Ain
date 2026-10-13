@@ -224,6 +224,27 @@ const wasi = {
     dv().setBigUint64(timePtr, ns, true);
     return E.SUCCESS;
   },
+  // `وقت.نام_لحد` على واسي: اشتراك ساعة واحد (٤٨ بايت)، والموعد مطلق لو الراية ١ وإلا مدة. النوم بـ`Atomics.wait`.
+  poll_oneoff(inPtr, outPtr, n, neventsPtr) {
+    const view = dv();
+    let written = 0;
+    for (let i = 0; i < n; i++) {
+      const sub = inPtr + 48 * i;
+      if (view.getUint8(sub + 8) !== 0) return E.INVAL;
+      const id = view.getUint32(sub + 16, true);
+      const timeout = view.getBigUint64(sub + 24, true);
+      const absolute = (view.getUint16(sub + 40, true) & 1) !== 0;
+      const now = id === 0 ? BigInt(Date.now()) * 1000000n : process.hrtime.bigint();
+      const wait = absolute ? timeout - now : timeout;
+      if (wait > 0n) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(wait) / 1e6);
+      const ev = outPtr + 32 * written;
+      for (let b = 0; b < 32; b++) dv().setUint8(ev + b, 0);
+      dv().setBigUint64(ev, view.getBigUint64(sub, true), true);
+      written += 1;
+    }
+    dv().setUint32(neventsPtr, written, true);
+    return E.SUCCESS;
+  },
   proc_exit(code) { throw new Exit(code); },
 };
 
