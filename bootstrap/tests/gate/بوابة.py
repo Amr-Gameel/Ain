@@ -335,6 +335,7 @@ GOLDEN_SUITES = (
     "test_stage1_runtime", "test_stage1_ir_corpus",
     "test_slice_equality",
     "test_atomic_ordering_twins",
+    "test_native_rv64",
 )
 
 
