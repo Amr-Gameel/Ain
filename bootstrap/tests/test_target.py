@@ -843,6 +843,73 @@ class Surfaces(_Compiler):
         self.assertEqual(rc, 1, err)
         self.assertIn("بديلي", err)
 
+    #: عنصر سطح عام (كان «عنصر السطح ما ينفعش يبقى دالة عامة لسه»): بيتنادى من البديل المختار، وM-4 بتطابق
+    #: الأنواع العامة بالموضع والحدود والتوقيع بالحرف.
+    GENERIC_SURFACE = ("@على(_) هات بديلي\n\n"
+                       "عام دالة أكبر[ت: مقارن](أ: ت، ب: ت): ت\n"
+                       "عام دالة أول[ت](ش: []ثابت ت): ت\n")
+    GENERIC_MAIN = ('هات مضيفي\n'
+                    'دالة ابدأ() {\n'
+                    '    خلي أسامي: [٢]نص = ["أ"، "ب"]\n'
+                    '    اطبع("{مضيفي.أكبر[ص٦٤](٣، ٧)} {مضيفي.أكبر(٢٫٥، ١٫٥)} {مضيفي.أول(أسامي[..])}")\n'
+                    '}\n')
+
+    def test_a_generic_surface_element_calls_the_alternative(self) -> None:
+        host = "ماك-arm64" if sys.platform == "darwin" else "arm64"
+        main = self._package("سطح_عام", {
+            "main": self.GENERIC_MAIN,
+            "مضيفي": self.GENERIC_SURFACE,
+            # أسامي الأنواع العامة في البديل مش لازم تبقى هي هي: المطابقة بالموضع.
+            "بديلي": "عام دالة أكبر[س: مقارن](أ: س، ب: س): س {\n    لو أ > ب { رجّع أ }\n    رجّع ب\n}\n"
+                     "عام دالة أول[ع](ش: []ثابت ع): ع = ش[٠]\n"})
+        rc, err = self._build(main, host)
+        self.assertEqual((rc, err), (0, ""))
+        done = subprocess.run([os.path.join(os.path.dirname(main), "out")], capture_output=True, timeout=60)
+        self.assertEqual((done.returncode, done.stdout.decode("utf-8")), (0, "7 2.5 أ\n"))
+
+    def test_a_generic_surface_element_must_match_every_alternative(self) -> None:
+        good = ("عام دالة أكبر[ت: مقارن](أ: ت، ب: ت): ت {\n    لو أ > ب { رجّع أ }\n    رجّع ب\n}\n"
+                "عام دالة أول[ت](ش: []ثابت ت): ت = ش[٠]\n")
+        cases = [
+            ("مش_عامة", good.replace("أول[ت](ش: []ثابت ت): ت = ش[٠]", "أول(ش: []ثابت ص٦٤): ص٦٤ = ش[٠]"),
+             "«أول» في «بديل_ويندوز» مش زي تصريحها في السطح «مضيفي»: في السطح دالة عامة، وفي البديل لأ"),
+            ("عدد", good.replace("أول[ت](", "أول[ت، غ]("),
+             "«أول» في «بديل_ويندوز» مش زي تصريحها في السطح «مضيفي»: عدد الأنواع العامة مختلف"),
+            ("حد", good.replace("أكبر[ت: مقارن]", "أكبر[ت: متساوي]").replace("لو أ > ب { رجّع أ }", "لو أ == ب { رجّع أ }"),
+             "«أكبر» في «بديل_ويندوز» مش زي تصريحها في السطح «مضيفي»: حدود الأنواع العامة مختلفة"),
+            ("حد_ناقص", good.replace("أول[ت](", "أول[ت: مقارن]("),
+             "«أول» في «بديل_ويندوز» مش زي تصريحها في السطح «مضيفي»: حدود الأنواع العامة مختلفة"),
+            ("نوع", good.replace("أول[ت](ش: []ثابت ت)", "أول[ت](ش: []ت)"),
+             "«أول» في «بديل_ويندوز» مش زي تصريحها في السطح «مضيفي»: "
+             "النوع في السطح «دالة([]ثابت #ت):#ت» وفي البديل «دالة([]#ت):#ت»"),
+        ]
+        for name, windows, message in cases:
+            with self.subTest(name):
+                # البناء للينكس: البديل المختار سليم، والغلط في بديل ويندوز اللي مش مختار — M-4 بتفحصه برضه.
+                main = self._package("سطح_عام_" + name, {
+                    "main": self.GENERIC_MAIN,
+                    "مضيفي": self.GENERIC_SURFACE.replace("@على(_) هات بديلي", "@على(لينكس) هات بديل_لينكس\n"
+                                                           "@على(ويندوز) هات بديل_ويندوز"),
+                    "بديل_لينكس": good,
+                    "بديل_ويندوز": windows})
+                rc, err = self._build(main, "لينكس-arm64")
+                self.assertEqual(rc, 1, err)
+                errors = [line.split(": خطأ: ", 1)[1] for line in err.splitlines() if ": خطأ: " in line]
+                self.assertEqual(errors, [message])
+
+    def test_a_generic_surface_element_without_an_alternative_refuses_by_target(self) -> None:
+        main = self._package("سطح_عام_من_غير_بديل", {
+            "main": self.GENERIC_MAIN,
+            "مضيفي": self.GENERIC_SURFACE.replace("@على(_)", "@على(ويندوز)"),
+            "بديلي": "عام دالة أكبر[ت: مقارن](أ: ت، ب: ت): ت {\n    لو أ > ب { رجّع أ }\n    رجّع ب\n}\n"
+                     "عام دالة أول[ت](ش: []ثابت ت): ت = ش[٠]\n"})
+        rc, err = self._build(main, "لينكس-arm64")
+        self.assertEqual(rc, 1, err)
+        errors = [line.split(": خطأ: ", 1)[1] for line in err.splitlines() if ": خطأ: " in line]
+        self.assertEqual(errors, ["«اكبر» مش متاحة على الهدف ده (لينكس-arm64): السطح «مضيفي» مالوش بديل عليه"] * 2 +
+                         ["«اول» مش متاحة على الهدف ده (لينكس-arm64): السطح «مضيفي» مالوش بديل عليه"])
+
+
 class TargetBodies(_Compiler):
     """W-8: الأجسام بالهدف (B-1..B-4) — اللي مش باين في خرج المراجع."""
 
