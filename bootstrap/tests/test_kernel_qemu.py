@@ -589,6 +589,41 @@ class PrintHook(unittest.TestCase):
                       done.stderr.decode("utf-8", "replace"))
 
 
+HALT_HOOK_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "11_خطاف_الوقف.عين")
+
+
+class HaltHook(unittest.TestCase):
+    """``نظام.عند_الوقف`` in a freestanding arm64 kernel.
+
+    The library call used to be refused everywhere but native Linux, so a kernel could only install a hook
+    by exporting ``__ain_panic_hook`` itself. Now the call stores into a slot of its own: the trap hands
+    it the message, and when it returns the kernel's exported slot is still called.
+    """
+
+    def test_the_library_hook_runs_and_then_the_kernel_slot(self) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            self.skipTest("مفيش qemu-system-aarch64")
+        with tempfile.TemporaryDirectory(prefix="ain-halt-kernel-", ignore_cleanup_errors=True) as tmp:
+            exe = os.environ.get("AIN")
+            if not exe:
+                exe = os.path.join(tmp, "عين١.exe")
+                ok, text = stage0_build(ENTRY, exe)
+                self.assertTrue(ok, text)
+            image = os.path.join(tmp, "وقف.bin")
+            done = subprocess.run(
+                [exe, "ابني", HALT_HOOK_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+                 "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)], capture_output=True, timeout=BUILD_TIMEOUT)
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+            argv = [qemu, "-machine", "virt", "-cpu", "cortex-a72", "-nographic", "-kernel", image]
+            try:
+                raw = subprocess.run(argv, capture_output=True, stdin=subprocess.DEVNULL, timeout=6.0).stdout
+            except subprocess.TimeoutExpired as expired:
+                raw = expired.stdout or b""
+        self.assertEqual(raw.decode("utf-8", "replace").replace("\r\n", "\n").splitlines(),
+                         ["قبل الفخ", "عند_الوقف: فهرس بره المدى", "خانة النواة: فهرس بره المدى"])
+
+
 GUARD_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "04_حارس_المكدس.عين")
 
 

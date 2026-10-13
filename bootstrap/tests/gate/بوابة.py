@@ -341,6 +341,7 @@ GOLDEN_SUITES = (
     "test_slice_equality",
     "test_atomic_ordering_twins",
     "test_native_rv64",
+    "test_halt_hook",
 )
 
 
