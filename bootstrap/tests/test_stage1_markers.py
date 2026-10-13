@@ -47,7 +47,7 @@ TESTS = os.path.join(STAGE1, "اختبارات")
 #: The directory this module owns, and the floor under its size so a shrunken
 #: corpus is a failure rather than a pass.
 SUITE = "علامات"
-FLOOR = 15
+FLOOR = 16
 #: The **stage-1** library (decision D-13): the prelude traits live only here.
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 SOURCE_EXTENSIONS = (".عين", ".ain")
@@ -245,6 +245,47 @@ class SilentCopyOfSync(unittest.TestCase):
             warnings = [ln for ln in err.splitlines() if ": تحذير: " in ln]
             self.assertEqual(len(warnings), 1, err)
             self.assertIn("بيتنسخ هنا — والنسخة كائن تزامن تاني مستقل", warnings[0])
+
+    def warnings_of(self, exe: str, tmp: str, name: str) -> "list[str]":
+        entry = os.path.join(TESTS, SUITE, name)
+        done = subprocess.run([exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", os.path.join(tmp, "o.exe")],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 0, err)
+        # «ملف:سطر:عمود: تحذير: نص» ← «سطر:عمود نص»، والسطر محسوب من أول «دالة ابدأ» عشان رأس الملف ما يفرقش.
+        with open(entry, encoding="utf-8") as handle:
+            start = next(i for i, line in enumerate(handle, 1) if line.startswith("دالة ابدأ"))
+        out = []
+        for line in err.splitlines():
+            if ": تحذير: " not in line:
+                continue
+            where, text = line.split(": تحذير: ", 1)
+            row, column = where.rsplit(":", 2)[1:]
+            out.append("%d:%s %s" % (int(row) - start, column, text))
+        return out
+
+    def test_assignment_binding_and_by_value_argument_warn(self) -> None:
+        """M3ب on the other two copies the plan names: every copy of a **place** warns, exactly there."""
+        copy = " بيتنسخ هنا — والنسخة كائن تزامن تاني مستقل"
+        atom = "«%s» نوعه «ذريات.ذري[ص٦٤]»" + copy
+        with tempfile.TemporaryDirectory(prefix="ain-m3b-") as tmp:
+            exe = os.path.join(tmp, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            self.assertTrue(ok, text[:2000])
+            self.assertEqual(self.warnings_of(exe, tmp, "06_نسخ_بالإسناد_وبالمعامل.عين"), [
+                "2:15 " + atom % "المجموع",      # حط نسخة = المجموع
+                "4:34 " + atom % "المجموع",      # حط تانية: ذرّي = المجموع
+                "5:13 " + atom % "المجموع",      # تانية = المجموع
+                "6:21 " + atom % "المجموع",      # بالقيمة(المجموع)
+                "9:18 " + atom % "ح.عداد",       # خلي من_حقل = ح.عدّاد
+                "10:18 " + atom % "عام_",        # خلي من_عام = عام_
+                "11:21 " + atom % "ح.عداد",      # بالقيمة(ح.عدّاد)
+                "14:20 «قفلي» نوعه «خيوط.قفل[ص٦٤]»" + copy,
+            ])
+            # اللي في المجلد من غير نسخ ما بيحذّرش: المرجع والقيمة الجديدة والنوع العادي.
+            self.assertEqual(self.warnings_of(exe, tmp, "01_تركيبي.عين"), [])
+            self.assertEqual(self.warnings_of(exe, tmp, "03_أنواع_التزامن.عين"), [])
+            self.assertEqual(self.warnings_of(exe, tmp, "04_صفة_أم.عين"), [])
 
 
 class Stage0StillRefuses(unittest.TestCase):
