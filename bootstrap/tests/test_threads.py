@@ -31,7 +31,7 @@ from test_spec_samples import stage0_build  # noqa: E402
 
 GOLDENS = os.path.join(PROJECT, "مترجم", "اختبارات", "خيوط")
 #: A floor, so a directory that quietly loses programs is a failure.
-FLOOR = 24
+FLOOR = 25
 
 
 class ThreadGoldens(test_target.TargetGoldens):

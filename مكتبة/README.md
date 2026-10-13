@@ -429,9 +429,13 @@ rediscovers them):
 * Interpolating `{س}` where `س`'s type implements both `مطبوع` and `تنضيف`
   cleans the value inside the call while the checker still considers it live
   (`نضّف` runs twice). That is why the reference-counted types have no `مطبوع`.
-* A closure cannot capture by value a value that is cleaned up, so a thread
-  takes its `عداد_مرجعي_ذرّي` owner with `شارك()` from a reference captured
-  inside a `طاقم`, not by moving one into `خيوط.شغّل`.
+* `ياخد(س)` on an owned (`تنضيف`) value is now a **move into the closure**, and
+  `خيوط.شغّل` / `شغّل_على` / `ورشة.شغّل` clean the thread's copy when it finishes
+  (`خيوط/19_نقل_لخيط`). What still cannot be moved into a *detached* thread is a
+  value that holds a reference: `عداد_مرجعي_ذرّي`, `قايمة` and every container
+  carry `&أي مخصص`, which is not `مستقل` (Part 4 §21.2 — the checker cannot know
+  the allocator outlives the thread), so such an owner still reaches a thread
+  with `شارك()` from a reference captured inside a `طاقم`.
 * A reference returned from a guard is not tied to the guard's `سيب(ده)`, which
   is why `ماسك.قيمة()` and `ماسك_دوّار.قيمة()` stay raw pointers and `جوه(ف)`
   is the safe form.
