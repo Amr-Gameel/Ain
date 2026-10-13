@@ -407,16 +407,18 @@ its siblings, `نظام.عشوائي` (the system's cryptographic generator), al
 | WASI | `ملفات.اقرا_مجلد` over `fd_readdir` |
 | `خيوط` / `معدن` | `قفل_قراءة_كتابة[ت]`, `ورشة`; `قفل_دوّار.جوه(ف)` |
 | testing (prelude) | `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(نتيجة)` |
+| `عشوائي` (`عشوائي.عين`) | the seeded generator: `عشوائي.جديد(بذرة)`, `.رقم()`, `.بين(بداية، نهاية)` — xoshiro256** seeded through SplitMix64, judged against a Python transcription of the reference on every row (`مكتبة/13_عشوائي`, `test_stage1_library.test_seeded_generator`). Part 7 wrote `.في(أ..ب)`; `في` is a keyword and a range is not yet a value |
 | `لكل` (compiler) | `لكل (ي، ع) في ل.مرقّم()` — the parenthesised form now destructures the tuple element of any array, slice, `قايمة` or iterator, not only a `قاموس` (`مدقق.لكل_أزواج`; program `مكرّرات/05_لكل_بأزواج`) |
 | `نسخ` (prelude, `صفات.عين`) | the marker trait: `@اشتق(نسخ)` now writes the impl and the checker enforces it — no `تنضيف`, every field `نسخ`, generic types judged per instantiation (`مدقق.افحص_تطبيق_نسخ` / `اللي_مش_نسخ`); usable as a bound `[ت: نسخ]`. Suite `test_stage1_derive` (programs 13–16) |
 | operator traits (prelude, `صفات.عين`) | `جمع طرح ضرب قسمة باقي` — `+ - * / %` and `+=`… on a user struct or union, bound by the checker to an ordinary call (`مدقق.حساب_بصفة`), implemented by every built-in number for bounds; `فهرسة[م]` — `س[ي]` as a place, `عند` for reads and `عند_متغير` once it is written (`مدقق.فهرسة_بصفة` / `رقّي_فهرسة`). Suite `test_operator_traits` |
 
 **Still absent from Part 7:**
 
-* **`عشوائي.جديد(بذرة)` / `.رقم()` / `.في(أ..ب)`** — the seeded pseudo-random
-  generator. (`نظام.عشوائي(مخزن)` — system entropy — exists.)
 * **`قوة` with a fractional exponent**, and `ع٣٢` variants of the `رياضيات`
-  functions: there is no logarithm or exponential yet.
+  functions: there is no logarithm or exponential yet. Part 7 §8 does not list
+  `لوغاريتم`/`أس`; a `pow` built on them is only worth shipping correctly rounded
+  to within 1 ulp (an fdlibm-class double-double `log`/`exp`), which has not been
+  written.
 * **`نص_مملوك` does not implement `تنضيف`** (Part 7 says "year two"); it is
   freed with `.سيب()` or wrapped in `ملك`.
 * **`نص.من_يونيكود١٦`** still returns `[]بايت` rather than `نص_مملوك` (D4).

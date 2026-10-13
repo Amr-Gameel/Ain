@@ -50,8 +50,8 @@ LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITE = os.path.join(PROJECT, "مترجم", "اختبارات", "مكتبة")
 WASI_HOST = os.path.join(HERE, "c32", "wasi_host.mjs")
 #: A shrunken corpus is a failure, not a pass.
-FLOOR = 12
-PORTABLE_FLOOR = 11
+FLOOR = 13
+PORTABLE_FLOOR = 12
 TEST_FLOOR = 1
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 120.0
@@ -174,6 +174,79 @@ def float_corpus(count: int, seed: int) -> "list[str]":
                 value = Decimal(from_bits(bits))
                 out.append(format(value, "f") if rng.random() < 0.5 else format(value, "e"))
     return out
+
+
+MASK64 = (1 << 64) - 1
+
+
+class ReferenceGenerator:
+    """xoshiro256** seeded through SplitMix64, transcribed from Vigna's reference C -- the judge of ``عشوائي``.
+
+    SplitMix64 itself is pinned by the published vector for seed 1234567 (``test_seeded_generator``).
+    """
+
+    def __init__(self, seed: int) -> None:
+        self.state = splitmix64(seed, 4)
+
+    def next(self) -> int:
+        s = self.state
+        result = (rotl64((s[1] * 5) & MASK64, 7) * 9) & MASK64
+        t = (s[1] << 17) & MASK64
+        s[2] ^= s[0]
+        s[3] ^= s[1]
+        s[1] ^= s[2]
+        s[0] ^= s[3]
+        s[2] ^= t
+        s[3] = rotl64(s[3], 45)
+        return result
+
+    def within(self, low: int, high: int) -> int:
+        """Unbiased draw from ``[low, high)``: a draw below ``(2**64 - n) % n`` is thrown away."""
+        n = (high - low) & MASK64
+        limit = ((1 << 64) - n) % n
+        while True:
+            draw = self.next()
+            if draw >= limit:
+                value = (low + draw % n) & MASK64
+                return value - (1 << 64) if value >> 63 else value
+
+
+def rotl64(value: int, count: int) -> int:
+    return ((value << count) | (value >> (64 - count))) & MASK64
+
+
+def splitmix64(seed: int, count: int) -> "list[int]":
+    out = []
+    for _ in range(count):
+        seed = (seed + 0x9E3779B97F4A7C15) & MASK64
+        z = seed
+        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK64
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK64
+        out.append(z ^ (z >> 31))
+    return out
+
+
+def seeded_generator_expected() -> "list[str]":
+    """What ``مكتبة/13_عشوائي.عين`` must print, computed here and not by the program."""
+    out = []
+    zero = ReferenceGenerator(0)
+    out.append("%d %d %d" % (zero.next(), zero.next(), zero.next()))
+    gen = ReferenceGenerator(42)
+    out.append("%d %d %d" % (gen.next(), gen.next(), gen.next()))
+    digest = total = 0
+    for _ in range(10000):
+        draw = gen.next()
+        digest = ((digest ^ draw) * 31) & MASK64
+        total = (total + draw) & MASK64
+    out.append("%d %d" % (digest, total))
+    dice = [0] * 6
+    for _ in range(6000):
+        dice[gen.within(1, 7) - 1] += 1
+    out.append(" ".join(str(count) for count in dice))
+    out.append("%d %d %d %d" % (gen.within(-5, 5), gen.within(-5, 5), gen.within(-5, 5), gen.within(7, 8)))
+    low, high = -4611686018427387904, 4611686018427387905
+    out.append("%d %d %d" % (gen.within(low, high), gen.within(low, high), gen.within(low, high)))
+    return out + ["صح صح", "غلط"]
 
 
 def python_float(text: str) -> float:
@@ -425,6 +498,16 @@ class Stage1Library(unittest.TestCase):
         wrong = [(repr(value), python_rounding(value), mine)
                  for value, mine in zip(values, got) if " ".join(python_rounding(value)) != mine]
         self.assertEqual(wrong[:10], [], "%d من %d اختلفوا عن بايثون" % (len(wrong), len(values)))
+
+    def test_seeded_generator(self) -> None:
+        """``عشوائي``: the header of ``13_عشوائي`` is the reference's output, not the program's own.
+
+        (``test_programs_on_the_host`` and the row tests then hold every row to that header.)
+        """
+        self.assertEqual([6457827717110365317, 3203168211198807973, 9817491932198370423, 4593380528125082431,
+                          16408922859458223821], splitmix64(1234567, 5))
+        entry = os.path.join(SUITE, "13_عشوائي.عين")
+        self.assertEqual(seeded_generator_expected(), Expectations(entry).stdout)
 
     def test_read_line_splits_stdin_like_python(self) -> None:
         """``نظام.اقرا_سطر``: ``\\n`` and ``\\r\\n`` end a line, a lone ``\\r`` does not, the last line needs no
