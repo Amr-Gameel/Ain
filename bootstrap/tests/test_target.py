@@ -102,6 +102,46 @@ class TargetsVerb(_Compiler):
             self.assertIn("  " + name + " ", text)
 
 
+    def test_lists_the_shipped_boards(self) -> None:
+        """Every descriptor in ``مترجم/أهداف/`` that has a ``فلاش`` is a board, and ``عين أهداف`` names it.
+
+        The expected set is read from the files themselves, so a new board cannot ship without appearing
+        here; processor descriptors that boards only inherit from (``cortex-m3``) are not boards, and a
+        compiler that cannot find the directory prints no section at all.
+        """
+        boards, others = {}, []
+        for name in sorted(os.listdir(TARGETS)):
+            if not name.endswith(".هدف"):
+                continue
+            with open(os.path.join(TARGETS, name), encoding="utf-8") as handle:
+                keys = dict((line.split("=", 1)[0].strip(), line.split("=", 1)[1].strip().strip('"'))
+                            for line in handle if "=" in line and not line.lstrip().startswith("#"))
+            if "فلاش" in keys:
+                boards[name[:-len(".هدف")]] = keys
+            else:
+                others.append(name[:-len(".هدف")])
+        self.assertIn("lm3s6965evb", boards)
+        done = self.ain("أهداف", "--مكتبة", LIBRARY)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        text = done.stdout.decode("utf-8")
+        self.assertIn("\nاللوحات المشحونة — «--لوحة <اسم>»", text)
+        section = text.split("اللوحات المشحونة", 1)[1].splitlines()[1:]
+        self.assertEqual([line.split()[0] for line in section if line.strip()], sorted(boards))
+        for line in section:
+            if not line.strip():
+                continue
+            keys = boards[line.split()[0]]
+            self.assertTrue(line.startswith("  "), line)
+            self.assertIn(" " + keys["فلاش"] + " ", line)
+            self.assertIn(" " + keys["رام"] + " ", line + " ")
+            self.assertTrue(line.rstrip().endswith(keys["جهاز_الخرج"]), line)
+        for name in others:
+            self.assertNotIn(name, [line.split()[0] for line in section if line.strip()])
+        # من غير مكتبة جنب المترجم ولا «--مكتبة»: مفيش مجلد أهداف، فمفيش قسم.
+        bare = subprocess.run([self._exe, "أهداف"], capture_output=True, timeout=BUILD_TIMEOUT,
+                              env={k: v for k, v in os.environ.items() if k != "عين_مكتبة"})
+        self.assertNotIn("اللوحات المشحونة", bare.stdout.decode("utf-8"))
+
     def test_lists_the_package_targets(self) -> None:
         assert self._tmp
         package = os.path.join(self._tmp.name, "حزمة_أهداف")
