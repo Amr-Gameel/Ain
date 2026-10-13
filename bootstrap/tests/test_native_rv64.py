@@ -47,6 +47,7 @@ MACHINE = ["-M", "virt", "-bios", "none", "-m", "128M"]
 EXPECTED_64: "dict[str, bytes]" = {
     "40_args_count": "عدد الوسيطات: 0\n".encode("utf-8"),
     "41_file_io": "فشلت الكتابة\n".encode("utf-8"),
+    "مكتبة/11_ملف_روح_ل": "مفيش ملفات\n".encode("utf-8"),
 }
 
 #: (programs, suites) that must agree -- raise as slices land.
