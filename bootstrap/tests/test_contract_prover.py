@@ -31,7 +31,9 @@ solver or that VC generator:
     read and write a global, snapshot it, and call helpers **without contracts** — small ones (inlined), ones
     with a loop (summarised: writes nothing, writes the global, writes through its pointer parameter) — on locals
     whose address is taken and on the global itself.  Half of those helpers carry a ``@بيكتب`` declaration that
-    is right by construction (it must be accepted, and is then what callers see).
+    is right by construction (it must be accepted, and is then what callers see); a looped ``@صافي`` reader of
+    the global is called before and after those writes (its result may only be equated across writes that miss
+    what it reads).
 ``Exact bounds``
     Random non-linear and bitwise expressions over one 8-bit parameter under their **exact** range (the minimum
     and maximum are computed here): the true contract is never refuted, and the same contract tightened by one —
@@ -824,6 +826,11 @@ class RandomProgram:
             if rnd.random() < 0.5:
                 text = declared[name] + "\n" + text
             self.helper_sources.append(text + "\n")
+        # صافية بلفّة (ما بتتضمّنش) بتقرا العام: ناتجها بيفضل بعد كتابة برّه العام بس.
+        self.pure = ""
+        if rnd.random() < 0.5:
+            self.pure = f"{n}_صافي"
+            self.helper_sources.append(f"@صافي\nدالة {n}_صافي(س: ص٣٢): ص٣٢ {{ {loop} ؛ (س & ٧) + ({g} & ٧) + ي - ي }}\n")
         writers = [
             (f"{n}_من_مؤشر", f"دالة {n}_من_مؤشر(م: &ص٣٢، س: ص٣٢) {{ *م = س & ٣ }}"),
             (f"{n}_من_مؤشر_لفة", f"دالة {n}_من_مؤشر_لفة(م: &ص٣٢، س: ص٣٢) {{ {loop} ؛ *م = (*م + ي) & ٧ }}"),
@@ -1013,6 +1020,10 @@ class RandomProgram:
             target = rnd.choice([f"&ن{k}", f"&ن{k}", f"&{g}"])
             body.append(f"    {rnd.choice(self.pointer_writers)}({target}، {self.expr(1)})")
             self.locals += [f"ن{k}", f"ل{k}"]
+        if self.pure and rnd.random() < 0.6:
+            # نسخة من ناتج الصافية بوسيط ثابت، قبل اللي جاي من كتابات ونداءات.
+            body.insert(len(body) - rnd.randint(0, min(2, len(body))), f"    خلي ص{k} = {self.pure}({k + 1})")
+            self.locals.append(f"ص{k}")
         if self.plain and rnd.random() < 0.5:
             body.append(f"    _ = {rnd.choice(self.plain)}({self.expr(1)})")
 
@@ -1020,6 +1031,7 @@ class RandomProgram:
         """Differences between a value and its snapshot (the facts the frame of a call keeps or loses)."""
         pairs = [(f"ن{k}", f"ل{k}") for k in range(3) if f"ل{k}" in self.locals]
         pairs += [(self.global_name, f"ق{k}") for k in range(3) if f"ق{k}" in self.locals]
+        pairs += [(f"{self.pure}({k + 1})", f"ص{k}") for k in range(3) if f"ص{k}" in self.locals]
         if not pairs:
             return ""
         a, b = self.rnd.choice(pairs)
