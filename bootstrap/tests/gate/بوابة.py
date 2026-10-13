@@ -345,6 +345,7 @@ GOLDEN_SUITES = (
     "test_atomics_irq",
     "test_literal_inventory",
     "test_tls_rv32",
+    "test_wasm64",
 )
 
 
