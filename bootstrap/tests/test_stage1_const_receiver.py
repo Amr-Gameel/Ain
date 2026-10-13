@@ -71,6 +71,8 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("iterator-invalidation", " جوّه «لكل» بتلف على "),
     ("dangling-borrow", " اتغيّرت بعد ما اتاخد"),
     ("dangling-borrow", " بعد القراية دي — اللفّة الجاية بتقراه"),
+    # القاعدة ٥: المرجع الراجع من «&ده» مستعار من المستقبِل
+    ("dangling-borrow", " مرجع مستعار من "),
     ("local-reference-escape", "، وده محلي في الدالة — بيموت أول ما ترجع"),
 ]
 

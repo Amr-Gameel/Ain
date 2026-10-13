@@ -437,9 +437,11 @@ rediscovers them):
   carry `&أي مخصص`, which is not `مستقل` (Part 4 §21.2 — the checker cannot know
   the allocator outlives the thread), so such an owner still reaches a thread
   with `شارك()` from a reference captured inside a `طاقم`.
-* A reference returned from a guard is not tied to the guard's `سيب(ده)`, which
-  is why `ماسك.قيمة()` and `ماسك_دوّار.قيمة()` stay raw pointers and `جوه(ف)`
-  is the safe form.
+* ~~A reference returned from a guard is not tied to the guard's `سيب(ده)`.~~
+  It is now (2026-10-13, Part 4 §13.2 rule 5): a reference returned from a
+  `&ده`/`&ثابت ده` method borrows from the receiver, so it cannot be read after
+  the guard is released or leaves scope, nor returned from the guard's function.
+  `معدن.ماسك_دوّار.قيمة()` returns `&ت`; `خيوط.ماسك.قيمة()` is still `*ت`.
 * ~~Float *literals* in source are not correctly rounded (`1.5e300` printed as
   `1.5000000000000004e+300`).~~ Fixed (2026-10-13): the lexer carries its own
   copy of `ع٦٤.من_نص`'s algorithm (`مترجم/عشري_حرفي.عين`), and a literal the
