@@ -122,6 +122,10 @@ never allocates".
 | `نظام/ويندوز.عين` | `نظام.ويندوز` | — |
 | `نظام/ملفات.عين` | `نظام.ملفات` | `نظام.ويندوز` |
 | `نظام.عين` | `نظام` | `نظام.ويندوز`, `نظام.ملفات`, `ذاكرة` |
+| `طابور.عين` | `طابور` | `ذاكرة`, and the traits (universe scope) |
+| `صندوق.عين` | `صندوق` | `ذرّيات`, and the traits (universe scope) |
+
+*(This table predates the host surface: today the system layer goes through `نظام/مضيف.عين` and its per-system alternatives, and `ذرّيات`, `معدن`, `خيوط`, `وقت`, `هدف`, `عتاد`, `ترميز`, `ملك` have files of their own — see `docs/مرجع/٠٥-المكتبة.md`.)*
 
 The graph is acyclic. `ذاكرة`, `قايمة`, `قاموس` and `نص` never `هات` anything but
 `نظام.ويندوز`: `مخصص`, `قايمة`, `قاموس`, `مسودة`, `ذاكرة` and `نظام` are in the
@@ -376,22 +380,73 @@ lists it), `قاموس.فضّي`, and all of `نظام.ويندوز`'s codec and
 
 ## 5. What is *not* here
 
-Part 7 items still absent:
-`نص.قص/بدّل/كبّر/صغّر/نسخة_سي`,
-`ط٦٤.من_نص`, `ع٦٤.من_نص`, `قايمة.رتّب/اقلب`,
-`قاموس.جيب_مرجع/لفّاف`, `مجموعة[ت]`, `طابور[ت]`, `صندوق[ت]`, `عداد_مرجعي[ت]`,
-`ذاكرة.مخزن`, `ذاكرة.مراقب`, `ملفات.افتح_للكتابة`, `ملف.روح_ل`,
-`نظام.اقرا_سطر`, `نظام.بيئة`, `وقت.*`, `عشوائي.*`,
-`رياضيات.قوة/قرّب/أرضية/سقف`, `خيوط.*`.
+*Brought up to date 2026-10-13. The per-module reference with every signature is
+`docs/مرجع/٠٥-المكتبة.md`; Part 7 (`docs/مواصفة/٠٧`, `docs/spec-en/07`) is the
+authority.*
 
-Of the traits in Part 7 §2, `نسخ`, the arithmetic ones (`جمع طرح ضرب قسمة
-باقي`) and `فهرسة[م]` are still missing (`مخصص` **is** a trait now; `تنضيف` is in
-`صفات.عين`, and since 2026-09-24 `قايمة`/`قاموس` clean their owned elements and `ملك[ت]`
-in `ملك.عين` frees any `يتساب` container at scope exit — Part 4 §13.2), and
-`لفّاف` now has `حوّل صفّي راكم لمّ` (Part 5 §21 runs); `أول`, `مرقّم` and
-`بخطوة` are still missing. The four take `ده` **by value**, so the source
-iterator survives the call — which is what lets §21 walk the same `زوجي` four
-times; `نطّ` keeps `&ده` because moving the original *is* its job
+**No longer missing** (earlier versions of this section listed them): `ذاكرة.مخزن`
+and `ذاكرة.مراقب`, `نظام.بيئة`, `نظام.مجلد_مؤقت`, `نظام.شغّل` and
+its siblings, `نظام.عشوائي` (the system's cryptographic generator), all of `وقت`
+(on Windows, Linux, macOS and — since this pass — WASI), `ذرّيات`, `معدن`,
+`خيوط`, `قاموس.جيب_مرجع`, `قايمة.رتّب_ب`.
+
+**Added in the 2026-10-13 pass** (golden programs in `مترجم/اختبارات/مكتبة/` and
+`…/خيوط/`, suite `test_stage1_library`):
+
+| Area | Items |
+|---|---|
+| `نص` | `قص`, `بدّل`, `كبّر`, `صغّر`, `نسخة_سي` |
+| numbers | `ط٦٤.من_نص`; `ع٦٤.من_نص` — **correctly rounded** (bit-for-bit `strtod`/Python `float()`), reads `لانهاية`/`-لانهاية`/`مش رقم`, `٫`, and `0x` integers; no allocation |
+| `رياضيات` | `أرضية`, `سقف`, `قرّب` (ties away from zero), `قوة(ع٦٤، ص٦٤)` (integer exponent), `قوة_صحيحة(ص٦٤، ط٣٢): ص٦٤؟` |
+| `لفّاف` | `أول(ن)` (first *n*), `مرقّم()`, `بخطوة(خ)` — lazy, `ده` by value |
+| `قايمة` | `رتّب()` (heap sort over `مقارن`, not stable), `اقلب()` |
+| `قاموس` | `لفّاف()` over `(م، ق)` pairs |
+| containers (prelude) | `مجموعة[ت]` (in `قاموس.عين`), `طابور[ت]` (`طابور.عين`, a ring-buffer deque), `صندوق[ت]`, `عداد_مرجعي[ت]` and `عداد_مرجعي_ذرّي[ت]` (`صندوق.عين`) |
+| files | `ملف.روح_ل` (the position is a field of `ملف`, over `اقرا_عند`/`اكتب_عند` — no new surface element), `ملفات.افتح_للكتابة` (append), `نظام.اقرا_سطر` |
+| `وقت` | `الساعة()`; on WASI the monotonic clock and sleeping (`clock_time_get`, `poll_oneoff`) |
+| WASI | `ملفات.اقرا_مجلد` over `fd_readdir` |
+| `خيوط` / `معدن` | `قفل_قراءة_كتابة[ت]`, `ورشة`; `قفل_دوّار.جوه(ف)` |
+| testing (prelude) | `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(نتيجة)` |
+
+**Still absent from Part 7:**
+
+* **The operator traits** — `جمع طرح ضرب قسمة باقي` (`+ - * / %` on user types) and
+  `فهرسة[م]` (`س[ي]`). The checker dispatches only `== ≠ < > ≤ ≥` to a trait
+  (`مدقق.ربط_مقارنة_بصفة`); arithmetic and indexing on a user type need the same
+  hook plus lowering in every backend. Declaring the traits here without it would
+  give names that do nothing, so they are not declared.
+* **`نسخ`** — `@اشتق(نسخ)` is accepted and generates nothing (`اشتقاق.ليها_تطبيق`);
+  there is no `نسخ` trait to name in a bound and no copy lint behind it.
+* **`عشوائي.جديد(بذرة)` / `.رقم()` / `.في(أ..ب)`** — the seeded pseudo-random
+  generator. (`نظام.عشوائي(مخزن)` — system entropy — exists.)
+* **`قوة` with a fractional exponent**, and `ع٣٢` variants of the `رياضيات`
+  functions: there is no logarithm or exponential yet.
+* **`نص_مملوك` does not implement `تنضيف`** (Part 7 says "year two"); it is
+  freed with `.سيب()` or wrapped in `ملك`.
+* **`نص.من_يونيكود١٦`** still returns `[]بايت` rather than `نص_مملوك` (D4).
+
+**Limits found while adding the above** (compiler-side, recorded so nobody
+rediscovers them):
+
+* `لكل (ي، ع) في ل.مرقّم()` is refused — pair destructuring in `لكل` is
+  dictionary-only — so a pair element is taken apart with `ز.٠` / `ز.١`.
+* Interpolating `{س}` where `س`'s type implements both `مطبوع` and `تنضيف`
+  cleans the value inside the call while the checker still considers it live
+  (`نضّف` runs twice). That is why the reference-counted types have no `مطبوع`.
+* A closure cannot capture by value a value that is cleaned up, so a thread
+  takes its `عداد_مرجعي_ذرّي` owner with `شارك()` from a reference captured
+  inside a `طاقم`, not by moving one into `خيوط.شغّل`.
+* A reference returned from a guard is not tied to the guard's `سيب(ده)`, which
+  is why `ماسك.قيمة()` and `ماسك_دوّار.قيمة()` stay raw pointers and `جوه(ف)`
+  is the safe form.
+* Float *literals* in source are not correctly rounded (`1.5e300` prints as
+  `1.5000000000000004e+300`); `ع٦٤.من_نص` is.
+* `@فسّر` between `ط٦٤` and `ع٦٤` is refused by the wasm, 32-bit and RV64
+  backends; the library reinterprets through memory instead.
+
+`لفّاف`'s four original adapters take `ده` **by value**, so the source iterator
+survives the call — which is what lets §21 walk the same `زوجي` four times;
+`نطّ` keeps `&ده` because moving the original *is* its job
 (`مترجم/سجل-المكرّرات-والاختبار.md`).
 
 `مدى[ت]` is still pre-declared by the checker and not declared here; `ترتيب`
