@@ -1587,7 +1587,7 @@ projects (~2,485 files):
   off on 62% of them. `وقّف`/`اتأكد` with a message reach `نظام.عند_الوقف` on every row with an output device. Borrow
   rule 5: a reference returned from `&ده` borrows from the receiver, and `ماسك_دوّار.قيمة()` returns `&ت` (remaining:
   `&ت؟`, slices, `خيوط.ماسك`). Expression-body functions clean their owned parameters. On `ريسك٦٤` the
-  `@جمع_بفيض`/`@طرح_بفيض`/`@ضرب_بفيض` flag was computed at 32 bits for 64-bit operands (golden `مدى/04`). `@فسّر`
+  `@جمع_بفيض`/`@طرح_بفيض`/`@ضرب_بفيض` flag was computed at 32 bits for 64-bit operands (golden `أزواج/07`). `@فسّر`
   between integers and floats is pinned by a golden on every row (it already worked). The system-register table was
   regenerated from LLVM 23 (1,624 names, additions only). In the gate on macOS, four stages that executed a Windows
   image (the 32-bit rows, `test_kernel_qemu`, `test_board_qemu`, `test_native32`) now run, `test_native_rv64` joined
