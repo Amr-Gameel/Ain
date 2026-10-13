@@ -83,6 +83,9 @@ MESSAGE_CODES: list[tuple[str, str]] = [
     ("unknown-method", "ده مفيهوش دالة اسمها"),
     ("duplicate-impl", "متطبّقة على"),
     ("propagate-type-mismatch", "محتاج نفس نوع المشكلة"),
+    ("copy-field-not-copy", "مش «نسخ»، فـ"),
+    ("copy-of-owned-type", "وما ينفعش يبقى «نسخ»"),
+    ("trait-not-implemented", "ده مش بيطبّق"),
 ]
 
 

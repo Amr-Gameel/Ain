@@ -407,12 +407,11 @@ its siblings, `نظام.عشوائي` (the system's cryptographic generator), al
 | WASI | `ملفات.اقرا_مجلد` over `fd_readdir` |
 | `خيوط` / `معدن` | `قفل_قراءة_كتابة[ت]`, `ورشة`; `قفل_دوّار.جوه(ف)` |
 | testing (prelude) | `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(نتيجة)` |
+| `نسخ` (prelude, `صفات.عين`) | the marker trait: `@اشتق(نسخ)` now writes the impl and the checker enforces it — no `تنضيف`, every field `نسخ`, generic types judged per instantiation (`مدقق.افحص_تطبيق_نسخ` / `اللي_مش_نسخ`); usable as a bound `[ت: نسخ]`. Suite `test_stage1_derive` (programs 13–16) |
 | operator traits (prelude, `صفات.عين`) | `جمع طرح ضرب قسمة باقي` — `+ - * / %` and `+=`… on a user struct or union, bound by the checker to an ordinary call (`مدقق.حساب_بصفة`), implemented by every built-in number for bounds; `فهرسة[م]` — `س[ي]` as a place, `عند` for reads and `عند_متغير` once it is written (`مدقق.فهرسة_بصفة` / `رقّي_فهرسة`). Suite `test_operator_traits` |
 
 **Still absent from Part 7:**
 
-* **`نسخ`** — `@اشتق(نسخ)` is accepted and generates nothing (`اشتقاق.ليها_تطبيق`);
-  there is no `نسخ` trait to name in a bound and no copy lint behind it.
 * **`عشوائي.جديد(بذرة)` / `.رقم()` / `.في(أ..ب)`** — the seeded pseudo-random
   generator. (`نظام.عشوائي(مخزن)` — system entropy — exists.)
 * **`قوة` with a fractional exponent**, and `ع٣٢` variants of the `رياضيات`
