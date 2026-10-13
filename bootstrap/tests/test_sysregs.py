@@ -1,6 +1,6 @@
 """ق-١٩: every AArch64 system-register name, judged against LLVM.
 
-``مترجم/مسجلات_النظام.عين`` is a generated table -- 1252 names, each with its
+``مترجم/مسجلات_النظام.عين`` is a generated table -- 1624 names, each with its
 ``op0/op1/CRn/CRm/op2`` and whether it can be read (``mrs``), written
 (``msr``) or both.  The assembler and the disassembler both read it.  Before
 it existed there were two hand-kept tables, 32 names in the assembler and 14 in
