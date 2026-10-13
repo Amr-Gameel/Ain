@@ -71,6 +71,8 @@ RUN_TIMEOUT = 60.0
 FLOORS = (56, 176)
 #: Programs whose output is about having no OS: both freestanding rows agree with each other, not with arm64.
 NO_OS = {"40_args_count", "41_file_io"}
+#: نفس الحكاية في الحزم: برنامج عن الملفات بيقول «مفيش ملفات» من غير نظام، زي `واسم٣٢ --من_غير_نظام` بالحرف.
+NO_OS_SUITES = {"مكتبة/11_ملف_روح_ل"}
 #: Every refusal the corpus may meet on this row, by the start of its reason.
 KNOWN_REFUSALS = (
     "مفيش مجمّع نصي للآلة دي",
@@ -297,7 +299,7 @@ class NativeWasm64(unittest.TestCase):
         print("\n%s على الحزم: اتفق %d، من غير نظام %d، اترفض %d، اختلف %d" % (
             ROW, len(tally["agrees"]), len(tally["no-os"]), len(tally["refuses"]), len(tally["differs"])))
         self.assertEqual(tally["differs"], [], "\n".join(tally["differs"]))
-        self.assertEqual(tally["no-os"], [])
+        self.assertEqual(set(tally["no-os"]), NO_OS_SUITES)
         self.assertGreaterEqual(len(tally["agrees"]), FLOORS[1])
 
     # ─────────────────────────── فوق ٤ جيجا ───────────────────────────
