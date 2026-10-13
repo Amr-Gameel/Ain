@@ -426,9 +426,10 @@ its siblings, `نظام.عشوائي` (the system's cryptographic generator), al
 **Limits found while adding the above** (compiler-side, recorded so nobody
 rediscovers them):
 
-* Interpolating `{س}` where `س`'s type implements both `مطبوع` and `تنضيف`
-  cleans the value inside the call while the checker still considers it live
-  (`نضّف` runs twice). That is why the reference-counted types have no `مطبوع`.
+* ~~Interpolating `{س}` where `س`'s type implements both `مطبوع` and `تنضيف`
+  ran `نضّف` twice.~~ Fixed in the compiler (2026-10-13, Part 4 §13.2): a trait
+  method's by-value `ده` is a view of an owned value, so interpolation, `==`,
+  hashing and `&أي صفة` borrow. The reference-counted types implement `مطبوع` now.
 * `ياخد(س)` on an owned (`تنضيف`) value is now a **move into the closure**, and
   `خيوط.شغّل` / `شغّل_على` / `ورشة.شغّل` clean the thread's copy when it finishes
   (`خيوط/19_نقل_لخيط`). What still cannot be moved into a *detached* thread is a
