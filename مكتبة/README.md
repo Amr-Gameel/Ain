@@ -440,8 +440,10 @@ rediscovers them):
 * A reference returned from a guard is not tied to the guard's `سيب(ده)`, which
   is why `ماسك.قيمة()` and `ماسك_دوّار.قيمة()` stay raw pointers and `جوه(ف)`
   is the safe form.
-* Float *literals* in source are not correctly rounded (`1.5e300` prints as
-  `1.5000000000000004e+300`); `ع٦٤.من_نص` is.
+* ~~Float *literals* in source are not correctly rounded (`1.5e300` printed as
+  `1.5000000000000004e+300`).~~ Fixed (2026-10-13): the lexer carries its own
+  copy of `ع٦٤.من_نص`'s algorithm (`مترجم/عشري_حرفي.عين`), and a literal the
+  context types `ع٣٢` is rounded once from the decimal.
 * `@فسّر` between `ط٦٤` and `ع٦٤` is refused by the wasm, 32-bit and RV64
   backends; the library reinterprets through memory instead.
 

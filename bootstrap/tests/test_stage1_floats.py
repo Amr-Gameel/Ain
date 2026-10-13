@@ -51,6 +51,7 @@ for _path in (BOOTSTRAP, HERE):
 
 from ain import driver  # noqa: E402
 
+import float_literals  # noqa: E402
 import floats_compare  # noqa: E402
 from test_programs import HOST_LIBRARY0_FLAGS, Expectations, can_run, normalize  # noqa: E402
 
@@ -188,6 +189,32 @@ class Stage1Floats(unittest.TestCase):
         self.assertGreaterEqual(doubles, MIN_DOUBLES, "عيّنة ع٦٤ قلّت")
         self.assertGreaterEqual(singles, MIN_SINGLES, "عيّنة ع٣٢ قلّت")
         self.assertGreaterEqual(fixed, MIN_FIXED, "تنسيقات «.ن» قلّت")
+
+    def test_literals_are_correctly_rounded(self) -> None:
+        """٠٢ §٣: كل قيمة حرفية عشرية بتاخد بتات «float()» بتاعة بايثون، و«ع٣٢» بتتقرّب مرة واحدة من العشري.
+
+        The corpus (:mod:`float_literals`) is compiled and each literal printed as a bit pattern.  Before
+        ``مترجم/عشري_حرفي.عين`` the lexer multiplied a 64-bit mantissa by a power of ten in floating point:
+        ``1.5e300`` printed ``1.5000000000000004e+300`` and more than half of this corpus was off by an ulp.
+        """
+        assert self._tmp
+        literals = float_literals.corpus(seed=2026, count=3000)
+        source, expect = float_literals.program(literals)
+        path = os.path.join(self._tmp.name, "قيم_حرفية.عين")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(source)
+        out_path = os.path.join(self._tmp.name, "قيم_حرفية.exe")
+        done = self.build(path, out_path)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+        if not can_run():
+            self.skipTest("تشغيل PE محتاج ويندوز على arm64")
+        run = subprocess.run([out_path], capture_output=True, timeout=RUN_TIMEOUT)
+        self.assertEqual(run.returncode, 0, run.stderr.decode("utf-8", "replace"))
+        bad = float_literals.differences(literals, expect, run.stdout.decode("utf-8", "replace"))
+        singles = sum(kind != "d" for _, kind in literals)
+        print(f"\n[كسور] قيم حرفية: ع٦٤ {len(literals) - singles}، ع٣٢ {singles}، اختلافات: {len(bad)}")
+        self.assertEqual(bad[:20], [], "\n" + "\n".join(bad[:20]))
+        self.assertGreaterEqual(len(literals), 4000, "عيّنة القيم الحرفية قلّت")
 
     def test_the_golden_program(self) -> None:
         """البرنامج الذهبي: أمثلة المواصفة نفسها وحالات التعادل."""
