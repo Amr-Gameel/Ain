@@ -403,6 +403,38 @@ class SameImage(ProverCase):
                 self.assertEqual(one.read(), two.read(), f"{name}: الصورة اتغيّرت بالمثبت")
 
 
+class ExternalCall(ProverCase):
+    """A call that reaches a «بره» function forgets memory: the fact about the global is never called proved.
+    (The corpus runs on every host, so the external function lives here, with the host's own library.)"""
+
+    def test_external_call_forgets(self) -> None:
+        assert self._tmp
+        if sys.platform == "darwin":
+            block = 'بره "libSystem" {\n    @اسم("getpid")\n    دالة رقم_العملية(): ص٣٢\n}\n'
+        elif sys.platform == "win32":
+            block = 'بره "kernel32" {\n    @اسم("GetCurrentProcessId")\n    دالة رقم_العملية(): ط٣٢\n}\n'
+        else:
+            self.skipTest("مفيش دالة برّانية معروفة للمضيف ده هنا")
+        entry = os.path.join(self._tmp.name, "برّاني.عين")
+        with open(entry, "w", encoding="utf-8") as handle:
+            handle.write(
+                block + "\nحط حد: ص٦٤ = ١٠\n\n"
+                "دالة اسأل(): ص٦٤ {\n    على مسؤوليتي { رجّع رقم_العملية() زي ص٦٤ }\n}\n\n"
+                "دالة ما_بتسألش(): ص٦٤ { ٧ }\n\n"
+                "@يتطلب(حد == ١٠)\n@يضمن(النتيجة == ١٠)\n"
+                "دالة بعد_برّاني(): ص٦٤ {\n    _ = اسأل()\n    حد\n}\n\n"
+                "@يتطلب(حد == ١٠)\n@يضمن(النتيجة == ١٠)\n"
+                "دالة من_غير_برّاني(): ص٦٤ {\n    _ = ما_بتسألش()\n    حد\n}\n\n"
+                "دالة ابدأ() {\n    حد = ١٠\n    خلي أ = من_غير_برّاني()\n    اطبع(\"{أ} {بعد_برّاني()}\")\n}\n"
+            )
+        done = self.build(entry, os.path.join(self._tmp.name, "برّاني.exe"), "--أثبت_العقود")
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        got = verdict_lines(done.stdout.decode("utf-8", "replace"))
+        self.assertIn("15:1: «@يضمن» على «بعد_برّاني»: مش معروف", got)
+        self.assertIn("22:1: «@يضمن» على «من_غير_برّاني»: اتثبت", got)
+        self.assertIn("الذاكرة بعد نداء دالة برّانية", done.stdout.decode("utf-8", "replace"))
+
+
 class StrictMode(ProverCase):
     """``--عقود_لازم_تتثبت`` with the prover: a contract proved by the prover or the optimizer passes."""
 
