@@ -506,5 +506,15 @@ class Stage1Library(unittest.TestCase):
         self.directory_and_time("node", "--no-warnings", os.path.join(HERE, "c32", "wasi_node.mjs"))
 
 
+class Stage0StillRefuses(unittest.TestCase):
+    """``مكتبة`` is in ``test_stage1_diagnostics.SKIP_DIRS`` because stage 0 cannot read these programs;
+    the refusal is asserted, not assumed."""
+
+    def test_stage0_refuses_a_library_program(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ain-stage0-refuses-library-") as tmp:
+            ok, _ = stage0_build(os.path.join(SUITE, "05_محوّلات_لفّاف.عين"), os.path.join(tmp, "o.exe"))
+        self.assertFalse(ok, "المرحلة صفر ترجمت برنامج من «مكتبة»: شيل المجلد من SKIP_DIRS")
+
+
 if __name__ == "__main__":
     unittest.main()
