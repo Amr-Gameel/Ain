@@ -60,6 +60,38 @@ specification now says stage 0 emits ASLR-capable images with a `.reloc` section
 >    hover types, go-to-definition and completion work (`--تشخيص_json`, `--عند`, `--اللي_ينفع`); O-4 an RTL
 >    panel only (not an editor).
 
+> **Status update (2026-10-13) — closing the remainder.** Every item that was marked "not yet" and can be done on
+> this Mac (QEMU, clang, node, z3) was done, or measured and the reason recorded; details are in D-11-r below
+> ("closing the remainder"). The gate passes on macOS (the stages that need `ainbox` and Windows are skipped by name:
+> none of the three machines answers). **Landed:** Owais requests ق-٤٣ (`عويس-x64`, run on Owais itself under QEMU),
+> ق-٤٤ and ق-٤٥; `ريسك٦٤` boards from a descriptor; the prover (non-linear arithmetic, a computed effect for calls
+> without contracts, and `@بيكتب`); `wasm64`; DWARF (types, globals and thread-locals, Owais images on x64 and RV64,
+> exact -O1 locations); `نظام.عند_الطباعة` and `عند_الوقف` across the rows, freestanding backtrace,
+> `ذرّيات = مقاطعات`, trap election, the literal inventory; the rest of the Part 7 library, `قفل_قراءة_كتابة` and
+> `ورشة`, WASI (`fd_readdir` and time); the arm64 assembler leftovers, `==` on any slice, the `_بترتيب` twins (O-16),
+> generic functions as surface elements; operator traits, a checked
+> `@اشتق(نسخ)`, move capture and seeded `عشوائي`; and defects caught on the way (double cleanup, float-literal
+> rounding, the overflow flag on `ريسك٦٤`).
+>
+> **What is left, and why:**
+>
+> * **Hardware:** Pico 2/RP2350, RP2040 `boot2`, Nucleo, micro-ROS, `عين احرق`; Pi 5, I²C, PREEMPT_RT, CAN; a real
+>   `ريسك٦٤` board.
+> * **Another machine** (`ainbox`, `ainwin`, `ainarm` do not answer): the gate's Linux x64 stage and Windows x64
+>   corpus; Awwam ط-٦ on Windows arm64; running sockets, randomness, random file access and `عند_الوقف` on Windows
+>   and Linux (built only); gdb on Linux DWARF; `@محلي_للخيط` in `.so`/`.o`/DLL; `.pdata` epilogs; ROS 2;
+>   jextract/ClangSharp/koffi; `ReadConsoleW`; the x64 `xchg` cost.
+> * **Owner decisions:** O-8 (float default without an FPU), O-9, O-10 (`@تجميع` through C), O-11, O-12, registering
+>   the nightly task (O-2), digits in diagnostics (D-4), an FMA flag, `bootstrap-c`, Developer Mode for lldb.
+> * **Sized but not done:** DWARF location lists for register-resident values at -O1 (needs a debug-value
+>   instruction in the low IR); atomics in the low IR (so the `_بترتيب` twins fold at the caller); PLIC dispatch, a
+>   payload-free `.bss` and `ريسك٦٤` boards through C; `قفل_عتاد`; `عند_الطباعة`/`عند_الوقف` on `ريسك٦٤`, wasm and
+>   freestanding x64; `@محلي_للخيط` on RV32E, Cortex-M and RV64; a stack walker on x64 and the 32-bit rows;
+>   `--كائن`/shared libraries on macOS and variadic `بره` there; the wasm -O1 unit size; explicit `@متّجه`;
+>   `&أي دالة`, associated-type binding in bounds and the second inference pass (from the closure and iterator logs).
+> * **On Owais's side:** updating the kit and applying ق-٤٣/٤٤/٤٥ and the `@بيكتب` contracts to `صفحات.عين` (the
+>   reply is in its `خطة/مطلوبات-من-عين.md`).
+
 ---
 
 ## 1. Vision and acceptance criteria
@@ -1372,7 +1404,7 @@ projects (~2,485 files):
   (325 instructions, 27 `li` edge values); the corpus under `qemu-system-riscv64` matches the native Mac on 57
   programs and 134 suite programs at -O0, -O1 and -O1 with every pass off (the rest refuse by name: threads, A64
   text); every RV32/Thumb image is byte-identical to before; and the Mac, ainbox (Linux x64) and ainarm (Windows
-  arm64) build the same bytes for all 1,206 builds. **2026-09-30:** `@نداء(مقاطعة)` with `(إطار: &معدن.إطار_مقاطعة_ريسك)` -- a routine saves `x0–x31`, `mepc` and `mstatus`, calls the body, restores the frame (`sp` last) and `mret`s; `ecall` and a CLINT timer interrupt run under QEMU at -O0 and -O1. Also `--صيغة عويس` (and `--جدول_التموضع`) on RV64: the arm64 format -- a read+execute code section and a read+write data section on its own page (W^X), symbols, lines from the selector's map, and the relocation table (every 8-byte data word holding an address inside the image; the code is PC-relative). The program is still the `virt` program with semihosting output; `نظام_عويس` stays arm64-only. The oracle (`test_owais_relocations`): two links at two bases, the table turns the first into the second byte for byte, and the image runs under QEMU from the `loader` device at its base and relocated. And `--كائن` on RV64: a relocatable ELF64 (`ET_REL`, `EM_RISCV`) rooted at the exported functions, with `R_RISCV_CALL_PLT` for calls, `PCREL_HI20`/`PCREL_LO12_I` for addresses (the LO12 symbol is a `.Lpcrel_hi` label on the `auipc`), and `R_RISCV_64` for data words. The oracle (`test_rv64_object`): `llvm-readelf` and `llvm-objdump -dr` accept it, and `ld.lld` links three Ain objects (a naked `_start`, a "main", the library) into an image that prints under `qemu-system-riscv64` what the direct image prints, at -O0 and -O1. And `--معلومات_تصحيح` on RV64: DWARF 4 with 8-byte addresses in the ELF image (a subprogram per emitted function, lines from the selector's map) like `ريسك٣٢`; the sections are not loaded, so the loaded bytes are unchanged; with `--كائن` or `--صيغة عويس` it is refused by name. The oracle (`test_dwarf_rv64`): `llvm-dwarfdump --verify` is clean, every row is the line `llvm-objdump --line-numbers` shows, and `llvm-symbolizer` and `lldb` (`image lookup -a`, nothing run) map its address to the same file:line, at -O0 and -O1. **Not yet:** boards from a descriptor (the RV64 row is `virt` only; there is no RV64 board boot or vector code).
+  arm64) build the same bytes for all 1,206 builds. **2026-09-30:** `@نداء(مقاطعة)` with `(إطار: &معدن.إطار_مقاطعة_ريسك)` -- a routine saves `x0–x31`, `mepc` and `mstatus`, calls the body, restores the frame (`sp` last) and `mret`s; `ecall` and a CLINT timer interrupt run under QEMU at -O0 and -O1. Also `--صيغة عويس` (and `--جدول_التموضع`) on RV64: the arm64 format -- a read+execute code section and a read+write data section on its own page (W^X), symbols, lines from the selector's map, and the relocation table (every 8-byte data word holding an address inside the image; the code is PC-relative). The program is still the `virt` program with semihosting output; `نظام_عويس` stays arm64-only. The oracle (`test_owais_relocations`): two links at two bases, the table turns the first into the second byte for byte, and the image runs under QEMU from the `loader` device at its base and relocated. And `--كائن` on RV64: a relocatable ELF64 (`ET_REL`, `EM_RISCV`) rooted at the exported functions, with `R_RISCV_CALL_PLT` for calls, `PCREL_HI20`/`PCREL_LO12_I` for addresses (the LO12 symbol is a `.Lpcrel_hi` label on the `auipc`), and `R_RISCV_64` for data words. The oracle (`test_rv64_object`): `llvm-readelf` and `llvm-objdump -dr` accept it, and `ld.lld` links three Ain objects (a naked `_start`, a "main", the library) into an image that prints under `qemu-system-riscv64` what the direct image prints, at -O0 and -O1. And `--معلومات_تصحيح` on RV64: DWARF 4 with 8-byte addresses in the ELF image (a subprogram per emitted function, lines from the selector's map) like `ريسك٣٢`; the sections are not loaded, so the loaded bytes are unchanged; with `--كائن` or `--صيغة عويس` it is refused by name. The oracle (`test_dwarf_rv64`): `llvm-dwarfdump --verify` is clean, every row is the line `llvm-objdump --line-numbers` shows, and `llvm-symbolizer` and `lldb` (`image lookup -a`, nothing run) map its address to the same file:line, at -O0 and -O1. ~~**Not yet:** boards from a descriptor~~ -- landed 2026-10-12 (`virt_rv64` and `sifive_u`; see "closing the remainder" below).
 * **عويس ق-٣٥ (2026-09-29): a relocation table in the Owais format.** `--جدول_التموضع` with `--صيغة عويس` or
   `عويس-arm64` makes the header 56 bytes (version 2) with the address of an `OWRELO1` section at byte 48: sorted
   64-bit offsets of every word holding an address, including every symbol and line-table address, so the loader
@@ -1403,7 +1435,7 @@ projects (~2,485 files):
   contract functions over their whole 8-bit input domain. On Owais's `نواة/صفحات.عين` pilot it proves the
   page-aligned call of `ضيف_مدى` and says why the rest is unknown (device-tree values, page-table reads,
   `بتاعتنا`); the other two calls pass the device tree's RAM end, which is never rounded to a page — rounded down,
-  all three are proved. **Not yet:** non-linear arithmetic, frame conditions for calls without contracts (`@ثابت_النوع`
+  all three are proved. **Not yet** (both landed 2026-10-13 with `@بيكتب`, see "closing the remainder" below)**:** non-linear arithmetic, frame conditions for calls without contracts (`@ثابت_النوع`
   assumed on entry is done below).
 * **عويس ق-١٢ (2026-10-01): contracts, completed.** (1) Contracts in `طبّق صفة على …` work like on any function:
   `<name>#جسم` is an extra member of the impl, registered as a method of the type (`<name>#<number>#جسم` for a trait
@@ -1448,16 +1480,118 @@ projects (~2,485 files):
   conditional jump to a function, in x64 `@تجميع` -- byte for byte with clang (`test_asm_x64_kernel`). ق-٤٢:
   `--معلومات_تصحيح` with an Owais image writes DWARF 4 to an ELF file next to it (`<output>.dwarf`), and the image
   stays byte-identical. ق-٤٠ (an `عويس-x64` target): the Owais format and its relocation table work on x64
-  (`--هدف x64 --صيغة عويس`, now judged); the runtime and `نظام/عويس.عين` on x64 wait for Owais to fix its
-  system-call convention there.
+  (`--هدف x64 --صيغة عويس`, now judged); ~~the runtime and `نظام/عويس.عين` on x64 wait for Owais to fix its
+  system-call convention there~~ -- Owais wrote the convention (ق-٤٣) and the `عويس-x64` target landed 2026-10-13.
 * **ASQL's requests (2026-10-06).** ط-٤: a valueless `اخرج` in a `لف` that must yield a value is now a type error --
   it used to pass and the function returned whatever was in the register (stage 0 too). ط-٣: `@بتات(س)` -- the bits
   of an `ع٣٢`/`ع٦٤` as `ط٣٢`/`ط٦٤`, with no `على مسؤوليتي`. ط-٥: `==` and `≠` on byte slices (`[]بايت`, `[]ثابت بايت`)
-  compare bytes like `نص`; slices of other types still do not. ط-١: `ملفات.افتح_للتعديل`, `ملف.اقرا_عند`,
+  compare bytes like `نص`; slices of other types ~~still do not~~ (landed 2026-10-13: element-wise). ط-١: `ملفات.افتح_للتعديل`, `ملف.اقرا_عند`,
   `اكتب_عند` and `ثبّت` on every host (`pread`/`pwrite`/`fsync`; `OVERLAPPED` and `FlushFileBuffers`;
   `fd_pread`/`fd_pwrite`/`fd_sync`; file-server calls 12/13 on Owais) -- run on Mac, Linux x64 and WASI (node:wasi);
   **Windows is built only** (both machines were off). ط-٢ (interpolation as a `نص` argument) was not done: the spec
   (04 §12) says interpolation never allocates, so that is a language decision.
+* **Closing the remainder (2026-10-12/13).** Everything below landed with a judge shown failing on the old compiler,
+  and the gate passed on macOS afterwards (Linux x64 and Windows skipped: the machines do not answer).
+* **`ريسك٦٤` boards from a descriptor (`500f53b`).** `--لوحة` on the native row writes a two-segment ELF64 like the
+  32-bit boards: flash (`_start` parks harts other than 0 and sets the stack and `mtvec`; a trap routine saves the
+  whole `معدن.إطار_مقاطعة_ريسك`, dispatches on `mcause` and re-arms the CLINT; then code, constants and the data
+  payload) and RAM (stack, data copied by the entry, heap). New output device `ns16550` beside `sifive_uart` and
+  semihosting; two boards ship, `virt_rv64` and `sifive_u` (real flash, two harts). Whatever the descriptor asks for
+  that the row cannot honour is refused by name. Oracle `test_board_rv64` (in the gate): four programs on both boards
+  at -O0 and -O1 under `qemu-system-riscv64`, layout read by `llvm-readelf`/`llvm-objdump`. **Not yet:** real
+  hardware, PLIC dispatch, a payload-free `.bss`, RV64 boards through C.
+* **Owais requests ق-٤٣, ق-٤٤ and ق-٤٥ (`97c8cf0`, `866458f`, `80f0878`).** `@تجميع` in an unselected machine arm is
+  no longer judged by the built machine's register count or width; an 8-operand arm64 arm passes on x64 builds. Two
+  goldens (51, 52) in the target corpus. `--صيغة عويس` without an exported `_start`: the compiler emits the entry
+  (call to `ابدأ`, then a trap; shadow space on x64) and names it in the symbol table, so an Owais app's entry is one
+  plain line. Run on Owais on both machines; raw and kernel images unchanged. Target `عويس-x64` — Owais image with an
+  x64 runtime (the 4-byte `66 90 0F 05` call, ending on the start channel, `rdtsc` clock), with `نظام/عويس.عين` and
+  the compiler overlay now covering both machines. Run on Owais under QEMU q35: a plain Ain program (arguments, heap,
+  files, sleep, exit code, trap) and the compiler itself producing host-identical bytes. Still open: threads.
+* **Assembler, wasm and language leftovers (`dbbc042` `cdb8e72` `4f1af14` `d178d71` `b2da275`).** The arm64
+  inline-assembler leftovers landed (`hlt extr rev16 rev32 bfi bfxil csneg`, register-offset vector `ldr`/`str`,
+  shifted `movi` arrangements), word-for-word with clang; nothing answers "not implemented yet" any more. wasm32:
+  64-bit saturating arithmetic and saturating `ط٣٢` multiply now work on the tree path (were refused); judged by a
+  wasm row in `test_saturating` under node. The rest of Asqal ط-٥ landed: `==`/`≠` on any slice is element-wise using
+  the element's own `==` (a call to the generic `صفات.شرايح_متساوية[ت]`, identical on every backend); element types
+  without `==` and ordering stay refused. O-16 landed as library code: `ترتيب_ذرّي` and the five `_بترتيب` twins, each
+  ordering emitting its own instruction (judged by llvm-objdump on arm64 and x64). Folding at the call site is still
+  open — functions with `@ذرّي_*` never reach the low IR, so they are not inlined — and the x64 `xchg` cost is not
+  measured. A surface element may now be a generic function; conformance matches type parameters by position, bounds,
+  and exact signature in every alternative.
+* **Debug information (`3362606` `dc90965` `5747ab4` `2311959`).** Aggregate types in DWARF (structs, arrays,
+  slices/strings, tagged unions, optionals, results) described from the type table; unsigned ints fixed to
+  DW_ATE_unsigned. Judge: test_dwarf_types (live lldb on macOS, static on other rows). test_dwarf32 now runs on macOS.
+  --معلومات_تصحيح now works for Owais images on x64 and RV64 (side file) and for RV64 relocatable objects (relocated
+  .debug_* sections). Judge: test_dwarf_owais_rows. Globals and thread-local variables are DIEs (ELF:
+  GNU_push_tls_address; Mach-O: TLV descriptor form). lldb reads each thread's copy live on macOS; gdb on Linux not
+  run. At -O1, frame-slot-resident locals get exact locations; others are DIEs without a location. Location lists for
+  register-resident values still open (needs debug-value instructions in the low IR and live ranges from the
+  allocator).
+* **The prover, part 10 (`3997c0c`).** Products of two unknowns and division/remainder by an unknown are defined
+  variables seen through linear lemmas (zero, sign quadrants, McCormick over the path condition's ranges); variable
+  shifts and arbitrary constant masks are exact. Models are checked against the definitions before "refuted", and the
+  SMT dump states the definition itself (`QF_NIA`) plus one lemma audit per variable, so z3 judges the lemmas. Every
+  function gets a computed write effect (symbols, objects behind its pointer parameters, or "anywhere"); small
+  loop-free callees are inlined; writing loops are framed. Judges: 14 corpus programs (125 proved / 25 refuted / 24
+  unknown, from 67/14/15 on 11), 2100 random programs with zero wrong proofs, and the exact-bounds judge. On the real
+  `صفحات.عين` this alone proved 1 of 20 `سيب` obligations -- the lock helpers are `@تجميع`, so their effect is
+  "anywhere" -- which is what led to `@بيكتب` (part 11 below).
+* **Freestanding runtime and boards (`ba7e32b` `1f1dedd` `1530c68` `7601630` `907e27e` `be32644` `c1c5257`
+  `43ba64c`).** `نظام.عند_الطباعة` landed: an output hook for freestanding builds on the native 32-bit rows and
+  boards, the C path and arm64 kernels (where `اطبع` is accepted once the hook is reachable). Still refused: RV64,
+  wasm32, freestanding x64. `نظام.عند_الوقف` on native macOS/Windows, the C path, the 32-bit rows and boards, and
+  arm64 kernels; Windows x64 built but not run. (`وقّف`/`اتأكد` with a message now reach the hook too -- `58f9e74`.)
+  Freestanding backtrace (through the output hook) and a marker line for a mid-chain frame missing from the table.
+  Open: no walker on x64 or the 32-bit rows. `عين أهداف` lists the shipped boards. `ذرّيات = مقاطعات` on the native
+  32-bit rows and boards, cells up to 64 bits; `mps2-an385` descriptor shipped. Open: `قفل_عتاد`, and the method on
+  C/wasm/RV64. Freestanding trap election on arm64 when the descriptor gives `الأنوية ≥ 2`. The 32-bit literal
+  inventory is registered (no open site) with a test that fails on any new one. `@محلي_للخيط` on bare-metal RV32
+  through `tp`. Open: RV32E, Cortex-M, RV64.
+* **`wasm64` (`2804cea` `ba80010`).** the `wasm64` flag — row `واسم٦٤` is the `واسم٣٢` machine with pointer width 8 on
+  the same backend (one "address type" question at every load/store, `memory.copy/fill/grow`, the shadow stack and the
+  data segment; wasm32 modules byte-identical), freestanding over the `ain_host_*` hooks with pointers crossing as
+  `i64`/BigInt; WASI with width 8, `--بالسي` and `--خام` are refused by name; `هدف.الآلة` stays `واسم٣٢` and
+  `هدف.عرض_المؤشر` tells the rows apart. Judge `test_wasm64` (gated): 56 corpus programs and 176 suite programs equal
+  native arm64 under node at tree level and -O1 with the whole heap above 4 GiB, a 5 GiB allocation actually
+  addressed, and V8 plus `obj2yaml`/`llvm-objdump` on the module. **Still open:** threads and subprocesses under WASI
+  (refused by name); wasmtime not installed.
+* **The prover, part 11 (`617fd4d`).** A function states what it may write (globals by name, `*param`, or nothing).
+  The prover checks the declaration against the computed effect — a write outside it is a compile error that names it
+  — and trusts it unchecked only when the body has `@تجميع` or a raw write in a function containing `على مسؤوليتي`;
+  every trusted declaration is listed by name in the report. Callers use it as the callee's effect. With it: a `@صافي`
+  result depends only on what the function reads, and division by the same constant shares one quotient. Judges: 15
+  corpus programs (133/25/27), 3700 random programs with zero wrong proofs. On the real `صفحات.عين`, with declarations
+  on the lock and interrupt leaves and contracts on the page producers: `اوعد` is proved and 11 of 20 `سيب` goals.
+  **Left:** the signature covers a whole body rather than a statement, the check runs only under `--أثبت_العقود`, and
+  the UART leaves are still undeclared.
+* **Library, threads and WASI (`46a843a` `2cd32c2` `66d73db` `f73a6cd` `eae372e` `cb52e26`).** Library (Part 7): the
+  remaining string functions, `ط٦٤.من_نص`, a correctly rounded `ع٦٤.من_نص` (bit-for-bit with Python `float()` on 40k
+  strings), `أرضية/سقف/قرّب/قوة`, the `أول/مرقّم/بخطوة` adapters, `مجموعة`, `طابور`, `صندوق`, `عداد_مرجعي` and its
+  atomic twin, `ملف.روح_ل`, `افتح_للكتابة`, `نظام.اقرا_سطر`, `اتأكد_يساوي/اتأكد_مشكلة` — landed. (The operator traits,
+  `نسخ` and `عشوائي` landed below.) Still open: fractional `قوة`. Threads: `قفل_قراءة_كتابة[ت]` (writer-preferring)
+  and `ورشة` landed; M3ب now covers assignment, binding and by-value arguments; `قفل_دوّار.جوه` is the safe scoped
+  access (and `ماسك_دوّار.قيمة()` returns `&ت` after borrow rule 5 below). WASI: `اقرا_مجلد` (`fd_readdir`) and `وقت`
+  (`clock_time_get`, `poll_oneoff`) landed, judged under real `node:wasi`.
+* **Operator traits and moves (`ad39587` `fc06401` `6145ae3` `72b00f3` `c2d4003`).** Operator traits: `+ - * / %`,
+  `+=` and `س[ي]` on user types, bound in the checker with no backend change (`فهرسة` is `عند(&ثابت ده)` plus
+  `عند_متغير(&ده)` -- a Decision in Part 7); `@اشتق(نسخ)` is now a checked marker. `لكل (أ، ب) في` over any sequence
+  of tuples; `ياخد` of an owned value moves it into the closure, and a thread cleans its copy when it finishes. Seeded
+  `عشوائي` (xoshiro256**; `بين(أ، ب)` instead of `.في(أ..ب)` -- a Decision). Fixed on the way: `س = س.ف()` with a
+  consuming `ف` cleaned twice. Open: fractional `قوة` (1-ulp log/exp), moving values that hold `&أي مخصص` into a
+  detached thread (`مستقل`), and `قايمة[(أ، ب)]` in expression position.
+* **Defects caught and fixed (`9b04d9a` `9b3ecc5` `15375e0` `4ad4c4b` `85f2f7b` `df7b456` `9ea01a0`).** A trait
+  method's by-value `ده` is a view of an owned value (arithmetic traits excepted: they consume): interpolation, `==`,
+  hashing and `&أي صفة` borrow, and cleanup runs once -- it used to run twice. Float literals are correctly rounded
+  (`strtod` bits) and `ع٣٢` rounds once from the decimal: 65k literals match Python, where the old lexer was an ulp
+  off on 62% of them. `وقّف`/`اتأكد` with a message reach `نظام.عند_الوقف` on every row with an output device. Borrow
+  rule 5: a reference returned from `&ده` borrows from the receiver, and `ماسك_دوّار.قيمة()` returns `&ت` (remaining:
+  `&ت؟`, slices, `خيوط.ماسك`). Expression-body functions clean their owned parameters. On `ريسك٦٤` the
+  `@جمع_بفيض`/`@طرح_بفيض`/`@ضرب_بفيض` flag was computed at 32 bits for 64-bit operands (golden `مدى/04`). `@فسّر`
+  between integers and floats is pinned by a golden on every row (it already worked). The system-register table was
+  regenerated from LLVM 23 (1,624 names, additions only). In the gate on macOS, four stages that executed a Windows
+  image (the 32-bit rows, `test_kernel_qemu`, `test_board_qemu`, `test_native32`) now run, `test_native_rv64` joined
+  the list, and the `test_c32_corpus` run bound is 600 s (armv7 fractions under QEMU).
 
 **Ain IDE's requests (2026-09-21/22).** The editor (its own project, using the compiler as a server) had a
 per-OS "surface" of its own wherever the library fell short, and a request list ط-١…ط-١٥. What landed, each with a
