@@ -60,6 +60,7 @@ ENTRY = os.path.join(STAGE1, "عين.عين")
 TESTS = os.path.join(STAGE1, "اختبارات", "كسور")
 TOOL = os.path.join(TESTS, "فرق_الكسور.عين")
 GOLDEN = os.path.join(TESTS, "80_تنسيق_كسور.عين")
+REINTERPRET = os.path.join(TESTS, "85_تفسير_بين_الصحيح_والعشري.عين")
 LIBRARY = os.path.join(BOOTSTRAP, "مكتبة٠")
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 300.0
@@ -233,6 +234,24 @@ class Stage1Floats(unittest.TestCase):
         self.assertEqual(
             normalize(run.stdout.decode("utf-8", "replace")), expect.stdout
         )
+        self.assertEqual(run.returncode, expect.exit_code)
+
+    def test_reinterpret_between_integers_and_floats(self) -> None:
+        """«@فسّر» بين الصحيح والعشري بنفس العرض، في الاتجاهين: نمط البتات بيتنقل زي ما هو.
+
+        The header was checked against Python's ``struct``; the row sweeps (``test_wasm_corpus``,
+        ``test_native32``, ``test_native_rv64``, the C rows, the ``-O1`` corpus) run the same file and
+        compare with this native output, which is what keeps every backend on the same bits.
+        """
+        assert self._tmp
+        expect = Expectations(REINTERPRET)
+        out_path = os.path.join(self._tmp.name, "تفسير.exe")
+        done = self.build(REINTERPRET, out_path)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+        if not can_run():
+            self.skipTest("تشغيل PE محتاج ويندوز على arm64")
+        run = subprocess.run([out_path], capture_output=True, timeout=30.0)
+        self.assertEqual(normalize(run.stdout.decode("utf-8", "replace")), expect.stdout)
         self.assertEqual(run.returncode, expect.exit_code)
 
     def test_bad_format_specifications_are_rejected(self) -> None:

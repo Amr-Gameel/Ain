@@ -444,8 +444,11 @@ rediscovers them):
   `1.5000000000000004e+300`).~~ Fixed (2026-10-13): the lexer carries its own
   copy of `ع٦٤.من_نص`'s algorithm (`مترجم/عشري_حرفي.عين`), and a literal the
   context types `ع٣٢` is rounded once from the decimal.
-* `@فسّر` between `ط٦٤` and `ع٦٤` is refused by the wasm, 32-bit and RV64
-  backends; the library reinterprets through memory instead.
+* ~~`@فسّر` between `ط٦٤` and `ع٦٤` is refused by the wasm, 32-bit and RV64
+  backends.~~ Not so (re-checked 2026-10-13): every row has taken it since
+  M10-أ (the LIR's `ل_بتات`, `reinterpret` on wasm, a plain word move where
+  floats are soft), at `-O0` and `-O1` — `كسور/85_تفسير_بين_الصحيح_والعشري`
+  pins it on all rows. `نص.عشري_من_بتات` and `رياضيات.من_بتات` use `@فسّر` now.
 
 `لفّاف`'s four original adapters take `ده` **by value**, so the source iterator
 survives the call — which is what lets §21 walk the same `زوجي` four times;
