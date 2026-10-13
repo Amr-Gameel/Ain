@@ -407,14 +407,10 @@ its siblings, `نظام.عشوائي` (the system's cryptographic generator), al
 | WASI | `ملفات.اقرا_مجلد` over `fd_readdir` |
 | `خيوط` / `معدن` | `قفل_قراءة_كتابة[ت]`, `ورشة`; `قفل_دوّار.جوه(ف)` |
 | testing (prelude) | `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(نتيجة)` |
+| operator traits (prelude, `صفات.عين`) | `جمع طرح ضرب قسمة باقي` — `+ - * / %` and `+=`… on a user struct or union, bound by the checker to an ordinary call (`مدقق.حساب_بصفة`), implemented by every built-in number for bounds; `فهرسة[م]` — `س[ي]` as a place, `عند` for reads and `عند_متغير` once it is written (`مدقق.فهرسة_بصفة` / `رقّي_فهرسة`). Suite `test_operator_traits` |
 
 **Still absent from Part 7:**
 
-* **The operator traits** — `جمع طرح ضرب قسمة باقي` (`+ - * / %` on user types) and
-  `فهرسة[م]` (`س[ي]`). The checker dispatches only `== ≠ < > ≤ ≥` to a trait
-  (`مدقق.ربط_مقارنة_بصفة`); arithmetic and indexing on a user type need the same
-  hook plus lowering in every backend. Declaring the traits here without it would
-  give names that do nothing, so they are not declared.
 * **`نسخ`** — `@اشتق(نسخ)` is accepted and generates nothing (`اشتقاق.ليها_تطبيق`);
   there is no `نسخ` trait to name in a bound and no copy lint behind it.
 * **`عشوائي.جديد(بذرة)` / `.رقم()` / `.في(أ..ب)`** — the seeded pseudo-random

@@ -347,6 +347,7 @@ GOLDEN_SUITES = (
     "test_tls_rv32",
     "test_wasm64",
     "test_stage1_library",
+    "test_operator_traits",
 )
 
 
