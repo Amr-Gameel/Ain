@@ -114,17 +114,23 @@ class OwaisSelfHost(unittest.TestCase):
 
     def test_the_compiler_builds_for_owais_with_the_overlay(self) -> None:
         assert self._tmp
-        out = os.path.join(self._tmp.name, "عين.صورة")
-        done = self.run_compiler(
-            "ابني", ENTRY, "--من_غير_مخزن", "--مكتبة", LIBRARY0, "--تراكب", OVERLAY,
-            "--هدف", "عويس-arm64", "--جدول_التموضع", "--ناتج", out)
-        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:4000])
-        with open(out, "rb") as handle:
-            data = handle.read()
-        self.assertEqual(struct.unpack_from("<Q", data, 0)[0], MAGIC_IMG)
-        self.assertGreater(len(data), 8_000_000)
-        # سطر القياس اللي حَكَم عويس بيقراه بيتقال لوحده في المترجم (`قياس_تلقائي`).
-        self.assertIn("عين على عويس: الكومة وصلت (كيبي) ".encode("utf-8"), data)
+        # ق-٣٨ على أرم٦٤، وق-٤٣ على س٦٤: نفس التراكب، والنداءات بجسمين (`@على`) في `نظام/عويس.عين`.
+        for target in ("عويس-arm64", "عويس-x64"):
+            with self.subTest(target=target):
+                out = os.path.join(self._tmp.name, "عين-%s.صورة" % target[-5:].strip("-"))
+                done = self.run_compiler(
+                    "ابني", ENTRY, "--من_غير_مخزن", "--مكتبة", LIBRARY0, "--تراكب", OVERLAY,
+                    "--هدف", target, "--جدول_التموضع", "--ناتج", out)
+                self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:4000])
+                with open(out, "rb") as handle:
+                    data = handle.read()
+                self.assertEqual(struct.unpack_from("<Q", data, 0)[0], MAGIC_IMG)
+                self.assertGreater(len(data), 8_000_000)
+                # سطر القياس اللي حَكَم عويس بيقراه بيتقال لوحده في المترجم (`قياس_تلقائي`).
+                self.assertIn("عين على عويس: الكومة وصلت (كيبي) ".encode("utf-8"), data)
+                # نداء النواة بتاع الآلة دي موجود، وبتاع التانية لأ: `svc #0` كلمة A64، و`66 90 0F 05` على س٦٤.
+                stub = bytes([0x48, 0x89, 0xC8, 0x4C, 0x8B, 0x54, 0x24, 0x28, 0x66, 0x90, 0x0F, 0x05, 0xC3])
+                self.assertEqual(stub in data, target.endswith("x64"))
 
     def test_without_the_overlay_the_platform_is_refused(self) -> None:
         assert self._tmp

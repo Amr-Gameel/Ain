@@ -219,14 +219,20 @@ class OwaisRelocations(unittest.TestCase):
     def test_owais_target_optimised(self) -> None:
         self.check_pair(self._app, "--هدف", "عويس-arm64", "-O1")
 
+    def test_owais_target_x64(self) -> None:
+        """ق-٤٣: هدف ``عويس-x64`` ببيئة تشغيله — نفس الحَكَم (فرق ربطتين)، على ‎-O0 و‎-O1."""
+        for flags in ((), ("-O1",)):
+            with self.subTest(flags=flags):
+                self.check_pair(self._app, "--هدف", "عويس-x64", *flags)
+
     def test_bare_owais_format(self) -> None:
         self.check_pair(self._bare, "--صيغة", "عويس")
 
     def test_bare_owais_format_x64(self) -> None:
         """ق-٤٠ (عويس): صيغة عويس وجدول تموضعها على س٦٤ — نفس الرابط ونفس القارئ، على ‎-O0 و‎-O1.
 
-        ده اللي عويس كان بيعمله بأداة عنده (صورة خام بجدول وتتلفّ بالصيغة). هدف ``عويس-x64`` ببيئة تشغيل
-        لسه: محتاج اصطلاح نداءات نواة عويس على س٦٤، وده لسه ما اتحددش عندهم.
+        ده اللي عويس كان بيعمله بأداة عنده (صورة خام بجدول وتتلفّ بالصيغة). وهدف ``عويس-x64`` ببيئة تشغيله
+        (ق-٤٣) في ``test_owais_target_x64`` فوق.
         """
         for flags in ((), ("-O1",)):
             with self.subTest(flags=flags):
