@@ -575,6 +575,25 @@ class PrintHook(unittest.TestCase):
                         lines)
         self.assertEqual(lines[3], "الخطّاف خد الرسالة")
 
+    def test_the_call_chain_is_written_through_the_hook(self) -> None:
+        """``--رموز`` freestanding: the frame walker writes through ``__ain_write`` -- the hook.
+
+        The chain has a frame record that is not عين's in the middle (return address ``0x1000``, built by
+        hand in ``بإطار_غريب``): it gets the marker line instead of vanishing. And the MMU is off here, so
+        the walker's unaligned read of a name length -- fine under an OS -- has to be done bytewise.
+        """
+        lines = self.boot("خطاف_رموز", ["--رموز"])
+        module = "اختبارات.نواة.10_خطاف_الطباعة."
+        self.assertEqual(lines[3:], [
+            "!سلسلة النداء:!",
+            "!  عند !" + module + "الجوانية!",
+            "!  عند !" + module + "باطار_غريب!",
+            "!  عند ؟ (إطار مش في جدول الأسامي)!",
+            "!  عند !" + module + "الوسطانية!",
+            "!  عند !" + module + "الرييسية!",
+            "الخطّاف خد الرسالة",
+        ], lines)
+
     def test_without_the_hook_printing_is_still_a_compile_error(self) -> None:
         """The same row without ``نظام.عند_الطباعة``: exactly the diagnostic it always was."""
         assert self._tmp

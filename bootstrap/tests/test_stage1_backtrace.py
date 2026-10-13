@@ -7,11 +7,10 @@ caller's frame and ``[x29+8]`` its return address.  Nothing in the *walk* is
 specific to Windows: no ``.pdata``, no ``RtlVirtualUnwind``, no loader help,
 which is the reason it was built this way rather than on unwind tables.
 
-It is not wired up for freestanding builds yet, though: writing the trace goes
-through ``__ain_write``, which does not exist when there is no OS underneath.
-A kernel would have to hand the walker its own way of writing bytes.  So the
-technique carries over; the plumbing does not, and this file only covers the
-hosted build.
+Writing the trace goes through ``__ain_write``, which a freestanding build only
+has once the program installs an output hook (``نظام.عند_الطباعة``); with one,
+the same walker runs in a kernel -- that half is judged under QEMU in
+``test_kernel_qemu.PrintHook``, and this file covers the hosted build.
 
 The checks are about the *shape* of the trace, not just its presence:
 
@@ -20,7 +19,11 @@ The checks are about the *shape* of the trace, not just its presence:
   right set of names and fail here anyway;
 * recursion ``ن`` levels deep must print ``ن`` frames, so a walker that stops
   after the first frame cannot pass;
-* the trace has to disappear entirely without ``--رموز``.
+* the trace has to disappear entirely without ``--رموز``;
+* a frame *between* two named ones whose return address is not in the symbol
+  table (C code that called back into عين) gets a marker line of its own, where
+  it used to be skipped without a word -- the runtime's own frames before the
+  first name and the entry stub after the last are still left out.
 """
 
 from __future__ import annotations
@@ -81,6 +84,41 @@ TRAP = """
     اطبع("{احسب(0)}")
 }
 """
+
+#: ``qsort`` from libSystem calls back into عين, and the comparator traps: the chain has libc's frame
+#: between ``قارن`` and ``رتّب``, and nothing in the symbol table for it.
+FOREIGN = """
+بره "libSystem" {
+    @اسم("qsort") @نداء(سي)
+    دالة رتّب_خام(
+        أساس: *ص٦٤،
+        عدد: مقاس،
+        حجم: مقاس،
+        مقارنة: مقاس)
+}
+
+حط حد: مقاس = ٢
+
+@نداء(سي)
+دالة قارن(أ: *ثابت ص٦٤، ب: *ثابت ص٦٤): ص٣٢ {
+    _ = أ
+    _ = ب
+    خلي جدول: [٣]ص٣٢ = [١، ٢، ٣]
+    حد += ٢
+    رجّع جدول[حد]
+}
+
+دالة رتّب(أرقام: &[٤]ص٦٤) {
+    على مسؤوليتي { رتّب_خام(&أرقام[٠] زي *ص٦٤، ٤، ٨، قارن زي مقاس) }
+}
+
+دالة ابدأ() {
+    حط أرقام: [٤]ص٦٤ = [٤، ٣، ٢، ١]
+    رتّب(&أرقام)
+}
+"""
+
+UNKNOWN = "؟ (إطار مش في جدول الأسامي)"
 
 #: One function, ``ن`` frames deep -- the count is the whole point.
 DEEP = """
@@ -166,6 +204,21 @@ class Backtrace(unittest.TestCase):
         self.assertEqual(
             self.frames(text), ["قسمة.اقسم", "قسمة.احسب", "قسمة.ابدا"]
         )
+
+    @unittest.skipUnless(sys.platform == "darwin", "الاستيراد من libSystem: على ماك بس")
+    def test_a_foreign_frame_in_the_middle_gets_a_marker(self) -> None:
+        """A libc frame between two عين functions is one line, not a silent gap.
+
+        Before this the chain read ``قارن``, ``رتب``, ``ابدا`` -- as if ``رتّب`` had called ``قارن``
+        itself.  Nothing is printed for the runtime frames ahead of the first name or the entry stub
+        after the last, so the other tests in this file still see exactly their own functions.
+        """
+        frames = self.frames(self.run_program("غريب", FOREIGN))
+        self.assertEqual(frames[0], "غريب.قارن")
+        self.assertEqual(frames[-2:], ["غريب.رتب", "غريب.ابدا"])
+        middle = frames[1:-2]
+        self.assertGreaterEqual(len(middle), 1, frames)
+        self.assertEqual(set(middle), {UNKNOWN}, frames)
 
     def test_recursion_prints_one_frame_per_level(self) -> None:
         """Five recursive calls plus the one that stopped: six frames.
