@@ -274,7 +274,7 @@ Three modules; the language itself has five intrinsics, three markers and one ru
 |---|---|---|
 | `امنع_المقاطعات(): حالة_مقاطعات` `استرجع_المقاطعات(ح)` `من_غير_مقاطعات[ن](ف): ن` | masking nests | "block", "restore" |
 | `افتح_المقاطعات()` `نام_لحد_مقاطعة()` | `msr daifclr` / `wfi` | |
-| `قفل_دوّار[ت]` | `.جديد(ق)` `.امسك(): ماسك_دوّار[ت]` `.جرّب(): ماسك_دوّار[ت]؟`; the guard's `.قيمة(): *ت` `.سيب()` -- masks the holder's interrupts and spins on an atomic cell | "spin lock" |
+| `قفل_دوّار[ت]` | `.جديد(ق)` `.امسك(): ماسك_دوّار[ت]` `.جرّب(): ماسك_دوّار[ت]؟` `.جوه[ن](ف: دالة(&ت): ن): ن` (the safe form: the reference lives for the call); the guard's `.قيمة(): *ت` `.سيب()` -- masks the holder's interrupts and spins on an atomic cell. `قيمة()` is a pointer, not a reference, on purpose, here and in `خيوط.ماسك`: `سيب(ده)` takes the guard by value and the checker does not tie a reference returned from the guard to it, so a reference would take `على مسؤوليتي` off an access that can outlive the release | "spin lock" |
 | `حجم_كتلة_الخيط()` `جهّز_كتلة_الخيط(كتلة)` | the per-core `@محلي_للخيط` block | |
 
 ### 9.3 `خيوط`
