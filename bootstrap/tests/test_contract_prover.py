@@ -18,7 +18,8 @@ solver or that VC generator:
     a contract (inlined, or summarised by what they can write) and the loops that write; each has negative twins
     (overflow and wrap-around, a callee writing through a pointer or to the global the fact is about, recursion,
     an indirect call, the runtime) that must be refuted or stay unknown — and on the compiler before this work
-    they are all unknown, so the expected verdicts fail there.
+    they are all unknown, so the expected verdicts fail there.  ``15`` is ``@بيكتب``: checked and trusted
+    declarations, and a trusted one that lies (the report line «متصدّق» is the warning).
 ``Solver fuzz``
     Random QF_LIA formulas (bounds up to 2^64, ite, boolean structure) solved by ``عين حلّ`` and by z3.
     0 unsound answers; the unknowns where z3 decides are counted and printed.
@@ -29,7 +30,8 @@ solver or that VC generator:
     The expressions include products, quotients, remainders and shifts of two unknowns and masks; the functions
     read and write a global, snapshot it, and call helpers **without contracts** — small ones (inlined), ones
     with a loop (summarised: writes nothing, writes the global, writes through its pointer parameter) — on locals
-    whose address is taken and on the global itself.
+    whose address is taken and on the global itself.  Half of those helpers carry a ``@بيكتب`` declaration that
+    is right by construction (it must be accepted, and is then what callers see).
 ``Exact bounds``
     Random non-linear and bitwise expressions over one 8-bit parameter under their **exact** range (the minimum
     and maximum are computed here): the true contract is never refuted, and the same contract tightened by one —
@@ -78,7 +80,7 @@ STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
 CORPUS = os.path.join(STAGE1, "اختبارات", "إثبات_العقود")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
-FLOOR = 14
+FLOOR = 15
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 60.0
 
@@ -435,6 +437,93 @@ class ExternalCall(ProverCase):
         self.assertIn("الذاكرة بعد نداء دالة برّانية", done.stdout.decode("utf-8", "replace"))
 
 
+class EffectDeclarations(ProverCase):
+    """``@بيكتب(…)``: the declared write set is checked against the effect computed from the body; a set that is
+    too small, or a declaration that would have to be trusted for a reason nobody signed (an indirect call, a
+    runtime helper, a write through a pointer loaded in safe code), is a compile error under ``--أثبت_العقود``.
+    The checker rejects a malformed list in every build."""
+
+    HEAD = (
+        "حط عداد: ص٦٤ = ٠\nحط حد: ص٦٤ = ١٠\nحط مؤشر_دالة: دالة(ص٦٤): ص٦٤ = ضعف\n\n"
+        "دالة ضعف(س: ص٦٤): ص٦٤ { س +% س }\n\n"
+    )
+    MAIN = "\nدالة ابدأ() {\n    حط س: ص٦٤ = ٠\n    ف(&س، ٣)\n    اطبع(\"{س} {عداد} {حد}\")\n}\n"
+
+    def prove(self, name: str, function: str, *flags: str) -> subprocess.CompletedProcess:
+        assert self._tmp
+        entry = os.path.join(self._tmp.name, name + ".عين")
+        with open(entry, "w", encoding="utf-8") as handle:
+            handle.write(self.HEAD + function + self.MAIN)
+        return self.build(entry, os.path.join(self._tmp.name, name + ".exe"), *flags)
+
+    def rejected(self, name: str, function: str, *needles: str, with_prover: bool = True) -> None:
+        done = self.prove(name, function, *(["--أثبت_العقود"] if with_prover else []))
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertNotEqual(done.returncode, 0, f"{name}: اتبنى والمفروض يترفض\n{done.stdout.decode('utf-8', 'replace')}")
+        for needle in needles:
+            self.assertIn(needle, err, f"{name}: {err}")
+        self.assertNotIn("panic", err)
+
+    def test_checked_declaration(self) -> None:
+        done = self.prove("صح", "@بيكتب(عداد، *م)\nدالة ف(م: &ص٦٤، ن: ص٦٤) { *م = ن ؛ عداد = ن }\n", "--أثبت_العقود")
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertIn("7:1: «@بيكتب» على «ف»: اتفحص", done.stdout.decode("utf-8", "replace"))
+
+    def test_missing_global(self) -> None:
+        self.rejected("ناقص_عام", "@بيكتب(*م)\nدالة ف(م: &ص٦٤، ن: ص٦٤) { *م = ن ؛ عداد = ن }\n",
+                      ".عين:7:1: خطأ: «ف» بتكتب في «عداد» وهو مش في «@بيكتب» بتاعتها")
+
+    def test_missing_parameter(self) -> None:
+        self.rejected("ناقص_معامل", "@بيكتب(عداد)\nدالة ف(م: &ص٦٤، ن: ص٦٤) { *م = ن ؛ عداد = ن }\n",
+                      ".عين:7:1: خطأ: «ف» بتكتب في «*م» وهو مش في «@بيكتب» بتاعتها")
+
+    def test_missing_through_a_callee(self) -> None:
+        self.rejected("ناقص_نداء",
+                      "دالة زوّد(ن: ص٦٤) { حط ي: ص٦٤ = ٠ ؛ طول ما ي < ن { عداد = عداد +% ١ ؛ ي += ١ } }\n\n"
+                      "@بيكتب(*م)\nدالة ف(م: &ص٦٤، ن: ص٦٤) { *م = ن ؛ زوّد(ن) }\n",
+                      "خطأ: «ف» بتكتب في «عداد» وهو مش في «@بيكتب» بتاعتها")
+
+    def test_missing_on_a_contracted_function(self) -> None:
+        """With a contract the body lives in an inner function; the error still names the function as written."""
+        self.rejected("ناقص_بعقد",
+                      "@يتطلب(ن ≥ ٠)\n@بيكتب(*م)\nدالة ف(م: &ص٦٤، ن: ص٦٤) { *م = ن ؛ عداد = ن }\n",
+                      "خطأ: «ف» بتكتب في «عداد» وهو مش في «@بيكتب» بتاعتها")
+
+    def test_indirect_call_is_not_trusted(self) -> None:
+        self.rejected("غير_مباشر", "@بيكتب(*م)\nدالة ف(م: &ص٦٤، ن: ص٦٤) { *م = مؤشر_دالة(ن) }\n",
+                      "خطأ: «@بيكتب» على «ف» ما ينفعش يتصدّق: فيها نداء غير مباشر")
+
+    def test_runtime_call_is_not_trusted(self) -> None:
+        self.rejected("طباعة", "@بيكتب(*م)\nدالة ف(م: &ص٦٤، ن: ص٦٤) { *م = ن ؛ لو ن > ١٠٠ { اطبع(\"{ن}\") } }\n",
+                      "خطأ: «@بيكتب» على «ف» ما ينفعش يتصدّق: بتنادي مساعد من بيئة التشغيل")
+
+    def test_undeclared_anywhere_callee_is_not_trusted(self) -> None:
+        """The raw write is in a callee that carries no declaration: the caller's declaration cannot cover it."""
+        self.rejected("نداء_خام",
+                      "دالة خام(ع: مقاس، ن: ص٦٤) { على مسؤوليتي { *(ع زي *ص٦٤) = ن } }\n\n"
+                      "@بيكتب(*م)\nدالة ف(م: &ص٦٤، ن: ص٦٤) { *م = ن ؛ خام(٤٠٩٦، ن) }\n",
+                      "خطأ: «@بيكتب» على «ف» ما ينفعش يتصدّق: بينادي «خام»")
+
+    def test_trusted_raw_write_is_listed(self) -> None:
+        done = self.prove("خام",
+                          "دالة عنوان(م: &ص٦٤): مقاس { على مسؤوليتي { رجّع م زي *ثابت ص٦٤ زي مقاس } }\n\n"
+                          "@بيكتب(*م)\nدالة ف(م: &ص٦٤، ن: ص٦٤) {\n    خلي ع = عنوان(م)\n"
+                          "    على مسؤوليتي { *(ع زي *ص٦٤) = ن }\n}\n", "--أثبت_العقود")
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertIn("«@بيكتب» على «ف»: متصدّق من غير فحص (بتكتب من مؤشر خام وفيها «على مسؤوليتي»)",
+                      done.stdout.decode("utf-8", "replace"))
+
+    def test_malformed_lists(self) -> None:
+        for name, attribute, needle in (
+            ("مش_مؤشر", "@بيكتب(*ن)", "«*…» في «@بيكتب» لمعامل مؤشر أو مرجع من معاملات الدالة"),
+            ("مش_عام", "@بيكتب(م)", "وسيط «@بيكتب» من غير «*» لازم يبقى متغير عام"),
+            ("مش_اسم", "@بيكتب(عداد + ١)", "وسيط «@بيكتب» اسم متغير عام، أو «*معامل» لمعامل مؤشر أو مرجع، أو «*ده»"),
+            ("مش_معروف", "@بيكتب(مش_موجود)", "مش عارف الاسم «مش_موجود»"),
+        ):
+            with self.subTest(name):
+                self.rejected(name, attribute + "\nدالة ف(م: &ص٦٤، ن: ص٦٤) { *م = ن }\n", needle, with_prover=False)
+
+
 class StrictMode(ProverCase):
     """``--عقود_لازم_تتثبت`` with the prover: a contract proved by the prover or the optimizer passes."""
 
@@ -725,8 +814,15 @@ class RandomProgram:
             (f"{n}_تعاود", f"دالة {n}_تعاود(س: ص٣٢): ص٣٢ {{ لو (س & ٣) == ٠ {{ رجّع ٠ }} ؛ {g} = ({g} + ١) & ١٥ ؛ "
                            f"{n}_تعاود((س & ٣) - ١) + ١ }}"),
         ]
+        # `@بيكتب` على نصهم، وهو صح بالبناء: القارئة ولا حاجة، والكاتبة العام.
+        declared = {f"{n}_قارئ": "@بيكتب()", f"{n}_قارئ_لفة": "@بيكتب()", f"{n}_كاتب": f"@بيكتب({g})",
+                    f"{n}_كاتب_لفة": f"@بيكتب({g})", f"{n}_تعاود": f"@بيكتب({g})", f"{n}_من_مؤشر": "@بيكتب(*م)",
+                    f"{n}_من_مؤشر_لفة": "@بيكتب(*م)", f"{n}_يقرا_مؤشر": f"@بيكتب({g})"}
+        self.declared = declared
         for name, text in rnd.sample(sources, rnd.randint(1, len(sources))):
             self.plain.append(name)
+            if rnd.random() < 0.5:
+                text = declared[name] + "\n" + text
             self.helper_sources.append(text + "\n")
         writers = [
             (f"{n}_من_مؤشر", f"دالة {n}_من_مؤشر(م: &ص٣٢، س: ص٣٢) {{ *م = س & ٣ }}"),
@@ -735,6 +831,8 @@ class RandomProgram:
         ]
         for name, text in rnd.sample(writers, rnd.randint(1, len(writers))):
             self.pointer_writers.append(name)
+            if rnd.random() < 0.5:
+                text = self.declared[name] + "\n" + text
             self.helper_sources.append(text + "\n")
 
     def add_helper(self, name: str) -> None:
@@ -980,7 +1078,10 @@ class RandomPrograms(ProverCase):
                 handle.write(source)
             done, dumps, exe = self.build_with_prover(entry, self._tmp.name, f"ع{index}")
             if done.returncode != 0:
-                # برنامج عشوائي ممكن ما يترجمش (نوع مش مظبوط): ده عيب في المولّد، مش في المثبت.
+                # برنامج عشوائي ممكن ما يترجمش (نوع مش مظبوط): ده عيب في المولّد، مش في المثبت — إلا `@بيكتب`:
+                # إعلانات المولّد صح بالبناء، فرفضها عيب في فحص الأثر.
+                if "«@بيكتب»" in done.stderr.decode("utf-8", "replace"):
+                    failures.append(f"عشوائي_{index}: إعلان صح اترفض:\n{source}\n{done.stderr.decode('utf-8', 'replace')[:300]}")
                 continue
             built += 1
             out = done.stdout.decode("utf-8", "replace")

@@ -731,6 +731,32 @@ whose source is the contract. It is SSA, so the state of a loop is exactly the `
   memory, same result). The body of a contract wrapper is never inlined at a caller (the contract is what the caller
   sees), but memory after it follows its effect. When the function being proved has a
   `@يضمن`, its body is inlined whole, so the postconditions are goals with the preconditions assumed.
+* **`@بيكتب(…)`: the written effect.** On a function with a body it states what the function may write: globals by
+  name, `*param` (the object a pointer or reference parameter points into), `*ده`, or `@بيكتب()` for none of those.
+  The checker validates the shape of the list in every build (names resolve in the parameters' scope:
+  `bad-contract`); the prover (`--أثبت_العقود`) checks it against the computed effect:
+  * **checked** («اتفحص»): everything the body can write (computed as above; callees by their effect — the declared
+    one when declared) is in the list. A write outside it is a **compile error** that names it, and the build stops.
+  * **trusted without a check** («متصدّق من غير فحص»): the computed effect is "anywhere" for a reason inside the
+    function that its author signed — its body has `@تجميع`, or it writes through an address with no root and
+    contains `على مسؤوليتي` (a raw pointer is only dereferenced there; the low IR does not say which statement a
+    write came from, so the signature covers all such writes of that body). The known part of its effect (symbols,
+    parameters) must still be in the list. Every trusted declaration is **listed in the report by name** with its
+    reason: this is the trusted base, and a declaration that lies there yields a wrong proof — which is what the
+    programmer signed for.
+  * **rejected**: "anywhere" without a signature — an indirect or external call, a runtime helper (printing), an
+    intrinsic, a write through an unrooted address in a function with no `على مسؤوليتي`, or a call to a function
+    whose effect is "anywhere" and which is not itself declared (the declaration belongs where the write is, not at
+    its callers). There is no `@بيكتب` on `بره` declarations.
+  Callers use the list as the function's effect (a trusted function is not inlined: its body holds what cannot be
+  modelled), so facts about everything else survive the call. The list can only name what the function can see: a
+  private global of another module cannot be named, so the declaration goes on the **leaf** that holds the assembly
+  or the raw write, and the effect of the functions above it is computed. `@بيكتب()` on a function that writes
+  memory which is neither a global nor a parameter's object (a free RAM page, say) means "nothing that has a name".
+* **`@صافي` and what it reads.** The result of a pure function that was not inlined depends on its arguments and on
+  what it **reads** from memory only (computed like the effect: named symbols or "anywhere"), so two calls with the
+  same arguments separated by writes outside that set (a local slot, another symbol, a call whose effect is apart)
+  have the same result. Division and remainder of the same dividend by the same constant share one quotient.
 * **A precondition is proved** when it is proved at every call site. It stays unknown if the function is exported or
   the entry point, if its address is taken (by an instruction, in a constant such as a table of functions, or in a
   trait table — a call through `&أي صفة` is not seen), or if some reachable function could not be built in the low IR
@@ -817,5 +843,5 @@ on its own and the judge caught the prover calling a contract proved that stops 
   condition does not state as bounds on the variable alone (`a ≤ b` is not a bound), or numbers that overflow the
   exact arithmetic stay unknown. A function's effect is "anywhere" when it writes through a pointer loaded from
   memory or made from an integer, contains `@تجميع` or an intrinsic, or calls something external, indirect or a
-  runtime helper (printing) — and there is no hand-written "modifies" contract yet. A loop needs an inductive
+  runtime helper (printing) — unless it carries a trusted `@بيكتب` (§24.5). `@تجميع` itself is not analysed. A loop needs an inductive
   `@ثابت_اللفة` for goals that depend on it.
