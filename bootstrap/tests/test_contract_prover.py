@@ -11,6 +11,14 @@ solver or that VC generator:
     **z3**: our «proved» must be z3 "unsat", always; a model we found must make z3 say "sat" when every variable is
     pinned to it.  Every refuted contract is **replayed**: ``ابدأ`` is replaced by a call to the function the
     counterexample belongs to, with its values, and the program must stop at that contract (exit 3, its line).
+    Non-linear arithmetic (a product of two unknowns, a division by one) is a *defined* variable: our solver sees
+    it through linear lemmas, the dump states the definition itself (``(* x y)``, ``div``) **without** the lemmas,
+    so z3 judges them too — and every such variable gets a dump of its own («الهدف: لمّة») saying that its range
+    and lemmas follow from the definition.  ``12``–``14`` are the non-linear terms, the calls to functions without
+    a contract (inlined, or summarised by what they can write) and the loops that write; each has negative twins
+    (overflow and wrap-around, a callee writing through a pointer or to the global the fact is about, recursion,
+    an indirect call, the runtime) that must be refuted or stay unknown — and on the compiler before this work
+    they are all unknown, so the expected verdicts fail there.
 ``Solver fuzz``
     Random QF_LIA formulas (bounds up to 2^64, ite, boolean structure) solved by ``عين حلّ`` and by z3.
     0 unsound answers; the unknowns where z3 decides are counted and printed.
@@ -18,6 +26,15 @@ solver or that VC generator:
     Random functions over 8-bit parameters with random contracts and loop invariants.  Each one is built with the
     prover and then run over its **whole** input domain: a contract the prover called proved must never stop the
     program, and a contract that stops it must not have been called proved.  Refutations are replayed as above.
+    The expressions include products, quotients, remainders and shifts of two unknowns and masks; the functions
+    read and write a global, snapshot it, and call helpers **without contracts** — small ones (inlined), ones
+    with a loop (summarised: writes nothing, writes the global, writes through its pointer parameter) — on locals
+    whose address is taken and on the global itself.
+``Exact bounds``
+    Random non-linear and bitwise expressions over one 8-bit parameter under their **exact** range (the minimum
+    and maximum are computed here): the true contract is never refuted, and the same contract tightened by one —
+    which stops the program on some input — is never called proved.  This is the check on the exact encodings
+    z3 does not see (masks with any constant, ``|`` and ``^`` with a constant, shifts by a variable).
 ``Random types``
     Random structs with a ``@ثابت_النوع``, mutators, getters whose postconditions lean on the invariant, a trait
     impl — and, at random, each way the invariant can be broken behind a method's back: a field written from
@@ -61,7 +78,7 @@ STAGE1 = os.path.join(PROJECT, "مترجم")
 ENTRY = os.path.join(STAGE1, "عين.عين")
 CORPUS = os.path.join(STAGE1, "اختبارات", "إثبات_العقود")
 LIBRARY = os.path.join(PROJECT, "مكتبة")
-FLOOR = 11
+FLOOR = 14
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 60.0
 
@@ -69,7 +86,13 @@ RUN_TIMEOUT = 60.0
 FUZZ_FORMULAS = int(os.environ.get("AIN_PROVER_FUZZ", "1200"))
 FUZZ_PROGRAMS = int(os.environ.get("AIN_PROVER_PROGRAMS", "40"))
 FUZZ_TYPES = int(os.environ.get("AIN_PROVER_TYPES", "60"))
+FUZZ_EXACT = int(os.environ.get("AIN_PROVER_EXACT", "20"))
 SEED = int(os.environ.get("AIN_PROVER_SEED", "12"))
+#: z3's budget for one non-linear query (ms; ``QF_NIA``: products, division by a variable).  A query z3 gives up
+#: on is counted and printed, never taken for agreement.  Where we said "unknown" ourselves z3's answer is only a
+#: statistic, so it gets a short budget.
+Z3_QUERY_MS = int(os.environ.get("AIN_PROVER_Z3_MS", "10000"))
+Z3_UNKNOWN_MS = 1500
 
 D_PROOF = "// إثبات: "
 _REPORT_PATH = re.compile(r"^  .+?\.عين:(\d+:\d+: .*)$")
@@ -137,6 +160,8 @@ class Dump:
         self.path = path
         with open(path, "r", encoding="utf-8") as handle:
             self.text = handle.read()
+        #: The dump defines a product or a division by a variable with its real meaning (``(* x y)``, ``div``).
+        self.nonlinear = "(set-logic QF_NIA)" in self.text
         self.contract = ""
         self.unit = ""
         self.solver = ""
@@ -170,6 +195,13 @@ class Dump:
         number = int(value)
         return f"(- {-number})" if number < 0 else str(number)
 
+    def query(self) -> str:
+        """The problem for z3; a non-linear one under a timeout (it answers "unknown" instead of hanging)."""
+        if not self.nonlinear:
+            return self.text
+        budget = Z3_UNKNOWN_MS if self.solver == "unknown" else Z3_QUERY_MS
+        return f"(set-option :timeout {budget})\n" + self.text
+
     def pinned(self) -> str:
         """The problem with every variable fixed to our model: z3 must say sat."""
         body = self.text.replace("(check-sat)\n", "")
@@ -182,7 +214,7 @@ def z3_answers(z3: str, problems: list[str]) -> list[str]:
     if not problems:
         return []
     text = "\n(reset)\n".join(problems)
-    done = subprocess.run([z3, "-in"], input=text, capture_output=True, text=True, timeout=600)
+    done = subprocess.run([z3, "-in"], input=text, capture_output=True, text=True, timeout=3600)
     # z3 بيكمّل بعد غلط في القراية (وبيقول sat على اللي فضل): أي غلط هنا عيب في الملف اللي كتبناه.
     assert "(error" not in done.stdout, done.stdout[:600]
     return [line.strip() for line in done.stdout.split("\n") if line.strip() in ("sat", "unsat", "unknown")]
@@ -209,6 +241,8 @@ class ProverCase(unittest.TestCase):
     maxDiff = None
     _exe: str | None = None
     _tmp: tempfile.TemporaryDirectory | None = None
+    #: Non-linear dumps we called unsat and z3 answered "unknown" on (its timeout), over the whole run.
+    z3_gave_up = 0
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -246,12 +280,16 @@ class ProverCase(unittest.TestCase):
         z3 = z3_path()
         if z3 is None:
             return 0, 0
-        answers = z3_answers(z3, [d.text for d in dumps])
+        answers = z3_answers(z3, [d.query() for d in dumps])
         self.assertEqual(len(answers), len(dumps), f"{label}: z3 ما ردّش على كل الشروط")
         with_model = [d for d in dumps if d.solver == "sat"]
         pinned = z3_answers(z3, [d.pinned() for d in with_model])
         undecided = 0
         for dump, answer in zip(dumps, answers):
+            if dump.solver == "unsat" and answer == "unknown" and dump.nonlinear:
+                # z3 ما حسمش مسألة مش خطية في وقتها: ما اتراجعتش (بتتعد وتتطبع)، ومش موافقة.
+                ProverCase.z3_gave_up += 1
+                continue
             if dump.solver == "unsat" and answer != "unsat":
                 failures.append(f"{label}: {os.path.basename(dump.path)} قلنا اتثبت وz3 قال {answer}")
             if dump.solver == "sat" and answer == "unsat":
@@ -310,7 +348,7 @@ class CorpusVerdicts(ProverCase):
         programs = sorted(n for n in os.listdir(CORPUS) if n.endswith(".عين"))
         self.assertGreaterEqual(len(programs), FLOOR, "الحزمة اتصغّرت")
         failures: list[str] = []
-        vcs = undecided = replayed = 0
+        vcs = undecided = replayed = lemmas = 0
         for index, name in enumerate(programs):
             entry = os.path.join(CORPUS, name)
             with open(entry, "r", encoding="utf-8") as handle:
@@ -333,6 +371,7 @@ class CorpusVerdicts(ProverCase):
             checked, missed = self.check_dumps_with_z3(dumps, name, failures)
             vcs += checked
             undecided += missed
+            lemmas += sum(1 for dump in dumps if dump.verdict == "لمّة")
             arity = function_arities(source)
             for dump in dumps:
                 if dump.verdict != "اتكسر" or not can_run():
@@ -343,8 +382,9 @@ class CorpusVerdicts(ProverCase):
                 replayed += 1
                 if why:
                     failures.append(f"{name}: {dump.contract}: {why}")
-        print(f"\n[إثبات_العقود] برامج: {len(programs)}، شروط اتراجعت بـz3: {vcs}، "
-              f"مش معروف وz3 حسمها: {undecided}، أمثلة اتشغّلت: {replayed}")
+        print(f"\n[إثبات_العقود] برامج: {len(programs)}، شروط اتراجعت بـz3: {vcs} (منها لمّات: {lemmas})، "
+              f"مش معروف وz3 حسمها: {undecided}، z3 ما حسمش: {ProverCase.z3_gave_up}، أمثلة اتشغّلت: {replayed}")
+        self.assertGreater(lemmas, 0, "مفيش ولا لمّة اتكتبت للمراجع (المتغيرات المعرّفة)")
         self.assertEqual(failures, [], "\n".join(failures))
 
 
@@ -359,7 +399,7 @@ class StrictMode(ProverCase):
                 "@يضمن(النتيجة ≥ ٠)\n"
                 "دالة مطلق(س: ص٦٤): ص٦٤ {\n    لو س < ٠ { رجّع ٠ - س }\n    س\n}\n\n"
                 "@يضمن(النتيجة ≥ ٠)\n"
-                "دالة مربع(س: ص٣٢): ص٦٤ { (س زي ص٦٤) * (س زي ص٦٤) }\n\n"
+                "دالة مربع(س: ص٣٢): ص٦٤ { ((س زي ع٦٤) * (س زي ع٦٤)) زي ص٦٤ }\n\n"
                 "دالة ابدأ() {\n    اطبع(\"{مطلق(-٣)} {مربع(٢)}\")\n}\n"
             )
         out = os.path.join(self._tmp.name, "لازم.exe")
@@ -404,9 +444,10 @@ class RunAndTestVerbs(ProverCase):
         "@يضمن(النتيجة ≥ ٠)\n"
         "دالة مطلق(س: ص٦٤): ص٦٤ {\n    لو س < ٠ { رجّع ٠ - س }\n    س\n}\n\n"
     )
+    #: الضرب الصحيح بقى بيتثبت (المربع مش سالب)؛ العشري لسه مش معروف.
     UNPROVED = (
         "@يضمن(النتيجة ≥ ٠)\n"
-        "دالة مربع(س: ص٣٢): ص٦٤ { (س زي ص٦٤) * (س زي ص٦٤) }\n\n"
+        "دالة مربع(س: ص٣٢): ص٦٤ { ((س زي ع٦٤) * (س زي ع٦٤)) زي ص٦٤ }\n\n"
     )
 
     def verb(self, verb: str, entry: str, *flags: str) -> subprocess.CompletedProcess:
@@ -612,6 +653,42 @@ class RandomProgram:
         self.calls_allowed = True
         for k in range(rnd.randint(0, 2)):
             self.add_helper(f"{self.name}_م{k}")
+        # متغير عام، ودوال من غير عقود بتقراه وبتكتبه وبتكتب من مؤشر: الصغيرة بتتضمّن، واللي فيها لفّة بأثرها.
+        self.global_name = f"ع_{self.name}"
+        self.plain: list[str] = []
+        self.pointer_writers: list[str] = []
+        self.pointer_locals: list[str] = []
+        self.with_memory = rnd.random() < 0.6
+        if self.with_memory:
+            self.add_plain_helpers()
+
+    def add_plain_helpers(self) -> None:
+        rnd = self.rnd
+        g = self.global_name
+        n = self.name
+        loop = "حط ي: ص٣٢ = ٠ ؛ طول ما ي < (س & ٣) { ي += ١ }"
+        sources = [
+            # قارئة صغيرة، وقارئة بلفّة (ما بتكتبش حاجة).
+            (f"{n}_قارئ", f"دالة {n}_قارئ(س: ص٣٢): ص٣٢ {{ (س & ١٥) + {g} }}"),
+            (f"{n}_قارئ_لفة", f"دالة {n}_قارئ_لفة(س: ص٣٢): ص٣٢ {{ {loop} ؛ ي + ({g} & ٧) }}"),
+            # كاتبة صغيرة، وكاتبة بلفّة (في العام).
+            (f"{n}_كاتب", f"دالة {n}_كاتب(س: ص٣٢): ص٣٢ {{ {g} = س & ٧ ؛ س & ٣١ }}"),
+            (f"{n}_كاتب_لفة", f"دالة {n}_كاتب_لفة(س: ص٣٢): ص٣٢ {{ {loop} ؛ {g} = ({g} + ي) & ١٥ ؛ ي }}"),
+            # تعاود بيكتب في العام.
+            (f"{n}_تعاود", f"دالة {n}_تعاود(س: ص٣٢): ص٣٢ {{ لو (س & ٣) == ٠ {{ رجّع ٠ }} ؛ {g} = ({g} + ١) & ١٥ ؛ "
+                           f"{n}_تعاود((س & ٣) - ١) + ١ }}"),
+        ]
+        for name, text in rnd.sample(sources, rnd.randint(1, len(sources))):
+            self.plain.append(name)
+            self.helper_sources.append(text + "\n")
+        writers = [
+            (f"{n}_من_مؤشر", f"دالة {n}_من_مؤشر(م: &ص٣٢، س: ص٣٢) {{ *م = س & ٣ }}"),
+            (f"{n}_من_مؤشر_لفة", f"دالة {n}_من_مؤشر_لفة(م: &ص٣٢، س: ص٣٢) {{ {loop} ؛ *م = (*م + ي) & ٧ }}"),
+            (f"{n}_يقرا_مؤشر", f"دالة {n}_يقرا_مؤشر(م: &ثابت ص٣٢، س: ص٣٢) {{ {loop} ؛ لو *م > ١٠٠٠٠٠٠ {{ {g} = ٠ }} }}"),
+        ]
+        for name, text in rnd.sample(writers, rnd.randint(1, len(writers))):
+            self.pointer_writers.append(name)
+            self.helper_sources.append(text + "\n")
 
     def add_helper(self, name: str) -> None:
         rnd = self.rnd
@@ -634,6 +711,8 @@ class RandomProgram:
 
     def atom(self) -> str:
         pool = [f"({n} زي ص٣٢)" for n in self.ints] + self.locals
+        if self.with_memory and self.calls_allowed and self.rnd.random() < 0.15:
+            return self.global_name
         if pool and self.rnd.random() < 0.8:
             return self.rnd.choice(pool)
         # الثابت بنوعه: الزحف ما بينزّلش النوع المستني لثابت من غير نوع.
@@ -644,7 +723,9 @@ class RandomProgram:
         if depth >= 2 or r < 0.3:
             return self.atom()
         a = self.expr(depth + 1)
-        choice = self.rnd.randint(0, 12)
+        choice = self.rnd.randint(0, 13)
+        if choice >= 12:
+            choice = 12
         if choice <= 2:
             return f"({a} {self.rnd.choice(['+', '-'])} {self.expr(depth + 1)})"
         if choice == 3:
@@ -667,7 +748,38 @@ class RandomProgram:
             return f"((({a} زي ط٨) {op} ({self.expr(depth + 1)} زي ط٨)) زي ص٣٢)"
         if choice == 11 and self.helpers and self.calls_allowed:
             return f"{self.rnd.choice(self.helpers)}({a})"
+        if choice == 12:
+            return self.nonlinear(a, depth)
         return a
+
+    def nonlinear(self, a: str, depth: int) -> str:
+        """Two unknowns under ``*``, ``/``, ``%``, a shift, a bit operation; a mask that is not ``2^k - 1``; a call
+        to a function without a contract."""
+        rnd = self.rnd
+        b = self.expr(depth + 1)
+        kind = rnd.randint(0, 11)
+        if kind == 0:
+            return f"({a} * {b})"
+        if kind == 1:
+            return f"({a} *% {b})"
+        if kind == 2:
+            # القاسم مش صفر (غير كده الفخ بيوقّف اللف على المدخلات بدري)، وساعات أي حاجة.
+            return f"({a} / {rnd.choice([f'(({b} & ٧) + ١)', f'({b} | ١)', b])})"
+        if kind == 3:
+            return f"({a} % {rnd.choice([f'(({b} & ٧) + ١)', f'({b} | ١)', b])})"
+        if kind == 4:
+            return f"({a} >> (({b} & {rnd.choice(['٣', '٧', '٣١'])}) زي ط٣٢))"
+        if kind == 5:
+            return f"({a} << (({b} & {rnd.choice(['١', '٣', '٣١'])}) زي ط٣٢))"
+        if kind == 6:
+            return f"({a} {rnd.choice(['&', '|', '^'])} {b})"
+        if kind == 7:
+            return f"({a} {rnd.choice(['&', '|', '^'])} {rnd.choice(['~٧', '٢٤٠', '0x0FF0', '٥', '-٨'])})"
+        if kind == 8:
+            return f"((({a} زي ط٨) * ({b} زي ط٨)) زي ص٣٢)" if rnd.random() < 0.5 else f"(({a} & ١٥) * ({b} & ١٥))"
+        if self.plain and self.calls_allowed:
+            return f"{rnd.choice(self.plain)}({a})"
+        return f"(({a} & ٧) * {b})"
 
     def cond(self, depth: int = 0) -> str:
         r = self.rnd.random()
@@ -691,6 +803,8 @@ class RandomProgram:
             v = f"م{k}"
             body.append(f"    حط {v}: ص٣٢ = {self.expr()}")
             self.locals.append(v)
+            if self.with_memory:
+                self.memory_statements(body, k)
             roll = rnd.random()
             if roll < 0.3:
                 body.append(f"    لو {self.cond()} {{ {v} = {self.expr()} }}")
@@ -713,18 +827,58 @@ class RandomProgram:
                 elif exit_roll < 0.3:
                     body.append(f"        لو {self.cond(1)} {{ ي{k} += ١ ؛ كمّل }}")
                 body.append(f"        {v} = {v} + (({step}) & ٣١)")
+                if self.with_memory and rnd.random() < 0.3:
+                    # اللفّة بتكتب: في العام، أو في محلي عنوانه متاخد.
+                    targets = [self.global_name] + [name for name in self.locals if name.startswith("ن")]
+                    target = rnd.choice(targets)
+                    body.append(f"        {target} = ({target} + ١) & ١٥")
                 body.append(f"        ي{k} += ١")
                 body.append("    }")
         result = self.expr()
+        frame_result = self.memory_result() if self.with_memory and rnd.random() < 0.45 else ""
+        if frame_result:
+            result = frame_result
         header: list[str] = []
         if self.pre:
             header.append(f"@يتطلب({self.pre})")
         for _ in range(rnd.randint(1, 2)):
             post = f"النتيجة {rnd.choice(['<', '≤', '>', '≥', '==', '≠'])} {self.post_side()}"
+            if frame_result and rnd.random() < 0.7:
+                post = f"النتيجة {rnd.choice(['==', '==', '≥', '≤'])} ٠"
             header.append(f"@يضمن({post})")
         params = "، ".join(f"{n}: {t[0]}" for n, t in self.params)
         lines = header + [f"دالة {self.name}({params}): ص٣٢ {{"] + body + [f"    {result}", "}", ""]
-        return "\n".join(self.helper_sources + lines)
+        globals_ = [f"حط {self.global_name}: ص٣٢ = ٠", ""] if self.with_memory else []
+        return "\n".join(globals_ + self.helper_sources + lines)
+
+    def memory_statements(self, body: list[str], k: int) -> None:
+        """A snapshot of the global or of a local, then writes and calls that may or may not touch it: a result
+        like ``ع - ق`` is zero exactly when nothing wrote in between."""
+        rnd = self.rnd
+        g = self.global_name
+        if rnd.random() < 0.5:
+            body.append(f"    خلي ق{k} = {g}")
+            self.locals.append(f"ق{k}")
+        if rnd.random() < 0.3:
+            body.append(f"    {g} = ({self.expr(1)}) & ١٥")
+        if self.pointer_writers and rnd.random() < 0.6:
+            # محلي عنوانه بيتاخد، ونسخة منه قبل النداء.
+            body.append(f"    حط ن{k}: ص٣٢ = ({self.expr(1)}) & ٧")
+            body.append(f"    خلي ل{k} = ن{k}")
+            target = rnd.choice([f"&ن{k}", f"&ن{k}", f"&{g}"])
+            body.append(f"    {rnd.choice(self.pointer_writers)}({target}، {self.expr(1)})")
+            self.locals += [f"ن{k}", f"ل{k}"]
+        if self.plain and rnd.random() < 0.5:
+            body.append(f"    _ = {rnd.choice(self.plain)}({self.expr(1)})")
+
+    def memory_result(self) -> str:
+        """Differences between a value and its snapshot (the facts the frame of a call keeps or loses)."""
+        pairs = [(f"ن{k}", f"ل{k}") for k in range(3) if f"ل{k}" in self.locals]
+        pairs += [(self.global_name, f"ق{k}") for k in range(3) if f"ق{k}" in self.locals]
+        if not pairs:
+            return ""
+        a, b = self.rnd.choice(pairs)
+        return f"({a} - {b})"
 
     def post_side(self) -> str:
         pool = [f"({n} زي ص٣٢)" for n in self.ints] + [str(self.rnd.randint(-50, 300))]
@@ -811,6 +965,151 @@ class RandomPrograms(ProverCase):
                     failures.append(f"عشوائي_{index}: {dump.contract}: {why}\n{source}")
         print(f"\n[برامج عشوائية] اتبنت: {built} من {FUZZ_PROGRAMS}، الأحكام: {stats}، أمثلة اتشغّلت: {replayed}")
         self.assertGreater(built, FUZZ_PROGRAMS // 2, "المولّد العشوائي بيطلّع برامج مش بتترجم كتير")
+        self.assertEqual(failures, [], "\n".join(failures[:3]))
+
+
+# ───────────────────────── الحدود المضبوطة للحساب اللي مش خطي ─────────────────────────
+
+
+def wrap32(n: int) -> int:
+    """``n`` as a ``ص٣٢`` (two's complement)."""
+    n &= 0xFFFFFFFF
+    return n - 0x100000000 if n >= 0x80000000 else n
+
+
+class ExactTerm:
+    """A random ``ص٣٢`` expression over one 8-bit parameter, with its value computed here too.
+
+    Only operations whose meaning needs no oracle: a constant offset, masks with any constant (``&``, ``|``,
+    ``^``), shifts right by a constant or by a masked amount, a product or a wrapping product of two masked
+    values, a quotient and a remainder by a masked value plus one.  Every intermediate fits ``ص٣٢`` (the
+    language would trap otherwise), so Python's integers and the program agree."""
+
+    MASKS = [1, 3, 5, 7, 12, 15, 0x30, 0xF0, 0x0FF0, 255, -8, -16, -256, 0x7FFFFFF0]
+
+    def __init__(self, rnd: random.Random) -> None:
+        self.rnd = rnd
+
+    def build(self, depth: int = 0) -> tuple[str, "callable[[int], int]"]:
+        rnd = self.rnd
+        if depth >= 3 or rnd.random() < 0.25:
+            if rnd.random() < 0.75:
+                return "(أ زي ص٣٢)", lambda a: a
+            c = rnd.randint(-40, 40)
+            return f"({c} زي ص٣٢)", lambda a, c=c: c
+        text, value = self.build(depth + 1)
+        kind = rnd.randint(0, 9)
+        if kind == 0:
+            c = rnd.randint(-100, 100)
+            return f"({text} + {c})", lambda a, v=value, c=c: v(a) + c
+        if kind <= 3:
+            m = rnd.choice(self.MASKS)
+            op = ["&", "|", "^"][kind - 1]
+            fn = {"&": lambda x, y: x & y, "|": lambda x, y: x | y, "^": lambda x, y: x ^ y}[op]
+            return f"({text} {op} {m})", lambda a, v=value, m=m, fn=fn: wrap32(fn(v(a), m))
+        if kind == 4:
+            k = rnd.randint(1, 6)
+            return f"({text} >> {k})", lambda a, v=value, k=k: v(a) >> k
+        other, other_value = self.build(depth + 1)
+        if kind == 5:
+            m = rnd.choice([3, 7])
+            return (f"({text} >> (({other} & {m}) زي ط٣٢))",
+                    lambda a, v=value, w=other_value, m=m: v(a) >> (w(a) & m))
+        if kind == 6:
+            return (f"(({text} & ٦٣) * ({other} & ٣١))", lambda a, v=value, w=other_value: (v(a) & 63) * (w(a) & 31))
+        if kind == 7:
+            return (f"((({text} زي ط٨) *% ({other} زي ط٨)) زي ص٣٢)",
+                    lambda a, v=value, w=other_value: ((v(a) & 255) * (w(a) & 255)) & 255)
+        if kind == 8:
+            # البتر ناحية الصفر (مش أرضية بايثون).
+            def quotient(a: int, v=value, w=other_value) -> int:
+                n, d = v(a), (w(a) & 7) + 1
+                return abs(n) // d if n >= 0 else -(abs(n) // d)
+            return f"({text} / (({other} & ٧) + ١))", quotient
+
+        def remainder(a: int, v=value, w=other_value) -> int:
+            n, d = v(a), (w(a) & 7) + 1
+            return abs(n) % d if n >= 0 else -(abs(n) % d)
+        return f"({text} % (({other} & ٧) + ١))", remainder
+
+
+class ExactBounds(ProverCase):
+    """The non-linear and bitwise terms against their exact range: random expressions over a ``ص٨`` or ``ط٨``
+    parameter, each under ``@يضمن(lo ≤ النتيجة ≤ hi)`` with the true minimum and maximum over the whole domain
+    (computed here).  Such a contract is never refuted — a refutation is replayed and would not stop — and the
+    same contract tightened by one must never be called proved: ``ابدأ`` runs every input and it stops there."""
+
+    def test_exact_bounds(self) -> None:
+        assert self._tmp
+        if not can_run():
+            self.skipTest("البرامج مش بتشتغل هنا")
+        rnd = random.Random(SEED * 104729)
+        failures: list[str] = []
+        stats = {"اتثبت": 0, "اتكسر": 0, "مش معروف": 0}
+        tight_proved = tight_total = 0
+        for index in range(FUZZ_EXACT):
+            signed = rnd.random() < 0.5
+            kind, lo_in, hi_in = ("ص٨", -128, 127) if signed else ("ط٨", 0, 255)
+            lines: list[str] = []
+            true_lines: set[int] = set()
+            false_line = 0
+            names: list[str] = []
+            for k in range(5):
+                text, value = ExactTerm(rnd).build()
+                values = [value(a) for a in range(lo_in, hi_in + 1)]
+                lo, hi = min(values), max(values)
+                if any(not -2 ** 31 <= v < 2 ** 31 for v in values):
+                    continue
+                last = k == 4
+                if last and hi > lo:
+                    # الأخير غلط بواحد: لازم يوقّف، وما يتقالش «اتثبت».
+                    bound = f"النتيجة ≥ {lo} و النتيجة ≤ {hi - 1}" if rnd.random() < 0.5 else f"النتيجة ≥ {lo + 1} و النتيجة ≤ {hi}"
+                    false_line = len(lines) + 1
+                else:
+                    bound = f"النتيجة ≥ {lo} و النتيجة ≤ {hi}"
+                    true_lines.add(len(lines) + 1)
+                name = f"ح{index}_{k}"
+                names.append(name)
+                lines += [f"@يضمن({bound})", f"دالة {name}(أ: {kind}): ص٣٢ {{ {text} }}", ""]
+            if not names:
+                continue
+            lines += ["دالة ابدأ() {"]
+            for name in names:
+                lines += [f"    حط أ_{name}: {kind} = {lo_in}", "    لف {", f"        _ = {name}(أ_{name})",
+                          f"        لو أ_{name} == {hi_in} {{ اخرج }}", f"        أ_{name} += ١", "    }"]
+            lines += ["}", ""]
+            source = "\n".join(lines)
+            entry = os.path.join(self._tmp.name, f"مضبوط_{index}.عين")
+            with open(entry, "w", encoding="utf-8") as handle:
+                handle.write(source)
+            done, dumps, exe = self.build_with_prover(entry, self._tmp.name, f"ض{index}")
+            if done.returncode != 0:
+                failures.append(f"مضبوط_{index}: ما اتبناش:\n{source}\n{done.stderr.decode('utf-8', 'replace')[:300]}")
+                continue
+            verdicts: dict[int, str] = {}
+            for line in done.stdout.decode("utf-8", "replace").split("\n"):
+                m = re.match(r"^  .+?\.عين:(\d+):\d+: .*?: (اتثبت|اتكسر|مش معروف)", line)
+                if m:
+                    verdicts[int(m.group(1))] = m.group(2)
+                    stats[m.group(2)] += 1
+            for line in true_lines:
+                tight_total += 1
+                if verdicts.get(line) == "اتثبت":
+                    tight_proved += 1
+                if verdicts.get(line) == "اتكسر":
+                    failures.append(f"مضبوط_{index}: العقد الصح في السطر {line} «اتكسر»:\n{source}")
+            if false_line and verdicts.get(false_line) == "اتثبت":
+                failures.append(f"مضبوط_{index}: العقد الغلط في السطر {false_line} «اتثبت»:\n{source}")
+            run = subprocess.run([exe], capture_output=True, timeout=RUN_TIMEOUT)
+            err = run.stderr.decode("utf-8", "replace")
+            stopped = _TRAP_LINE.search(err) if run.returncode == 3 else None
+            if false_line:
+                if not stopped or int(stopped.group(1)) != false_line:
+                    failures.append(f"مضبوط_{index}: المفروض يقف عند السطر {false_line} (كود {run.returncode}: {err[:200]})\n{source}")
+            elif run.returncode != 0:
+                failures.append(f"مضبوط_{index}: حدود بايثون والبرنامج مش زي بعض (كود {run.returncode}: {err[:200]})\n{source}")
+            self.check_dumps_with_z3(dumps, f"مضبوط_{index}", failures)
+        print(f"\n[حدود مضبوطة] برامج: {FUZZ_EXACT}، الأحكام: {stats}، الحدود الصح اللي اتثبتت: {tight_proved} من {tight_total}")
         self.assertEqual(failures, [], "\n".join(failures[:3]))
 
 
