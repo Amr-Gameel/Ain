@@ -336,6 +336,7 @@ GOLDEN_SUITES = (
     "test_dwarf32",
     "test_dwarf_owais_rows",
     "test_dwarf_globals",
+    "test_dwarf_o1",
     "test_stage1_runtime", "test_stage1_ir_corpus",
     "test_slice_equality",
     "test_atomic_ordering_twins",
