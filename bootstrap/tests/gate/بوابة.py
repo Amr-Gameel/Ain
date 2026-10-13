@@ -343,6 +343,7 @@ GOLDEN_SUITES = (
     "test_native_rv64",
     "test_halt_hook",
     "test_atomics_irq",
+    "test_literal_inventory",
 )
 
 
