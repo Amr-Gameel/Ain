@@ -388,6 +388,21 @@ class CorpusVerdicts(ProverCase):
         self.assertEqual(failures, [], "\n".join(failures))
 
 
+class SameImage(ProverCase):
+    """The prover only reports: with the flag and without it the image is the same, byte for byte."""
+
+    def test_image_does_not_change(self) -> None:
+        assert self._tmp
+        for name in ("12_حساب_مش_خطي.عين", "13_نداءات_من_غير_عقد.عين", "14_لفات_بتكتب.عين"):
+            entry = os.path.join(CORPUS, name)
+            plain = os.path.join(self._tmp.name, "من_غير.exe")
+            proved = os.path.join(self._tmp.name, "بالمثبت.exe")
+            self.assertEqual(self.build(entry, plain).returncode, 0)
+            self.assertEqual(self.build(entry, proved, "--أثبت_العقود").returncode, 0)
+            with open(plain, "rb") as one, open(proved, "rb") as two:
+                self.assertEqual(one.read(), two.read(), f"{name}: الصورة اتغيّرت بالمثبت")
+
+
 class StrictMode(ProverCase):
     """``--عقود_لازم_تتثبت`` with the prover: a contract proved by the prover or the optimizer passes."""
 

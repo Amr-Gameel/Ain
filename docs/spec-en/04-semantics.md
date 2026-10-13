@@ -673,7 +673,8 @@ in عين (no external solver at compile time). Every contract gets one verdict:
 * **«اتثبت» (proved)**: no execution breaks it.
 * **«اتكسر» (refuted)**, with a counterexample: values for the inputs of one function (`في «ف»: س = 5، ص = 0`, or
   "من غير مدخلات") with which the contract stops the program.
-* **«مش معروف» (unknown)**, with the reason (a non-linear product, the result of a call, memory after a call, a loop
+* **«مش معروف» (unknown)**, with the reason (an unconfirmed model of non-linear arithmetic, the result of a call, memory after a call to a named function
+  and why it may write anywhere, a loop
   invariant that is not inductive, a solver limit, …). Unknown is never reported as proved.
 
 The report is one line per contract location (like §24.4), and it changes nothing in the generated code: with or without
@@ -690,16 +691,43 @@ whose source is the contract. It is SSA, so the state of a loop is exactly the `
   A checked operation (`+ - *` outside `@بدون_فحص`) continues only when the result is in range — execution would have
   trapped otherwise — so after it the prover may assume the range. Wrapping (`+%`, `@بدون_فحص`), truncation and
   extension use an auxiliary integer: `r = s − 2^w·k`. Division, remainder and shifts by a constant are exact
-  (truncation towards zero, the sign of the remainder, floor for the arithmetic shift); a mask `& (2^k − 1)` is a
-  remainder. A product of two variables, division by a variable, floats and the other bit operations are unknown
-  values in their range.
+  (truncation towards zero, the sign of the remainder, floor for the arithmetic shift); a mask with any constant is a
+  sum of remainders by powers of two (one per run of ones), and `|` and `^` with a constant follow from it. Floats,
+  the high half of a product and bit counting are unknown values in their range.
+* **Non-linear terms are defined variables.** A product of two unknowns `p = x × y` is an auxiliary variable whose
+  value is exactly the mathematical product (wrapping and the overflow trap come after it, as for a product by a
+  constant); the linear solver sees it through **lemmas** that follow from the definition: zero (`p = 0 ⇔ x = 0 or
+  y = 0`), McCormick inequalities per sign quadrant (which give the sign rules and monotonicity), and McCormick
+  inequalities over the range that the **path condition** at the operation gives (`x ≤ 1000` from a `@يتطلب`, say) —
+  and when one side has at most 8 values there, the product is linear case by case. A lemma whose coefficient exceeds
+  2^33 is not stated (it overflows the exact arithmetic). A product by a linear term over inputs is expanded
+  (`(a + 1)(b + 1) = ab + a + b + 1`). Division and remainder by an unknown: a defined quotient and a remainder
+  `r = n − q·d` with the axioms of division (`|r| < |d|`, the remainder has the sign of the dividend, `|q| ≤ |n|`)
+  under `d ≠ 0`; the same dividend and divisor give the same quotient. A shift by an unknown amount is split by
+  cases when the path condition leaves at most 8 amounts, and is otherwise a product or a floor division by `2^s`.
+  `&`, `|`, `^` of two unknowns are **abstraction** variables with lemmas (`and ≤ x`, `or ≥ x`,
+  `|x − y| ≤ xor ≤ x + y`): they prove, they never refute. While a loop invariant is being guessed, "the product did
+  not overflow" does not enter the invariant.
 * **Memory** is a chain of immutable states (store, copy, zero, merge, unknown). A load walks back through them; a call
-  that is not inlined makes memory unknown **except** the local slots whose address had not escaped before it (the
-  escape points are computed per slot and per block). Loads from the memory a function was entered with are inputs.
+  that is not inlined makes memory unknown **only where the callee can write**: every function with a low IR has an
+  **effect** computed once — named symbols (globals), the objects its pointer parameters point into, or "anywhere" —
+  from its own instructions and the effects of its callees, to a fixed point (recursion included). An address is
+  rooted at a slot of the function itself (a write nobody outside sees), a symbol, or a pointer parameter, through
+  copies, additions and subtractions; any other address (a load, a `phi`, an integer turned into a pointer), an
+  external or indirect call, a runtime helper, `@تجميع` and intrinsics are "anywhere"; blocks that end in a trap do
+  not count. A load passes the call when its base is certainly apart from the effect: a slot from any symbol, a
+  symbol from another symbol, an input (which may be any symbol) when the effect names no symbol. When the effect
+  is "anywhere", the local slots whose address had not escaped before the call survive (the escape points are
+  computed per slot and per block). Loads from the memory a function was entered with are inputs. The assumption is
+  the same throughout: an address computed from a base stays inside that base's object.
 * **Calls are modular.** A call to a function with contracts inlines its wrapper and leaves its body unknown: the
   preconditions are goals at the call site, the postconditions are assumed after it — sound because the wrapper checks
-  them at run time before returning. A `@صافي` function without contracts is uninterpreted (same arguments and same
-  memory, same result); any other call makes its result and memory unknown. When the function being proved has a
+  them at run time before returning. A function **without a contract** that is small (150 instructions with everything
+  it calls) and has no loops is **inlined** symbolically at the call (to depth 4, 200 inlinings per unit): its result
+  and effect are exact, and its own goals are decided in its own unit, not here. Otherwise its result is unknown and
+  memory follows its effect; a `@صافي` function that was not inlined is uninterpreted (same arguments and same
+  memory, same result). The body of a contract wrapper is never inlined at a caller (the contract is what the caller
+  sees), but memory after it follows its effect. When the function being proved has a
   `@يضمن`, its body is inlined whole, so the postconditions are goals with the preconditions assumed.
 * **A precondition is proved** when it is proved at every call site. It stays unknown if the function is exported or
   the entry point, if its address is taken (by an instruction, in a constant such as a table of functions, or in a
@@ -738,7 +766,10 @@ whose source is the contract. It is SSA, so the state of a loop is exactly the `
 
 **Counterexamples.** "Refuted" is reported only when the goal's formula contains no abstraction — every variable is an
 input or an auxiliary determined by the inputs. Otherwise a model is only a possible counterexample and the verdict is
-unknown. A failure to preserve a loop invariant is always unknown (the run-time check may never see it).
+unknown. A model may satisfy the lemmas of a defined variable (a product, a quotient) without satisfying its
+definition, so every model is **checked** against the definitions in exact arithmetic; when it fails, one side of
+each product is pinned to its value (the product becomes linear) and the goal is solved again, twice at most — then
+the verdict is unknown. A failure to preserve a loop invariant is always unknown (the run-time check may never see it).
 
 **The solver** decides quantifier-free linear integer arithmetic with booleans: CDCL (two watched literals, 1UIP
 learning, a VSIDS heap, phase saving, restarts) over atoms `Σ aᵢxᵢ ≤ k`, with a general simplex over bounds in exact
@@ -746,7 +777,10 @@ learning, a VSIDS heap, phase saving, restarts) over atoms `Σ aᵢxᵢ ≤ k`, 
 gcd of its coefficients and rounded, so `4096·(q₁ − q₂)` between 1 and 4095 is refuted without branching. Every limit
 (conflicts, splits, pivots) gives unknown, and a model is evaluated against the formula before it is believed.
 
-**Tools.** `--اطبع_شروط_smt <dir>` writes every condition as an SMT-LIB2 file with our verdict and model in comments;
+**Tools.** `--اطبع_شروط_smt <dir>` writes every condition as an SMT-LIB2 file with our verdict and model in comments.
+A condition with a defined variable is written as `QF_NIA` with **the definition itself** (`(* x y)`, `div`) and
+without its range and lemmas, so the reviewer judges them; and every defined variable of a unit gets a file
+("الهدف: لمّة") stating that its range and lemmas follow from its definition (it must be `unsat`).
 `عين حلّ ملف.smt2` runs the solver alone on an SMT-LIB2 (`QF_LIA`) file. With `--أثبت_العقود`, `--عقود_لازم_تتثبت`
 accepts a contract proved by the prover **or** by the optimizer (§24.4) and works without -O1 (the prover alone). The
 flag works with `ابني`, `افحص`, `شغّل` and `اختبر`: with the last two the report is printed before the program's output,
@@ -772,9 +806,14 @@ on its own and the judge caught the prover calling a contract proved that stops 
   `على مسؤوليتي` (a raw pointer, `@فسّر`, a union) is its author's responsibility.
 * The assumption is on the **receiver** only: not on another parameter of the type, nor on the result of a call. A
   type whose functions borrow a field mutably (`ده.قايمة.ضيف(…)`) or pass `ده` to a function is not sealed. After a
-  call to a `&ثابت ده` function the fields of the value are unknown at the caller (no frame conditions).
+  call to a `&ثابت ده` function the fields of the value are unknown at the caller (unless its computed effect does not touch them, §24.5).
 * `@ثابت_اللفة` only precedes a loop **statement**; a loop whose value goes into `خلي` takes no attributes.
 * The simplifier's ranges are non-negative only and a fact is a single comparison, so conditions like `٠ - س ≥ ٠` stay
   checked (the prover proves them).
-* The prover does not model non-linear arithmetic, floats, what a call without contracts does (beyond its result's
-  range), globals at entry, or volatile reads; a loop needs an inductive `@ثابت_اللفة` for goals that depend on it.
+* The prover does not model floats, globals at entry, or volatile reads. Non-linear arithmetic is lemmas, not a
+  decision procedure: an inequality that needs more than the product lemmas (`a² + b² ≥ 2ab`), a range that the path
+  condition does not state as bounds on the variable alone (`a ≤ b` is not a bound), or numbers that overflow the
+  exact arithmetic stay unknown. A function's effect is "anywhere" when it writes through a pointer loaded from
+  memory or made from an integer, contains `@تجميع` or an intrinsic, or calls something external, indirect or a
+  runtime helper (printing) — and there is no hand-written "modifies" contract yet. A loop needs an inductive
+  `@ثابت_اللفة` for goals that depend on it.
