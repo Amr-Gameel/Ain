@@ -407,6 +407,7 @@ its siblings, `نظام.عشوائي` (the system's cryptographic generator), al
 | WASI | `ملفات.اقرا_مجلد` over `fd_readdir` |
 | `خيوط` / `معدن` | `قفل_قراءة_كتابة[ت]`, `ورشة`; `قفل_دوّار.جوه(ف)` |
 | testing (prelude) | `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(نتيجة)` |
+| `لكل` (compiler) | `لكل (ي، ع) في ل.مرقّم()` — the parenthesised form now destructures the tuple element of any array, slice, `قايمة` or iterator, not only a `قاموس` (`مدقق.لكل_أزواج`; program `مكرّرات/05_لكل_بأزواج`) |
 | `نسخ` (prelude, `صفات.عين`) | the marker trait: `@اشتق(نسخ)` now writes the impl and the checker enforces it — no `تنضيف`, every field `نسخ`, generic types judged per instantiation (`مدقق.افحص_تطبيق_نسخ` / `اللي_مش_نسخ`); usable as a bound `[ت: نسخ]`. Suite `test_stage1_derive` (programs 13–16) |
 | operator traits (prelude, `صفات.عين`) | `جمع طرح ضرب قسمة باقي` — `+ - * / %` and `+=`… on a user struct or union, bound by the checker to an ordinary call (`مدقق.حساب_بصفة`), implemented by every built-in number for bounds; `فهرسة[م]` — `س[ي]` as a place, `عند` for reads and `عند_متغير` once it is written (`مدقق.فهرسة_بصفة` / `رقّي_فهرسة`). Suite `test_operator_traits` |
 
@@ -423,8 +424,6 @@ its siblings, `نظام.عشوائي` (the system's cryptographic generator), al
 **Limits found while adding the above** (compiler-side, recorded so nobody
 rediscovers them):
 
-* `لكل (ي، ع) في ل.مرقّم()` is refused — pair destructuring in `لكل` is
-  dictionary-only — so a pair element is taken apart with `ز.٠` / `ز.١`.
 * Interpolating `{س}` where `س`'s type implements both `مطبوع` and `تنضيف`
   cleans the value inside the call while the checker still considers it live
   (`نضّف` runs twice). That is why the reference-counted types have no `مطبوع`.
