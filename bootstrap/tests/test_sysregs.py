@@ -163,7 +163,8 @@ class SystemRegisters(unittest.TestCase):
         path = os.path.join(self._tmp.name, name + ".عين")
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(source)
-        return subprocess.run([self._exe, "ابني", path, "--مكتبة", LIBRARY, "--ناتج",
+        # الكلمات بتتقرا من `.text` في صورة PE، فالهدف arm64 بالاسم (على ماك الافتراضي Mach-O).
+        return subprocess.run([self._exe, "ابني", path, "--مكتبة", LIBRARY, "--هدف", "arm64", "--ناتج",
                                os.path.join(self._tmp.name, name + ".exe")],
                               capture_output=True, timeout=TIMEOUT)
 
@@ -230,7 +231,9 @@ class SystemRegisters(unittest.TestCase):
     def test_the_disassembler_prints_what_llvm_prints(self) -> None:
         assert self._tmp and self._exe
         tool = os.path.join(self._tmp.name, "فكّك.exe")
-        done = subprocess.run([self._exe, "ابني", DISASM_TOOL, "--مكتبة", LIB0, "--ناتج", tool],
+        # الأداة بتشتغل على المضيف: على ماك `مكتبة٠` (ويندوز) بيبدّل التراكب نظامها.
+        host = ["--تراكب", os.path.join(os.path.dirname(LIB0), "تراكب_ماك")] if sys.platform == "darwin" else []
+        done = subprocess.run([self._exe, "ابني", DISASM_TOOL, "--مكتبة", LIB0, *host, "--ناتج", tool],
                               capture_output=True, timeout=TIMEOUT)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:800])
         spec = os.path.join(self._tmp.name, "كلمات.txt")
