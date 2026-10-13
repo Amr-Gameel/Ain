@@ -304,7 +304,8 @@ class DescriptorFiles(_Compiler):
                         "--ناتج", os.path.join(self._tmp.name, "واحدة.exe"))
         err = done.stderr.decode("utf-8", "replace")
         self.assertEqual(done.returncode, 1, err)
-        self.assertIn("الذرّيات بطريقة «مقاطعات» لسه ما اتعملتش — بتنزل مع أول لوحة", err)
+        # الطريقة اتعملت على الصفوف الأصلية ٣٢ بت (test_atomics_irq)، وغيرها بيرفضها بالاسم.
+        self.assertIn("الذرّيات بطريقة «مقاطعات» متعملة على «أرم٣٢» و«ريسك٣٢» الأصليين بس", err)
         # ومن غير ذرّيات، نفس الوصف بيبني عادي.
         done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY, "--هدف", one, "--ناتج", os.path.join(self._tmp.name, "و.exe"))
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
