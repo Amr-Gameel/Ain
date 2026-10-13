@@ -50,8 +50,8 @@ LIBRARY = os.path.join(PROJECT, "مكتبة")
 SUITE = os.path.join(PROJECT, "مترجم", "اختبارات", "مكتبة")
 WASI_HOST = os.path.join(HERE, "c32", "wasi_host.mjs")
 #: A shrunken corpus is a failure, not a pass.
-FLOOR = 11
-PORTABLE_FLOOR = 10
+FLOOR = 12
+PORTABLE_FLOOR = 11
 TEST_FLOOR = 1
 BUILD_TIMEOUT = 300.0
 RUN_TIMEOUT = 120.0
