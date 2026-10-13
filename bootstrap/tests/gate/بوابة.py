@@ -346,6 +346,7 @@ GOLDEN_SUITES = (
     "test_literal_inventory",
     "test_tls_rv32",
     "test_wasm64",
+    "test_stage1_library",
 )
 
 

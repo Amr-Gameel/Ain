@@ -41,6 +41,8 @@ Naming rules: functions are Egyptian imperatives (`ضيف`, `شيل`, `افتح`
 
 Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` and pointers implement `مطبوع`, `متساوي`, `هاش`; numbers and `نص` implement `مقارن`; numbers implement the arithmetic traits.
 
+*Decision (stage 1), implemented:* **the `لفّاف` adapters take `ده` by value**, so they work on a copy and the source iterator survives (`نطّ(&ده، ن)` is the exception: moving the original is its job). Every adapter in the table exists. The last three are lazy like `حوّل`/`صفّي` (types `لفّاف_أول[ل، أ]`, `لفّاف_مرقّم[ل، أ]`, `لفّاف_بخطوة[ل، أ]`): **`أول(ن: مقاس)`** yields the first `ن` elements and stops without pulling one more from the source (the first element alone is `بعده()` itself); **`مرقّم()`** yields the pair `(مقاس، عنصر)`, counting from zero; **`بخطوة(خ: مقاس)`** yields the first element and then every `خ`-th, and a zero step traps. (`لكل (ي، ع) في …` is still dictionary-only, so the pair is taken apart with `ز.٠` and `ز.١`.)
+
 *Decision (stage 1), implemented:* **`مطبوع.اطبع_زي_الكود` is what `@اشتق(مطبوع)` calls on the values inside.** Part 4 §7 says a derived print writes the value the way the source writes it, and that `نص` and `حرف` are wrapped in quotes and escaped. That part is **not** a syntactic check on the field's declared type inside the derive: the derive writes **one** impl for a generic type (`طبّق[ت: مطبوع] مطبوع على علبة[ت]`), and "is `ت` a string?" has a different answer per instantiation -- so static dispatch on the trait is the only place that can answer it. Hence `مطبوع` carries a default `اطبع_زي_الكود(ده، م: &مسودة)` whose body is `ده.اطبع_في(م)`, overridden by `نص` and `حرف` **only**. A hand-written impl is unaffected: it defines `اطبع_في` and inherits the default.
 
 *Decision (stage 1):* **every built-in impl must live in the trait's own module.** `ص٦٤`, `نص` and their siblings have no defining module, so the orphan rule (Part 4 §7) makes the module of **`مطبوع`** itself the only place that can write `طبّق مطبوع على ص٦٤`. This is not an aesthetic choice: it determines the whole shape of the library — one file holding the core traits **and every one of their built-in impls**, with the `قايمة`, `قاموس`, `مسودة` and iterator impls next to their types because the type is local there. The same rule forbids registering the same (type, name) twice, so `نص.يساوي` is written **inside the `متساوي` impl**, not as an inherent method beside it (Part 4 §7.1).
@@ -75,14 +77,14 @@ Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` an
 عام نوع زوج_نص { عام الأول: نص ، عام التاني: نص }
 ```
 | `.قص(بداية، نهاية)` | `نص؟` — byte range validated to char boundaries | "cut" |
-| `.بدّل(قديم، جديد، مخ)` | `نص_مملوك والا مشكلة_ذاكرة` | "swap" |
+| `.بدّل(قديم، جديد، مخ)` | `نص_مملوك والا مشكلة_ذاكرة` — every occurrence of `قديم` becomes `جديد`, left to right, non-overlapping; an empty `قديم` gives an unchanged copy | "swap" |
 | `.كبّر(مخ)` `.صغّر(مخ)` | Latin case only | "upper / lower" |
-| `.نسخة_سي(مخ)` | `*ثابت بايت والا مشكلة_ذاكرة` — NUL-terminated copy | "C copy" |
+| `.نسخة_سي(مخ)` | `*ثابت بايت والا مشكلة_ذاكرة` — NUL-terminated copy: `.طول + ١` bytes from `مخ`, freed by the caller with `مخ.سيب_خام(م، .طول + ١، ١)` | "C copy" |
 | `.يونيكود١٦(مخ)` [٠] | `[]ط١٦ والا مشكلة_ذاكرة` — UTF-16 with NUL, for Win32 | |
 | `نص.من_بايتات(ش)` [٠] | `نص؟` — validates UTF-8 | |
 | `نص.من_يونيكود١٦(ش، مخ)` [٠] | `نص_مملوك والا مشكلة_ذاكرة` | |
 | `نص.لزّق(أجزاء: []ثابت نص، فاصل، مخ)` | `نص_مملوك والا مشكلة_ذاكرة` | "glue" |
-| `ص٦٤.من_نص(س)` [٠], `ط٦٤.من_نص`, `ع٦٤.من_نص` | `ت؟` (decimal, `0x`, Western or Arabic-Indic digits) | |
+| `ص٦٤.من_نص(س)` [٠], `ط٦٤.من_نص`, `ع٦٤.من_نص` | `ت؟` (decimal, `0x`, Western or Arabic-Indic digits). `ط٦٤` accepts `+` and not `-`, and gives `مفيش` on overflow. `ع٦٤`: digits with one optional separator (`.` or `٫`) and an optional `e`/`E` exponent, or `0x` and an integer — and the result is **correctly rounded** (*Decision* below) | |
 | `حرف.من_رقم(ن: ط٣٢)` [٠] | `حرف؟` — `مفيش` for surrogates and values above U+10FFFF (the cast `ن زي حرف` traps instead) | |
 
 `مسودة` (builder) [٠]: `مسودة.جديد(مخ: &أي مخصص): مسودة`; `.ضيف(س: نص)`, `.ضيف_حرف(ح)`, `.ضيف_رقم(ن: ص٦٤)`, `.ضيف_بايتات(ش)` — appends never fail; an allocation failure is remembered and reported by `.نص(): نص والا مشكلة_ذاكرة` (a view) or `.اقفل(): نص_مملوك والا مشكلة_ذاكرة` (transfers ownership); `.طول`, `.فضّي()`, `.سيب()`.
@@ -95,7 +97,9 @@ Prelude implementations: all integers, floats, `منطقي`, `حرف`, `نص` an
 
 *Decision (stage 1):* **`نص.يساوي` and `نص.قارن` *are* the `متساوي` and `مقارن` impls.** Their signatures are `يساوي(ده، تاني: &ثابت نص): منطقي` and `قارن(ده، تاني: &ثابت نص): ترتيب` — with the argument type written out, because generic code `[ت: متساوي]` calls them the same way for every type. And a consequence of `&ثابت ده` at the call site: `س.يساوي(&"أ")` is **rejected** (a string literal is not an lvalue); write `س == "أ"` (the shorthand for the same function), or bind the string to a variable first.
 
-*Decision (stage 0):* **`ص٦٤.من_نص` cannot read `ص٦٤`'s minimum.** It accumulates digits in an `ص٦٤` and negates at the end, and `٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٨` overflows before the negation — so `"-9223372036854775808"` returns `مفيش`. This is a real limit that every assembler and every file reader meets; the workaround is to accumulate in `ط٦٤` (which holds the value) and then `@فسّر` the bits. And **`ع٦٤.من_نص` on `لانهاية`, `-لانهاية` and `مش رقم` is still undefined** — those names are printed (Part 2 §4.1) and nobody has said how they are read.
+*Decision (stage 0):* **`ص٦٤.من_نص` cannot read `ص٦٤`'s minimum.** It accumulates digits in an `ص٦٤` and negates at the end, and `٩٢٢٣٣٧٢٠٣٦٨٥٤٧٧٥٨٠٨` overflows before the negation — so `"-9223372036854775808"` returns `مفيش`. This is a real limit that every assembler and every file reader meets; the workaround is to accumulate in `ط٦٤` (which holds the value) and then `@فسّر` the bits.
+
+*Decision (stage 1), implemented:* **`ع٦٤.من_نص` is correctly rounded, and reads everything printing writes.** The result is the `ع٦٤` nearest to the **exact** written value, ties to even — the bits C's `strtod` and Python's `float()` give for every string, however many digits it has; so every value printed with `{س}` reads back to the same bits. The syntax: an optional sign, digits (Western or Arabic-Indic) with one optional separator — `.` or `٫` (U+066B, what `:ع` writes) — and at least one digit (`.5` and `5.` are accepted), and an optional `e`/`E` exponent with its optional sign; or `0x` and a hexadecimal **integer** (no hexadecimal fraction). The three names are read exactly as they are printed: `لانهاية`, `-لانهاية` (and `+لانهاية`) and `مش رقم` — any other spelling (`inf`, `nan`) is `مفيش`. A value larger than every `ع٦٤` returns `لانهاية` with its sign, and one below half the smallest subnormal returns a signed zero (not `مفيش`: the value was read, rounding took it there — unlike `ص٦٤.من_نص`, whose overflow is `مفيش`, because integers have no infinity). Whitespace, underscores and anything after the number give `مفيش`. Nothing is allocated: the arithmetic is big integers on the stack (about a kilobyte), and up to 15 digits with a decimal exponent within ±22 it is a single multiplication or division.
 
 Default formatting (`مطبوع` of primitives): integers in Western digits; floats as the shortest round-trip representation always with a fraction (`1.0`, `2.5`), switching to scientific outside the range `[-٤، ١٦)` and printing the special values as `لانهاية`, `-لانهاية` and `مش رقم` (Part 2 §4.1 has the rules in full); with `.ن` precision, the exact binary value rounded to nearest, ties to even (the digits C's `printf("%.nf")` prints, so golden files agree with C, Rust and Python); `منطقي` as `صح`/`غلط`; `حرف` as itself; pointers as `0x…`; `مفيش` as `مفيش`; optionals and results as their payload. `:ع` switches any number to Arabic-Indic digits **and the decimal separator too** (`٫`, U+066B); the minus sign stays ASCII `-`.
 
@@ -120,7 +124,14 @@ Default formatting (`مطبوع` of primitives): integers in Western digits; flo
 | `.سيب()` | cleans owned elements and frees storage; a second call does nothing | "let go" |
 | `.لفّاف()` | iterator of `ت`; `لكل ع، ي في ق` gives indices. In عين-٠ `لكل ع في ق` (all three bind forms) is compiler-known sugar for `لكل ع في ق.شريحة()` (Part 4 §10 *Decision*) | |
 
-`قايمة[ت]` is exactly Part 5 §20. `مجموعة[ت]` (hash set) and `طابور[ت]` (ring-buffer queue) follow the same vocabulary, `جديد` included.
+`قايمة[ت]` is exactly Part 5 §20. `مجموعة[ت]` (hash set) and `طابور[ت]` (ring-buffer queue) follow the same vocabulary, `جديد` included — both are in the prelude:
+
+| Type | Functions |
+|---|---|
+| `مجموعة[ت]` | `جديد(مخ)`; `.ضيف(ع): فاضي والا مشكلة_ذاكرة` (a duplicate adds nothing) `.موجود(ع): منطقي` `.شيل(ع): منطقي` (was it there?) `.طول` `.فضّي()` `.سيب()` `.لفّاف()` — a `قاموس[ت، منطقي]` inside, so the element rules are the dictionary key rules (§5) and the order is slot order; prints as `{أ، ب}` |
+| `طابور[ت]` | `جديد(مخ)`; `.ضيف(ع)` at the back and `.شيل(): ت؟` from the front (first in, first out), `.ضيف_قدّام(ع)` and `.شيل_من_ورا(): ت؟` for the other end — all four amortized O(1); `.أول(): ت؟` `.آخر(): ت؟` `.عند(ي): ت؟` without removing (an owned element is refused there at compile time); `.طول` `.سعة` `.احجز_سعة(ن)` `.فضّي()` `.سيب()` `.لفّاف()` — owned elements are cleaned by `فضّي`/`سيب` as in `قايمة`; prints as `[أ، ب]` front to back |
+
+*Decision (stage 1):* **`قايمة.رتّب()` is not stable.** An in-place heap sort over `مقارن.قارن`: O(n log n) worst case and no allocation, and equal elements may swap. The stable one is `رتّب_ب` (insertion, O(n²)).
 
 *Decision (stage 0):* **`.شريحة()` on an empty list returns a zero-length slice, not a trap.** A list that has never allocated (its storage pointer is `مفيش`) yields the slice `{dangling pointer, 0}` under the rules of Part 4 §12 — the pointer is non-null, and the slice can be passed, iterated and copied normally. That is what lets `ضيف_شريحة(د.الأقسام[ي].البيانات.شريحة())` work with no guard on the empty section.
 
@@ -177,7 +188,7 @@ The three `_خام` methods are the required, object-safe ones and form the vtab
 | `ذاكرة.صفّر(م: *بايت، ن: مقاس)` [٠] | zero |
 | `ذاكرة.قارن(أ: *ثابت بايت، ب: *ثابت بايت، ن: مقاس): ص٣٢` [٠] | memcmp. *Decision (stage 0):* the result is normative, not just its sign: `0` when the `ن` bytes are equal (so always for `ن == ٠`); otherwise `(أ[ي] زي ص٣٢) - (ب[ي] زي ص٣٢)` for the first index `ي` where the bytes differ, the bytes read as unsigned — negative when `أ` sorts first, positive when `ب` does |
 | `ذاكرة.شريحة_من(م: *ت، ن: مقاس): []ت` [٠] | `على مسؤوليتي دالة` — pointer + length → slice; `ن == ٠` yields the dangling empty slice; `م` is a non-null `*ت` by type |
-| `صندوق[ت]` | heap box: `صندوق[ت].جديد(مخ، قيمة)`, `.قيمة`, `.سيب()` — **stage 1** (Part 6 §4 does not ship it; عين-٠ code allocates with `احجز_واحد[ت]`) |
+| `صندوق[ت]` | single-owner heap box (in the prelude): `صندوق[ت].جديد(مخ، قيمة): صندوق[ت] والا مشكلة_ذاكرة`, `.قيمة(): &ت` and `.قراية(): &ثابت ت` (a trap after the box is freed), `.طلّع(): ت` (moves the value out and returns its storage), `.سيب()` (cleans an owned value; the second call does nothing). Implements `يتساب` (so `املك(صندوق…)` frees it by itself) and `مطبوع` — **stage 1** (Part 6 §4 does not ship it; عين-٠ code allocates with `احجز_واحد[ت]`) |
 | `عداد_مرجعي[ت]` (year two) | explicit reference counting over `تنضيف` |
 
 ## 7. Files: `نظام.ملفات` [٠]
@@ -191,7 +202,7 @@ The three `_خام` methods are the required, object-safe ones and form the vtab
 |---|---|---|
 | `ملفات.افتح(مسار: نص)` | `ملف والا مشكلة_ملف` — read | "open" |
 | `ملفات.اعمل(مسار)` | `ملف والا مشكلة_ملف` — create/truncate for writing | "make" |
-| `ملفات.افتح_للكتابة(مسار)` | append | |
+| `ملفات.افتح_للكتابة(مسار)` | `ملف والا مشكلة_ملف` — append: an existing file is kept, a missing one is created. It is `افتح_للتعديل` plus `روح_ل(حجم)`, so the position is fixed once at open (not `O_APPEND`) | "open for writing" |
 | `ملفات.موجود(مسار)` | `منطقي` | "exists" |
 | `ملفات.امسح(مسار)` | `فاضي والا مشكلة_ملف` | "erase" |
 | `ملفات.امسح_مجلد(مسار)` | `فاضي والا مشكلة_ملف` — removes an **empty** directory; a non-empty one is refused, a missing one is "not found" (Owais ق-٣٤) | "erase folder" |
@@ -201,10 +212,12 @@ The three `_خام` methods are the required, object-safe ones and form the vtab
 | `ملف.اقرا(&ده، مخزن: []بايت)` | `مقاس والا مشكلة_ملف` — 0 at end | "read" |
 | `ملف.اكتب(&ده، بيانات: []ثابت بايت)` | `مقاس والا مشكلة_ملف` | "write" |
 | `ملف.حجم(ده)` | `ط٦٤ والا مشكلة_ملف` | "size" |
-| `ملف.روح_ل(&ده، موضع: ط٦٤)` | seek | "go to" |
+| `ملف.روح_ل(&ده، موضع: ط٦٤)` | seek to that byte from the start of the file; never fails (*Decision* below), and `ملف.موضع: ط٦٤؟` is readable | "go to" |
 | `ملف.اقفل(&ده)` | | "close" |
 | `نظام.إدخال` `نظام.إخراج` `نظام.أخطاء` [٠] | the standard handles as `ملف` (input / output / the error *stream*, plural so it never reads as one `مشكلة`; `دخل` means income and `خرج` is a past-tense verb) | |
-| `نظام.اقرا_سطر(مخ)` | `نص_مملوك؟ والا مشكلة_ملف` from stdin | |
+| `نظام.اقرا_سطر(مخ)` | `نص_مملوك؟ والا مشكلة_ملف` from stdin — the line without its final `\n` or `\r\n` (a lone `\r` belongs to the line), a last line with no terminator is returned like any other, and `مفيش` when input ends. It reads byte by byte with no buffer of its own (what follows the line stays in the input), and returns the bytes as they are, without UTF-8 validation | "read a line" |
+
+*Decision (stage 1):* **the position `روح_ل` sets lives in `ملف` itself, not in the operating system.** `ملف` has a third field, `عام(قراءة) موضع: ط٦٤؟`; `مفيش` (what `افتح`/`اعمل` return) means `اقرا`/`اكتب` follow the system's position exactly as before. After `روح_ل` both work from that position and advance it, over the surface's `اقرا_عند`/`اكتب_عند` — so there is no new element in `نظام.مضيف`, the function works on every system that has files (Windows, Linux, macOS, WASI, Owais), and it cannot fail because it makes no system call: a position past the end reads zero (end of file) and writing there grows the file, and a handle with no positions (a pipe, a console) reports its error from the first `اقرا`/`اكتب` afterwards. The price: code that builds a `ملف` with a struct literal writes `موضع: مفيش`, and the system's own position does not move (a program inheriting the handle does not see it).
 
 Paths are `نص` (UTF-8); the Windows layer converts to UTF-16 internally. `مشكلة_ملف` and `مشكلة_ذاكرة` implement `مطبوع` and `متساوي`, so user error types that wrap them can be `@اشتق(مطبوع)`.
 
@@ -238,7 +251,7 @@ The three standard handles are the one place the Windows layer looks at *what* i
 | `وقت.تاريخ_من_يونكس(ثواني)`, `وقت.يونكس_من_تاريخ(ت)` | `تاريخ { سنة شهر يوم ساعة دقيقة ثانية }` and back — proleptic Gregorian UTC, exact for negative years | "date from Unix" |
 | `وقت.نام(نانو: ص٦٤)`, `وقت.نام_لحد(موعد: ص٦٤)` | sleep for a duration, or until an absolute point on the same clock; never returns early | "sleep", "sleep until" |
 | `وقت.الساعة()` | wall clock as `تاريخ` | |
-| `رياضيات.جذر` [٠] `مطلق` [٠] `أكبر` [٠] `أصغر` [٠] `قوة` `قرّب` `أرضية` `سقف` | on `ع٦٤`/`ع٣٢` (and integers where meaningful); the module is `رياضيات` — `رياضة` means sports to every modern Egyptian | sqrt, abs, max, min, pow, round, floor, ceil |
+| `رياضيات.جذر` [٠] `مطلق` [٠] `أكبر` [٠] `أصغر` [٠] `قوة` `قرّب` `أرضية` `سقف` | on `ع٦٤`/`ع٣٢` (and integers where meaningful); the module is `رياضيات` — `رياضة` means sports to every modern Egyptian. What exists, on `ع٦٤`: `أرضية(س)`, `سقف(س)` and `قرّب(س)` return `ع٦٤` (ties in `قرّب` go **away from zero**, C's `round`; a zero keeps its sign, infinities and NaN pass through) — computed on the bits of the value, so every row gives the same result; `قوة(أساس: ع٦٤، أس: ص٦٤): ع٦٤` takes an **integer** exponent by repeated squaring (`x⁰ = 1`; exact when the power is exactly representable, within a few units in the last place otherwise; a fractional exponent waits for logarithm and exponential); and `قوة_صحيحة(أساس: ص٦٤، أس: ط٣٢): ص٦٤؟` (`مفيش` on overflow) | sqrt, abs, max, min, pow, round, floor, ceil |
 | `عشوائي.جديد(بذرة)`, `.رقم()`, `.في(أ..ب)` | PRNG | |
 
 ## 9. Threads and synchronization: `ذرّيات`, `معدن`, `خيوط`
@@ -292,7 +305,7 @@ Three modules; the language itself has five intrinsics, three markers and one ru
 
 ## 10. Testing and tooling
 
-`@اختبار` functions plus `اتأكد`, `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(تعبير)`; run with `عين اختبر`. CLI verbs: `عين ابني` (build; `--مكدس=` sets the stack reserve, `--بدون_نظام` builds freestanding), `عين شغّل` (run), `عين اختبر` (test), `عين نسّق` (format — `نسّق` is what Egyptians say for formatting a document; `نضّف` would suggest deleting things), `عين افحص` (check only, with the lints named in Parts 1–2), `عين وثّق` (docs). Package file: `عين.حزمة` (dependency directories, `مكدس`, and `ذرّيات = "عتاد" | "مقاطعات" | "قفل_عتاد"`, which overrides the descriptor's derived method; `--ذرّيات=` on the command line overrides that in turn -- Part 4 §23.1).
+`@اختبار` functions plus `اتأكد`, `اتأكد_يساوي(أ، ب)`, `اتأكد_مشكلة(تعبير)`; run with `عين اختبر`. Both are in the prelude and trap like `اتأكد`: `اتأكد_يساوي[ت: متساوي + مطبوع](أ: ت، ب: ت)`, when `أ == ب` is false, prints `اتأكد_يساوي: «أ» مش «ب»` on stderr and traps; `اتأكد_مشكلة[ت، غ](ن: ت والا غ)` traps if the result is `تمام` — the expression is evaluated normally and its result is what is checked, because a trap cannot be caught (Part 4 §4), so "this expression traps" is not something a function can assert. Their trap line carries a position inside the library, not the caller's. CLI verbs: `عين ابني` (build; `--مكدس=` sets the stack reserve, `--بدون_نظام` builds freestanding), `عين شغّل` (run), `عين اختبر` (test), `عين نسّق` (format — `نسّق` is what Egyptians say for formatting a document; `نضّف` would suggest deleting things), `عين افحص` (check only, with the lints named in Parts 1–2), `عين وثّق` (docs). Package file: `عين.حزمة` (dependency directories, `مكدس`, and `ذرّيات = "عتاد" | "مقاطعات" | "قفل_عتاد"`, which overrides the descriptor's derived method; `--ذرّيات=` on the command line overrides that in turn -- Part 4 §23.1).
 
 ## 11. The target: `هدف`
 

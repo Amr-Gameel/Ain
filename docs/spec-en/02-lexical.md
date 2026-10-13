@@ -145,7 +145,7 @@ The format specification `مواصفة` is `[fill][align][width][.precision][rad
 - **The decimal form always has at least one digit after the point** (`5.0`, not `5`), so a float stays distinguishable from an integer in the output.
 - **The scientific form always writes the exponent with a sign and at least two digits**: `e+16`, `e-05`, `e+308`.
 - **The digits are the shortest representation that round-trips** (the Dragon4 rule): the fewest decimal digits such that reading them back gives exactly the same `ع٦٤`.
-- **The special values are written in Arabic**: `لانهاية`, `-لانهاية` and `مش رقم`, on the same rule that gives `صح`/`غلط`. `مش رقم` is two words on purpose: no parse produces it, so it need not be one word. (**`ع٦٤.من_نص` on them is still undefined** — Part 7 §3.)
+- **The special values are written in Arabic**: `لانهاية`, `-لانهاية` and `مش رقم`, on the same rule that gives `صح`/`غلط`. `مش رقم` is two words on purpose: no parse produces it, so it need not be one word. (`ع٦٤.من_نص` reads them exactly as they are written — Part 7 §3.)
 - **The `ع` flag converts the decimal separator too, not only the digits**: `{إجمالي:.٢ع}` yields `٤٢٧٧٫٥٧` with `٫` (U+066B), not `.`. The minus sign stays ASCII `-` and the exponent letter stays `e`. `ع` together with `x` is a diagnostic (`arabic-with-hex`), because the digits `a`–`f` have no Arabic-Indic forms.
 - **`.ن` is accepted from `٠` to `٩٩٩`**; beyond that it is a diagnostic (`precision-too-large`). The limit exists because the formatting buffer lives on the stack and its size must be known at compile time; in practice `١٠٧٤` is the last possibly-non-zero digit of any `ع٦٤`, so 999 is generous.
 

@@ -106,6 +106,37 @@ const wasi = {
     dv().setUint32(nreadPtr, total, true);
     return E.SUCCESS;
   },
+  // القراية والكتابة عند مكان (`ملف.اقرا_عند`/`اكتب_عند`، و`ملف.روح_ل` فوقهم): مكان المقبض الجاري ما بيتحركش.
+  fd_pread(fd, iovs, n, offset, nreadPtr) {
+    const f = fds.get(fd);
+    if (!f || f.dir) return E.BADF;
+    let total = 0;
+    try {
+      for (const [ptr, len] of iovecs(iovs, n)) {
+        const got = fs.readSync(f.handle, Buffer.from(memory.buffer, ptr, len), 0, len, Number(offset) + total);
+        total += got;
+        if (got < len) break;
+      }
+    } catch (e) { return errno(e); }
+    dv().setUint32(nreadPtr, total, true);
+    return E.SUCCESS;
+  },
+  fd_pwrite(fd, iovs, n, offset, nwrittenPtr) {
+    const f = fds.get(fd);
+    if (!f || f.dir) return E.BADF;
+    let total = 0;
+    try {
+      for (const [ptr, len] of iovecs(iovs, n)) {
+        let done = 0;
+        while (done < len) {
+          done += fs.writeSync(f.handle, Buffer.from(memory.buffer, ptr, len), done, len - done, Number(offset) + total + done);
+        }
+        total += len;
+      }
+    } catch (e) { return errno(e); }
+    dv().setUint32(nwrittenPtr, total, true);
+    return E.SUCCESS;
+  },
   fd_close(fd) {
     const f = fds.get(fd);
     if (!f) return E.BADF;
