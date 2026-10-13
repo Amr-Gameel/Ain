@@ -643,6 +643,75 @@ class HaltHook(unittest.TestCase):
                          ["قبل الفخ", "عند_الوقف: فهرس بره المدى", "خانة النواة: فهرس بره المدى"])
 
 
+ELECTION_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "12_انتخاب_الفخ.عين")
+FREESTANDING_ROW = os.path.join(PROJECT, "مترجم", "أهداف", "من_غير_نظام-arm64.هدف")
+
+
+class TrapElection(unittest.TestCase):
+    """Two cores trap at the same moment (``-smp 2``): one message, not two interleaved.
+
+    The hosted runtimes elect one trapping thread (``__ain_elect``, S6); the freestanding trap did not, so
+    two cores both walked into the kernel's halt hook and their bytes mixed on the UART.  A descriptor that
+    says ``الأنوية = 2`` now gets the same election in ``__ain_trap``: the first core in calls the hooks,
+    every later one sleeps in ``wfi``.  The shipped row leaves the count unset, and such an image is
+    byte-for-byte what it was -- which is why the first boot below still shows the mixed output, and that
+    is the oracle: if QEMU ran the cores one after the other this test would prove nothing.
+    """
+
+    _tmp: "tempfile.TemporaryDirectory | None" = None
+    _exe = ""
+    _qemu = ""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        qemu = find_qemu()
+        if qemu is None:
+            raise unittest.SkipTest("مفيش qemu-system-aarch64")
+        cls._qemu = qemu
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-election-", ignore_cleanup_errors=True)
+        exe = os.environ.get("AIN")
+        if not exe:
+            exe = os.path.join(cls._tmp.name, "عين١.exe")
+            ok, text = stage0_build(ENTRY, exe)
+            if not ok:
+                raise AssertionError(f"مترجم المرحلة ١ مش بيترجم:\n{text}")
+        cls._exe = exe
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+
+    def boot(self, name: str, extra: "list[str]") -> bytes:
+        assert self._tmp
+        image = os.path.join(self._tmp.name, name + ".bin")
+        done = subprocess.run(
+            [self._exe, "ابني", ELECTION_KERNEL, "--مكتبة", LIBRARY, "--ناتج", image,
+             "--خام", "--أساس_الصورة", str(LOAD_ADDRESS)] + extra,
+            capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
+        argv = [self._qemu, "-machine", "virt", "-cpu", "cortex-a72", "-smp", "2", "-nographic", "-kernel", image]
+        try:
+            return subprocess.run(argv, capture_output=True, stdin=subprocess.DEVNULL, timeout=6.0).stdout
+        except subprocess.TimeoutExpired as expired:
+            return expired.stdout or b""
+
+    def test_two_cores_trapping_at_once_print_one_message(self) -> None:
+        assert self._tmp
+        two = os.path.join(self._tmp.name, "نواتين.هدف")
+        with open(FREESTANDING_ROW, encoding="utf-8") as handle:
+            row = handle.read()
+        with open(two, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(row + "الأنوية = 2\n")
+        want = "<فهرس بره المدى>\n".encode("utf-8")
+        mixed = self.boot("من_غير_انتخاب", []).replace(b"\r\n", b"\n")
+        self.assertEqual(mixed.count(b"<"), 2, "النواتين ما وقعوش مع بعض — المسخّر مش مشغّلهم في نفس الوقت")
+        self.assertNotEqual(mixed, want)
+        for attempt in range(3):
+            with self.subTest(attempt=attempt):
+                self.assertEqual(self.boot("بانتخاب", ["--هدف", two]).replace(b"\r\n", b"\n"), want)
+
+
 GUARD_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "04_حارس_المكدس.عين")
 
 
