@@ -29,7 +29,10 @@ What is judged, and by whom:
   memory read and written from JavaScript, ``externref``, imported globals and
   tables, every element-segment form, ``table.*``, ``ref.*``, ``call_indirect`` on
   a second table, and the traps.
-* **Refusals.**  What the lifter does not do (SIMD here) is refused with a reason,
+* **SIMD.**  Every ``0xFD`` instruction (relaxed ones on inputs where they are
+  deterministic) in one module, called on random and edge-case inputs, against
+  node; and the C program again with clang's loop vectoriser on.
+* **Refusals.**  What the lifter does not do (GC here) is refused with a reason,
   and no file is written.
 """
 
@@ -180,16 +183,16 @@ class WasmLift(unittest.TestCase):
         ran = self.run_in([image], work)
         self.assertEqual(ran, (0, "أهلا من وحدة مرفوعة\n".encode("utf-8"), b""))
 
-    def test_a_simd_module_is_refused(self) -> None:
+    def test_a_gc_module_is_refused(self) -> None:
         assert self._tmp
-        # (func (result v128) v128.const 0) — نوع v128 في قسم الأنواع.
-        module = os.path.join(self._tmp.name, "simd.wasm")
+        # ‏(type (struct)) — نوع GC في قسم الأنواع.
+        module = os.path.join(self._tmp.name, "gc.wasm")
         with open(module, "wb") as handle:
-            handle.write(b"\0asm\1\0\0\0" + bytes([1, 5, 1, 0x60, 0, 1, 0x7B]))
-        out = os.path.join(self._tmp.name, "simd.عين")
+            handle.write(b"\0asm\1\0\0\0" + bytes([1, 3, 1, 0x5F, 0]))
+        out = os.path.join(self._tmp.name, "gc.عين")
         done = self.ain("ارفع", module, "--ناتج", out)
         self.assertEqual(done.returncode, 1)
-        self.assertIn("SIMD", done.stderr.decode("utf-8", "replace"))
+        self.assertIn("GC", done.stderr.decode("utf-8", "replace"))
         self.assertFalse(os.path.exists(out))
 
 
@@ -314,13 +317,13 @@ class ClangModules(unittest.TestCase):
             cls._tmp.cleanup()
             cls._tmp = None
 
-    def module(self, name: str, text: str) -> str:
+    def module(self, name: str, text: str, *flags: str) -> str:
         assert self._tmp and self._clang
         source = os.path.join(self._tmp.name, name + ".c")
         with open(source, "w", encoding="utf-8") as handle:
             handle.write(text)
         out = os.path.join(self._tmp.name, name + ".wasm")
-        done = subprocess.run([self._clang, *WASM_FLAGS, "-O2", "-o", out, source], capture_output=True, timeout=120)
+        done = subprocess.run([self._clang, *WASM_FLAGS, "-O2", *flags, "-o", out, source], capture_output=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
         return out
 
@@ -334,6 +337,17 @@ class ClangModules(unittest.TestCase):
 
     def test_a_c_program_agrees_with_node(self) -> None:
         module = self.module("برنامج", CLANG_C)
+        ref = subprocess.run(["node", "--no-warnings", HOST, module], capture_output=True, timeout=RUN_TIMEOUT)
+        self.assertEqual(ref.returncode, 3, ref.stderr.decode("utf-8", "replace"))
+        for level in ("-O0", "-O1"):
+            got = self.lifted(module, level)
+            self.assertEqual((got.returncode, got.stdout), (3, ref.stdout), level)
+
+    def test_a_vectorised_c_program_agrees_with_node(self) -> None:
+        # نفس البرنامج والـclang بيحوّل اللفات لـSIMD.
+        module = self.module("متجه", CLANG_C, "-O3", "-msimd128", "-mrelaxed-simd")
+        with open(module, "rb") as handle:
+            self.assertIn(b"\xfd", handle.read())
         ref = subprocess.run(["node", "--no-warnings", HOST, module], capture_output=True, timeout=RUN_TIMEOUT)
         self.assertEqual(ref.returncode, 3, ref.stderr.decode("utf-8", "replace"))
         for level in ("-O0", "-O1"):
@@ -354,6 +368,7 @@ class ClangModules(unittest.TestCase):
 # ═══════════════════ مكتبات بيشغّلها مضيف ═══════════════════
 
 CHECK = os.path.join(HERE, "c32", "wasm_host_check.mjs")
+SIMD_CHECK = os.path.join(HERE, "c32", "wasm_simd_check.mjs")
 
 HOST_CALLS_C = r"""
 #include <stdint.h>
@@ -567,6 +582,20 @@ class HostModules(unittest.TestCase):
         with open(module, "wb") as handle:
             handle.write(tables_module())
         self.agree("tables", module)
+
+    def test_every_simd_instruction_agrees_with_node(self) -> None:
+        assert self._exe and self._tmp
+        module = os.path.join(self._tmp.name, "سمد.wasm")
+        done = subprocess.run(["node", "--no-warnings", SIMD_CHECK, "gen", module], capture_output=True, timeout=RUN_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        for level in ("-O0", "-O1"):
+            image = module + level + ".exe"
+            done = subprocess.run([self._exe, "ابني", module, "--مكتبة", LIBRARY, "--هدف", NATIVE, *LEVEL[level],
+                                   "--ناتج", image], capture_output=True, timeout=BUILD_TIMEOUT)
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+            got = subprocess.run(["node", "--no-warnings", SIMD_CHECK, "check", module, image, "30"], capture_output=True,
+                                 timeout=RUN_TIMEOUT)
+            self.assertEqual(got.returncode, 0, "%s:\n%s" % (level, got.stdout.decode("utf-8", "replace")[-3000:]))
 
     def test_a_library_without_a_host_says_so(self) -> None:
         assert self._exe and self._tmp

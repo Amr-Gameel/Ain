@@ -16,7 +16,7 @@ import os from 'node:os';
 import nodePath from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 
-const I32 = 0x7f, I64 = 0x7e, F32 = 0x7d, F64 = 0x7c, FUNCREF = 0x70, EXTERNREF = 0x6f;
+const I32 = 0x7f, I64 = 0x7e, F32 = 0x7d, F64 = 0x7c, V128 = 0x7b, FUNCREF = 0x70, EXTERNREF = 0x6f;
 const NULL = 0xffffffffffffffffn;
 
 // ── قراية الوحدة: الأنواع والاستيراد والتصدير بس ──
@@ -65,6 +65,7 @@ export function parseModule(bytes) {
           else if (op === 0x43) p += 4;
           else if (op === 0x44) p += 8;
           else if (op === 0xd0) p++;
+          else if (op === 0xfd) { u(); p += 16; }
         }
       }
     } else if (id === 7) {
@@ -193,6 +194,9 @@ export function instantiateNative(exe, bytes, imports = {}, { stdio = 'inherit' 
   };
 
   const funcType = (idx) => m.types[m.funcs[idx]];
+  // `v128` ما بيعدّيش حدود JS: المتصفح بيرمي `TypeError` (نداء تصدير، أو استيراد بيتنده، أو عام).
+  const v128 = (t) => t.params.includes(V128) || t.results.includes(V128);
+  const noV128 = (ty) => { if (ty === V128) throw new TypeError('v128 cannot cross into JS'); };
   const importFuncs = m.imports.filter((i) => i.kind === 0);
   const jsImports = importFuncs.map((i) => {
     const f = imports[i.module]?.[i.name];
@@ -204,6 +208,7 @@ export function instantiateNative(exe, bytes, imports = {}, { stdio = 'inherit' 
   const call = (idx, args) => {
     check();
     const t = funcType(idx);
+    if (v128(t)) throw new TypeError('v128 cannot cross into JS');
     push();
     send(2, u32(idx), ...t.params.map((ty, k) => u64(encode(ty, args[k], refs))));
     for (;;) {
@@ -217,10 +222,10 @@ export function instantiateNative(exe, bytes, imports = {}, { stdio = 'inherit' 
       if (r.type === 17) {
         const i = r.u32();
         const it = funcType(i);
-        const a = it.params.map((ty) => decode(ty, r.u64(), refs));
+        const a = v128(it) ? [] : it.params.map((ty) => decode(ty, r.u64(), refs));
         pull();
         let res;
-        try { res = jsImports[i](...a); } catch (e) { send(18); die('import threw'); throw e; }
+        try { if (v128(it)) throw new TypeError('v128 cannot cross into JS'); res = jsImports[i](...a); } catch (e) { send(18); die('import threw'); throw e; }
         const vals = it.results.length === 0 ? [] : it.results.length === 1 ? [res] : [...res];
         push();
         send(3, ...it.results.map((ty, k) => u64(encode(ty, vals[k], refs))));
@@ -267,8 +272,8 @@ export function instantiateNative(exe, bytes, imports = {}, { stdio = 'inherit' 
     } else if (e.kind === 3) {
       const g = m.globals[e.index];
       exports[e.name] = {
-        get value() { check(); return decode(g.type, request(8, u32(e.index)).u64(), refs); },
-        set value(v) { check(); if (!g.mutable) throw new TypeError('immutable global'); request(9, u32(e.index), u64(encode(g.type, v, refs))); },
+        get value() { check(); noV128(g.type); return decode(g.type, request(8, u32(e.index)).u64(), refs); },
+        set value(v) { check(); if (!g.mutable) throw new TypeError('immutable global'); noV128(g.type); request(9, u32(e.index), u64(encode(g.type, v, refs))); },
       };
     } else if (e.kind === 1) {
       const t = e.index, ty = m.tables[t];
