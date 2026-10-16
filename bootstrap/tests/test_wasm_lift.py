@@ -21,6 +21,14 @@ What is judged, and by whom:
 * **Traps.**  Divide by zero, ``INT_MIN / -1``, an access past the memory,
   ``unreachable`` and a bad indirect call each stop with exit code 134 and a
   ``فخ واسم:`` line, like node's host.
+* **Libraries for a host.**  A module with no ``_start``, or one that imports
+  anything but WASI, becomes a library that a host drives over a channel (Awwam
+  on Owais; ``c32/wasm_native_host.mjs`` here).  ``c32/wasm_host_check.mjs`` runs
+  the same calls against node's own ``WebAssembly`` and the lifted image: exports
+  of every value type, imports back into JavaScript (nested calls included),
+  memory read and written from JavaScript, ``externref``, imported globals and
+  tables, every element-segment form, ``table.*``, ``ref.*``, ``call_indirect`` on
+  a second table, and the traps.
 * **Refusals.**  What the lifter does not do (SIMD here) is refused with a reason,
   and no file is written.
 """
@@ -341,6 +349,239 @@ class ClangModules(unittest.TestCase):
             got = self.lifted(module, "-O1")
             self.assertEqual((ref.returncode & 255, got.returncode & 255), (134, 134), body)
             self.assertIn(message, got.stderr.decode("utf-8", "replace"), body)
+
+
+# ═══════════════════ مكتبات بيشغّلها مضيف ═══════════════════
+
+CHECK = os.path.join(HERE, "c32", "wasm_host_check.mjs")
+
+HOST_CALLS_C = r"""
+#include <stdint.h>
+#define IMP(n) __attribute__((import_module("env"), import_name(#n)))
+#define EXP(n) __attribute__((export_name(#n)))
+IMP(log_i32) void log_i32(int32_t);
+IMP(add_f64) double add_f64(double, double);
+IMP(get_i64) int64_t get_i64(int64_t);
+static int counter = 0;
+char buf[256];
+EXP(add) int32_t add(int32_t a, int32_t b) { return a + b; }
+EXP(bump) int32_t bump(void) { log_i32(counter); return ++counter; }
+EXP(mix) double mix(float a, double b) { return add_f64(a, b) * 2; }
+EXP(big) int64_t big(int64_t x) { return get_i64(x * 3) + 1; }
+EXP(fill) char* fill(int n) { for (int i = 0; i < n && i < 255; i++) buf[i] = 'a' + i % 26; buf[n<255?n:255]=0; return buf; }
+EXP(sum) int32_t sum(const unsigned char* p, int n) { int s = 0; for (int i = 0; i < n; i++) s += p[i]; return s; }
+typedef int (*fn)(int);
+static int dbl(int x) { return 2*x; }
+static int sq(int x) { return x*x; }
+fn tbl[] = { dbl, sq };
+EXP(apply) int apply(int which, int x) { return tbl[which & 1](x); }
+EXP(div) int dv(int a, int b) { return a / b; }
+EXP(recurse) int recurse(int n);
+IMP(back) int back(int);
+int recurse(int n) { return n <= 0 ? 0 : 1 + back(n - 1); }
+"""
+
+HOST_EXTERNREF_C = r"""
+#define IMP(n) __attribute__((import_module("env"), import_name(#n)))
+#define EXP(n) __attribute__((export_name(#n)))
+static __externref_t ext[0];
+IMP(use) int use(__externref_t, int);
+IMP(make) __externref_t make(int);
+EXP(keep) int keep(__externref_t r) { int n = __builtin_wasm_table_grow(ext, r, 1); return n; }
+EXP(get) __externref_t get(int i) { return __builtin_wasm_table_get(ext, i); }
+EXP(size) int size(void) { return __builtin_wasm_table_size(ext); }
+EXP(nul) __externref_t nul(void) { return __builtin_wasm_ref_null_extern(); }
+EXP(touse) int touse(int i, int x) { return use(__builtin_wasm_table_get(ext, i), x); }
+EXP(mk) int mk(int x) { __externref_t r = make(x); __builtin_wasm_table_grow(ext, r, 1); return __builtin_wasm_table_size(ext); }
+EXP(fillnull) void fillnull(int i, int n) { __builtin_wasm_table_fill(ext, i, __builtin_wasm_ref_null_extern(), n); }
+static int tw(int x) { return x * 2; }
+static int th(int x) { return x * 3; }
+EXP(oob) __externref_t oob(int i) { return __builtin_wasm_table_get(ext, i); }
+"""
+
+def _u(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        b, n = n & 0x7F, n >> 7
+        if not n:
+            out.append(b)
+            return bytes(out)
+        out.append(b | 0x80)
+
+
+def _s(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        b, n = n & 0x7F, n >> 7
+        if (n == 0 and not b & 0x40) or (n == -1 and b & 0x40):
+            out.append(b)
+            return bytes(out)
+        out.append(b | 0x80)
+
+
+def _vec(items: "list[bytes]") -> bytes:
+    return _u(len(items)) + b"".join(items)
+
+
+def _name(text: str) -> bytes:
+    raw = text.encode()
+    return _u(len(raw)) + raw
+
+
+def _sec(i: int, body: bytes) -> bytes:
+    return bytes([i]) + _u(len(body)) + body
+
+
+W_I32, W_I64, W_F32, W_F64, W_FUNCREF, W_EXTERNREF = 0x7F, 0x7E, 0x7D, 0x7C, 0x70, 0x6F
+
+
+def _ft(params: "list[int]", results: "list[int]") -> bytes:
+    return b"\x60" + _vec([bytes([x]) for x in params]) + _vec([bytes([x]) for x in results])
+
+
+def tables_module() -> bytes:
+    """الوحدة بتاعة سيناريو «tables» في `c32/wasm_host_check.mjs` (مفيش wat2wasm، فبالبايتات)."""
+    types = [_ft([W_I32], [W_I32]), _ft([], [W_I32]), _ft([W_I32], [W_FUNCREF]), _ft([W_FUNCREF], [W_I32]),
+             _ft([W_I32, W_I32], [W_I32]), _ft([], []), _ft([W_I32], []), _ft([W_F64], [W_F64])]
+    imports = [_name("env") + _name("g_base") + b"\x03" + bytes([W_I32, 0]),
+               _name("env") + _name("g_add") + b"\x03" + bytes([W_I32, 0]),
+               _name("env") + _name("g_f") + b"\x03" + bytes([W_F64, 0]),
+               _name("env") + _name("tbl") + b"\x01" + bytes([W_FUNCREF, 0]) + _u(4),
+               _name("env") + _name("cb") + b"\x00" + _u(0)]
+    # الدوال المعرّفة من ١: dbl sq one getf callt call0 isnull grow size init drop copy bump gf loc sel gref bad start
+    F = ["dbl", "sq", "one", "getf", "callt", "call0", "isnull", "grow", "size", "init", "drop", "copy",
+         "bump", "gf", "loc", "sel", "gref", "bad", "start"]
+    ix = {n: i + 1 for i, n in enumerate(F)}
+    sig = {"dbl": 0, "sq": 0, "one": 1, "getf": 2, "callt": 4, "call0": 4, "isnull": 3, "grow": 0, "size": 1,
+           "init": 6, "drop": 5, "copy": 5, "bump": 1, "gf": 7, "loc": 1, "sel": 2, "gref": 1, "bad": 1, "start": 5}
+    E = 0x0B
+    def L(i): return b"\x20" + _u(i)
+    def c32(v): return b"\x41" + _s(v)
+    def rf(n): return b"\xD2" + _u(ix[n])
+    body = {
+        "dbl": L(0) + c32(2) + b"\x6C",
+        "sq": L(0) + L(0) + b"\x6C",
+        "one": c32(1),
+        "getf": L(0) + b"\x25" + _u(1),
+        "callt": L(0) + L(1) + b"\x11" + _u(0) + _u(1),
+        "call0": L(0) + L(1) + b"\x11" + _u(0) + _u(0),
+        "isnull": L(0) + b"\xD1",
+        "grow": rf("sq") + L(0) + b"\xFC" + _u(15) + _u(1),
+        "size": b"\xFC" + _u(16) + _u(1),
+        "init": L(0) + c32(0) + c32(2) + b"\xFC" + _u(12) + _u(1) + _u(1),
+        "drop": b"\xFC" + _u(13) + _u(1),
+        "copy": c32(0) + c32(1) + c32(1) + b"\xFC" + _u(14) + _u(1) + _u(0),
+        "bump": b"\x23" + _u(3) + c32(1) + b"\x6A" + b"\x24" + _u(3) + b"\x23" + _u(3) + b"\x23" + _u(1) + b"\x6A" + b"\x10" + _u(0),
+        "gf": L(0) + b"\x23" + _u(2) + b"\xA0",
+        "sel": rf("dbl") + b"\xD0\x70" + L(0) + b"\x1C" + _u(1) + bytes([W_FUNCREF]),
+        "gref": c32(0) + b"\x23" + _u(4) + b"\x26" + _u(1) + c32(5) + c32(0) + b"\x11" + _u(0) + _u(1),
+        "bad": c32(0) + b"\x11" + _u(1) + _u(1),
+        "start": b"\x23" + _u(3) + c32(1) + b"\x6A" + b"\x24" + _u(3),
+    }
+    codes = []
+    for n in F:
+        locs = _vec([_u(1) + bytes([W_FUNCREF])]) if n == "loc" else _vec([])
+        b = body.get(n, L(0) + b"\xD1")
+        f = locs + b + bytes([E])
+        codes.append(_u(len(f)) + f)
+    globals_ = [bytes([W_I32, 1]) + c32(100) + bytes([E]),
+                bytes([W_FUNCREF, 0]) + rf("dbl") + bytes([E])]
+    exports = [_name(n) + b"\x00" + _u(ix[n]) for n in F if n not in ("dbl", "sq", "one", "start")]
+    exports += [_name("counter") + b"\x03" + _u(3), _name("base") + b"\x03" + _u(0),
+                _name("t1") + b"\x01" + _u(1), _name("t0") + b"\x01" + _u(0)]
+    elems = [b"\x00" + b"\x23" + _u(0) + bytes([E]) + _vec([_u(ix["dbl"]), _u(ix["sq"])]),
+             b"\x01\x00" + _vec([_u(ix["sq"]), _u(ix["one"])]),
+             b"\x03\x00" + _vec([_u(ix["dbl"]), _u(ix["sq"])]),
+             b"\x02" + _u(1) + c32(0) + bytes([E]) + b"\x00" + _vec([_u(ix["dbl"])]),
+             b"\x06" + _u(1) + c32(1) + bytes([E]) + bytes([W_FUNCREF]) + _vec([b"\xD0\x70" + bytes([E])])]
+    m = b"\0asm\1\0\0\0"
+    m += _sec(1, _vec(types)) + _sec(2, _vec(imports))
+    m += _sec(3, _vec([_u(sig[n]) for n in F]))
+    m += _sec(4, _vec([bytes([W_FUNCREF, 1]) + _u(2) + _u(10)]))
+    m += _sec(6, _vec(globals_)) + _sec(7, _vec(exports)) + _sec(8, _u(ix["start"]))
+    m += _sec(9, _vec(elems)) + _sec(10, _vec(codes))
+    return m
+
+
+class HostModules(unittest.TestCase):
+    """الوحدة المكتبة: مضيف بينده تصديراتها على قناة، وهي بتنده استيراداته — زي عوّام في المتصفح."""
+
+    _tmp: "tempfile.TemporaryDirectory[str] | None" = None
+    _exe: "str | None" = None
+    _clang: "str | None" = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if os.name == "nt":
+            raise unittest.SkipTest("كعب المضيف بيستعمل FIFO (لينكس وماك)")
+        if not shutil.which("node") or not shutil.which("mkfifo"):
+            raise unittest.SkipTest("مفيش node أو mkfifo")
+        cls._clang = clang_for_wasm()
+        cls._tmp = tempfile.TemporaryDirectory(prefix="ain-lift-host-", ignore_cleanup_errors=True)
+        exe = os.path.join(cls._tmp.name, "عين١.exe")
+        ok, text = stage0_build(ENTRY, exe)
+        if not ok:
+            raise AssertionError("المترجم مش بيتبني بالمرحلة صفر:\n%s" % text[:4000])
+        cls._exe = exe
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if cls._tmp is not None:
+            cls._tmp.cleanup()
+            cls._tmp = None
+
+    def clang(self, name: str, text: str, *flags: str) -> str:
+        if not self._clang:
+            self.skipTest("مفيش clang بيطلّع wasm32 (ومعاه wasm-ld)")
+        assert self._tmp
+        source = os.path.join(self._tmp.name, name + ".c")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        out = os.path.join(self._tmp.name, name + ".wasm")
+        done = subprocess.run([self._clang, "--target=wasm32", "-nostdlib", "-O2", "-mexec-model=reactor",
+                               "-Wl,--no-entry", *flags, "-o", out, source], capture_output=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        return out
+
+    def agree(self, scenario: str, module: str) -> None:
+        assert self._exe
+        for level in ("-O0", "-O1"):
+            image = module + level + ".exe"
+            done = subprocess.run([self._exe, "ابني", module, "--مكتبة", LIBRARY, "--هدف", NATIVE, *LEVEL[level],
+                                   "--ناتج", image], capture_output=True, timeout=BUILD_TIMEOUT)
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+            got = subprocess.run(["node", "--no-warnings", CHECK, scenario, module, image], capture_output=True,
+                                 timeout=RUN_TIMEOUT)
+            self.assertEqual(got.returncode, 0, "%s %s:\n%s%s" % (scenario, level, got.stdout.decode("utf-8", "replace"),
+                                                                 got.stderr.decode("utf-8", "replace")[-2000:]))
+
+    def test_exports_imports_and_memory_agree_with_node(self) -> None:
+        self.agree("calls", self.clang("نداءات", HOST_CALLS_C, "-Wl,--export-table"))
+
+    def test_externref_agrees_with_node(self) -> None:
+        self.agree("externref", self.clang("مراجع", HOST_EXTERNREF_C, "-mreference-types"))
+
+    def test_tables_globals_and_elements_agree_with_node(self) -> None:
+        assert self._tmp
+        module = os.path.join(self._tmp.name, "جداول.wasm")
+        with open(module, "wb") as handle:
+            handle.write(tables_module())
+        self.agree("tables", module)
+
+    def test_a_library_without_a_host_says_so(self) -> None:
+        assert self._exe and self._tmp
+        module = os.path.join(self._tmp.name, "وحيدة.wasm")
+        with open(module, "wb") as handle:
+            handle.write(tables_module())
+        image = module + ".exe"
+        done = subprocess.run([self._exe, "ابني", module, "--مكتبة", LIBRARY, "--هدف", NATIVE, "--ناتج", image],
+                              capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        env = {k: v for k, v in os.environ.items() if not k.startswith("AIN_WASM_")}
+        env["AIN_WASM_IN"] = os.path.join(self._tmp.name, "مش_موجود")
+        got = subprocess.run([image], capture_output=True, timeout=RUN_TIMEOUT, env=env)
+        self.assertEqual(got.returncode, 125)
+        self.assertIn("مكتبة بيشغّلها مضيف", got.stderr.decode("utf-8", "replace"))
 
 
 if __name__ == "__main__":
