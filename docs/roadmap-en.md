@@ -916,6 +916,19 @@ regression only). **6–11.5 measured, 23–45 focused days.** Depends on M11 an
 > `--من_غير_نظام` only); threads and subprocesses under WASI, which preview 1 simply does not have
 > (`wasi-threads` is a separate proposal, and there is no subprocess at all) — refusing them by name is the
 > right answer, not a gap.
+> **Landed since (2026-10-16): WebAssembly as an input.** `عين ارفع وحدة.wasm` lifts a module to Ain source
+> (`مترجم/رفع_واسم.عين`) over a small runtime (`مكتبة/واسم_مرفوع.عين`: linear memory with a bounds check per
+> access, wasm's traps, the float edge cases, WASI preview 1 over `نظام.مضيف`), and `ابني`/`شغّل`/`افحص` take a
+> `.wasm` directly, so a module reaches every Ain target. Lifted to source rather than straight to the low IR: the
+> low IR has no entry without the frontend, and source reaches every target, `-O0`/`-O1` and the C route alike.
+> Every corpus program that builds for `واسم٣٢` (256) round-trips Ain → wasm → lifted → native Linux x64 with
+> node's output at `-O1` (and at `-O0`, except one float-formatting stress suite that is too slow there); a clang-built C module (`br_table`, `call_indirect`, bulk memory, saturating
+> truncation) and all five trap kinds agree; arm64 agrees under qemu. The compiler's own 9.7 MB WASI build, lifted
+> (104 MB of source), runs natively and builds the native compiler to its exact bytes. `test_wasm_lift`.
+> **Refused by name:** SIMD, exceptions, threads/atomics, reference types and table ops, imported tables and
+> globals, multi-memory, components. **Left:** speed (a `-O1` lift runs 1×–5× slower than node: a bounds check per
+> access, and x64 does not strength-reduce division by a constant yet); the `سي` route refuses some lifted float
+> code («عشري في رجيستر وهمي»).
 
 Native wasm32 from `ت_عالي`; wasm64 is a later flag. *Acceptance:* the corpus agrees under node against arm64
 and against a C→wasm build; `WebAssembly.validate` never fails; `عين.wasm` compiles `مترجم/` to the native

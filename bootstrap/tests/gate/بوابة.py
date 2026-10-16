@@ -348,6 +348,7 @@ GOLDEN_SUITES = (
     "test_wasm64",
     "test_stage1_library",
     "test_operator_traits",
+    "test_wasm_lift",
 )
 
 
