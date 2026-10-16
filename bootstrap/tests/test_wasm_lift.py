@@ -43,6 +43,7 @@ import hashlib
 import os
 import platform
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -518,6 +519,87 @@ def tables_module() -> bytes:
     return m
 
 
+W_V128, W_EXNREF = 0x7B, 0x69
+
+
+def eh_module() -> bytes:
+    """الوحدة بتاعة سيناريو «exceptions»: ‏`try_table` بكل المسكات، و`exnref`، و`try`/`catch`/`delegate`/
+    `rethrow` القديمة، واستثناءات رايحة جاية مع JS (‏`JSTag`، وعلامة مستوردة، ونداء جوّه نداء)."""
+    types = [_ft([W_I32], [W_I32]), _ft([W_I32], []), _ft([W_I32, W_I64], []), _ft([], []),
+             _ft([W_EXTERNREF], []), _ft([W_V128, W_F64], []), _ft([W_I32], [W_EXTERNREF]),
+             _ft([], [W_I32, W_I64]), _ft([], [W_I32, W_I64, W_EXNREF]), _ft([], [W_V128, W_F64])]
+    imports = [_name("env") + _name("jsthrow") + b"\x00" + _u(1),
+               _name("env") + _name("wasmthrow") + b"\x00" + _u(1),
+               _name("env") + _name("cb") + b"\x00" + _u(0),
+               _name("env") + _name("tagE") + b"\x04\x00" + _u(1),
+               _name("env") + _name("jstag") + b"\x04\x00" + _u(4)]
+    F = ["basic", "ref", "all", "nomatch", "legacy", "deleg", "escape", "jscatch", "jstag", "jswasm", "through",
+         "rethrowout", "thrower", "mid", "stress", "vpay", "trapin", "nested", "jsref", "legloop"]
+    ix = {n: i + 3 for i, n in enumerate(F)}
+    sig = {n: 0 for n in F}
+    sig["jstag"], sig["thrower"] = 6, 1
+    E, UNR, RET, DROP = b"\x0B", b"\x00", b"\x0F", b"\x1A"
+    def L(i): return b"\x20" + _u(i)
+    def S(i): return b"\x21" + _u(i)
+    def c32(v): return b"\x41" + _s(v)
+    def c64(v): return b"\x42" + _s(v)
+    def blk(bt): return b"\x02" + bt
+    def T(i): return _s(i)
+    def tt(bt, *catches): return b"\x1F" + bt + _vec(list(catches))
+    def catch(tag, l): return b"\x00" + _u(tag) + _u(l)
+    def catch_ref(tag, l): return b"\x01" + _u(tag) + _u(l)
+    def catch_all(l): return b"\x02" + _u(l)
+    def catch_all_ref(l): return b"\x03" + _u(l)
+    def throw(t): return b"\x08" + _u(t)
+    def call(n): return b"\x10" + _u(ix[n] if isinstance(n, str) else n)
+    V, I32, X64, NEXN = b"\x40", bytes([W_I32]), b"\xAC", bytes([W_EXNREF])
+    ADD, WRAP = b"\x6A", b"\xA7"
+    body = {
+        "basic": blk(T(7)) + tt(I32, catch(2, 0)) + L(0) + b"\x04\x40" + L(0) + L(0) + X64 + c64(2) + b"\x7E" + throw(2) + E
+                 + c32(100) + E + RET + E + WRAP + ADD + c32(7) + ADD,
+        "ref": blk(T(7)) + tt(V, catch(2, 0)) + blk(T(8)) + tt(V, catch_ref(2, 0)) + L(0) + L(0) + X64 + throw(2) + E + UNR + E
+               + S(1) + DROP + DROP + L(1) + b"\x0A" + E + UNR + E + WRAP + ADD + c32(1) + ADD,
+        "all": blk(V) + tt(V, catch_all(0)) + L(0) + call("mid") + RET + E + E + c32(-1),
+        "nomatch": blk(T(7)) + tt(V, catch(2, 0)) + blk(V) + tt(V, catch(3, 0)) + L(0) + c64(5) + throw(2) + E + E
+                   + c32(55) + RET + E + UNR + E + WRAP + ADD,
+        "legacy": b"\x06" + I32 + b"\x06" + I32 + L(0) + c64(9) + throw(2) + b"\x07" + _u(2) + DROP
+                  + L(0) + c32(1) + b"\x4A" + b"\x04\x40" + b"\x09" + _u(1) + E + c32(1000) + ADD
+                  + b"\x19" + c32(-5) + E + b"\x07" + _u(2) + DROP + c32(2000) + ADD + E,
+        "deleg": b"\x06" + I32 + b"\x06" + I32 + L(0) + b"\x04\x40" + L(0) + c64(30) + throw(2) + E + c32(7)
+                 + b"\x18" + _u(0) + b"\x07" + _u(2) + WRAP + ADD + b"\x19" + c32(-1) + E,
+        "escape": L(0) + c64(77) + throw(2),
+        "jscatch": blk(V) + tt(V, catch_all(0)) + L(0) + call(0) + c32(1) + RET + E + E + c32(0),
+        "jstag": blk(bytes([W_EXTERNREF])) + tt(V, catch(1, 0)) + L(0) + call(0) + b"\xD0\x6F" + RET + E + UNR + E,
+        "jswasm": blk(I32) + tt(V, catch(0, 0)) + L(0) + call(1) + c32(-1) + RET + E + UNR + E + c32(1) + ADD,
+        "through": L(0) + call(0) + c32(9),
+        "rethrowout": blk(NEXN) + tt(V, catch_all_ref(0)) + L(0) + c64(8) + throw(2) + E + UNR + E + b"\x0A",
+        "thrower": L(0) + c32(5) + b"\x4A" + b"\x04\x40" + L(0) + c64(0) + throw(2) + E,
+        "mid": L(0) + call("thrower") + L(0) + c32(3) + b"\x6C",
+        "stress": b"\x03\x40" + blk(T(7)) + tt(V, catch(2, 0)) + L(1) + L(1) + X64 + throw(2) + E + UNR + E
+                  + WRAP + ADD + L(2) + ADD + S(2) + L(1) + c32(1) + ADD + b"\x22" + _u(1) + L(0) + b"\x48"
+                  + b"\x0D" + _u(0) + E + L(2),
+        "vpay": blk(T(9)) + tt(V, catch(4, 0)) + L(0) + b"\xFD" + _u(17) + b"\x44" + struct.pack("<d", 1.5) + throw(4)
+                + E + UNR + E + b"\xAA" + S(1) + b"\xFD" + _u(27) + b"\x02" + L(1) + ADD,
+        "trapin": blk(V) + tt(V, catch_all(0)) + UNR + E + E + c32(0),
+        "nested": blk(T(7)) + tt(V, catch(2, 0)) + L(0) + call(2) + RET + E + UNR + E + WRAP + ADD,
+        "jsref": blk(NEXN) + tt(V, catch_all_ref(0)) + L(0) + call(0) + c32(0) + RET + E + UNR + E + b"\x0A",
+        "legloop": b"\x03\x40" + b"\x06\x40" + throw(3) + b"\x07" + _u(3) + L(1) + c32(1) + ADD + b"\x22" + _u(1)
+                   + L(0) + b"\x48" + b"\x0D" + _u(1) + E + E + L(1),
+    }
+    local_decls = {"ref": [(1, W_EXNREF)], "stress": [(2, W_I32)], "vpay": [(1, W_I32)], "legloop": [(1, W_I32)]}
+    codes = []
+    for n in F:
+        locals_ = _vec([_u(k) + bytes([t]) for k, t in local_decls.get(n, [])])
+        b = locals_ + body[n] + E
+        codes.append(_u(len(b)) + b)
+    exports = [_name(n) + b"\x00" + _u(ix[n]) for n in F if n not in ("thrower", "mid")]
+    exports.append(_name("t0") + b"\x04" + _u(2))
+    tags = [b"\x00" + _u(2), b"\x00" + _u(3), b"\x00" + _u(5)]
+    m = b"\0asm\1\0\0\0" + _sec(1, _vec(types)) + _sec(2, _vec(imports)) + _sec(3, _vec([_u(sig[n]) for n in F]))
+    m += _sec(13, _vec(tags)) + _sec(7, _vec(exports)) + _sec(10, _vec(codes))
+    return m
+
+
 class HostModules(unittest.TestCase):
     """الوحدة المكتبة: مضيف بينده تصديراتها على قناة، وهي بتنده استيراداته — زي عوّام في المتصفح."""
 
@@ -596,6 +678,36 @@ class HostModules(unittest.TestCase):
             got = subprocess.run(["node", "--no-warnings", SIMD_CHECK, "check", module, image, "30"], capture_output=True,
                                  timeout=RUN_TIMEOUT)
             self.assertEqual(got.returncode, 0, "%s:\n%s" % (level, got.stdout.decode("utf-8", "replace")[-3000:]))
+
+    def test_exceptions_agree_with_node(self) -> None:
+        assert self._tmp
+        module = os.path.join(self._tmp.name, "استثناءات.wasm")
+        with open(module, "wb") as handle:
+            handle.write(eh_module())
+        self.agree("exceptions", module)
+
+    def test_exceptions_in_a_wasi_program(self) -> None:
+        # ‏`_start` بيرمي ويمسك ويطلع بالحمولة، والتانية بترمي من غير ما تمسك: فخ ١٣٤ زي node.
+        assert self._exe and self._tmp
+        def program(start: bytes) -> bytes:
+            body = b"\x00" + start + b"\x0B"
+            return (b"\0asm\1\0\0\0" + _sec(1, _vec([_ft([], []), _ft([W_I32], [])]))
+                    + _sec(2, _vec([_name("wasi_snapshot_preview1") + _name("proc_exit") + b"\x00" + _u(1)]))
+                    + _sec(3, _vec([_u(0)])) + _sec(13, _vec([b"\x00" + _u(1)]))
+                    + _sec(7, _vec([_name("_start") + b"\x00" + _u(1)])) + _sec(10, _vec([_u(len(body)) + body])))
+        caught = b"\x02\x7F\x1F\x40\x01\x00\x00\x00\x41\x2A\x08\x00\x0B\x00\x0B\x10\x00"
+        for name, start, code in (("ممسوك", caught, 42), ("فالت", b"\x41\x01\x08\x00", 134)):
+            module = os.path.join(self._tmp.name, name + ".wasm")
+            with open(module, "wb") as handle:
+                handle.write(program(start))
+            ref = subprocess.run(["node", "--no-warnings", HOST, module], capture_output=True, timeout=RUN_TIMEOUT)
+            self.assertEqual(ref.returncode, code, ref.stderr.decode("utf-8", "replace"))
+            image = module + ".exe"
+            done = subprocess.run([self._exe, "ابني", module, "--مكتبة", LIBRARY, "--هدف", NATIVE, "--ناتج", image],
+                                  capture_output=True, timeout=BUILD_TIMEOUT)
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+            got = subprocess.run([image], capture_output=True, timeout=RUN_TIMEOUT)
+            self.assertEqual(got.returncode, code, got.stderr.decode("utf-8", "replace"))
 
     def test_a_library_without_a_host_says_so(self) -> None:
         assert self._exe and self._tmp

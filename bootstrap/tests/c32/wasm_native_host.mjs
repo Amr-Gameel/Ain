@@ -4,7 +4,8 @@
 // الوحدة المكتبة (مالهاش `_start`، أو بتستورد حاجة غير WASI) بتستنى مضيف على قناة: ملفين FIFO في
 // `AIN_WASM_IN`/`AIN_WASM_OUT`، والبروتوكول في `مكتبة/واسم_مرفوع.عين` (قسم «المضيف»). هنا:
 //   * كل تصدير دالة JS متزامنة: رسالة «نادي»، وبعدين خدمة طلبات «استيراد» لحد «نتيجة».
-//   * الاستيراد دالة JS عادية؛ لو رمت، النسخة بتقفل والاستثناء بيطلع للي نده التصدير.
+//   * الاستيراد دالة JS عادية؛ لو رمت، الاستثناء بيدخل الوحدة (ممكن يتمسك هناك) وبيطلع للي نده التصدير.
+//   * الاستثناء اللي طالع من الوحدة `WebAssembly.Exception` بعلامته، أو قيمة JS نفسها لو كانت جاية من JS.
 //   * `memory.buffer` نسخة بتتزامن عند كل عبور (الوحدة ← JS بتتقرا كلها، وJS ← الوحدة بتتكتب لو اتغيرت).
 //     على عويس ده هيبقى منحة مشتركة من غير نسخ؛ هنا الصح بس هو المطلوب.
 //   * i64 ‏BigInt، و`externref` أي قيمة JS (رقم في جدول هنا)، و`funcref` دالة تصدير أو استيراد.
@@ -18,6 +19,9 @@ import { spawn, execFileSync } from 'node:child_process';
 
 const I32 = 0x7f, I64 = 0x7e, F32 = 0x7d, F64 = 0x7c, V128 = 0x7b, FUNCREF = 0x70, EXTERNREF = 0x6f;
 const NULL = 0xffffffffffffffffn;
+// هوية الاستثناءات اللي مش من علامات الوحدة: قيمة JS عادية (‏`WebAssembly.JSTag`)، أو استثناء واسم بعلامة غريبة.
+const JSTAG = 0xfffffffffffffff0n, FOREIGN = 0xfffffffffffffff1n;
+const TYPE_NAMES = { 0x7f: 'i32', 0x7e: 'i64', 0x7d: 'f32', 0x7c: 'f64', 0x7b: 'v128', 0x6f: 'externref', 0x70: 'anyfunc' };
 
 // ── قراية الوحدة: الأنواع والاستيراد والتصدير بس ──
 
@@ -27,7 +31,7 @@ export function parseModule(bytes) {
   const u = () => { let r = 0n, s = 0n, x; do { x = b[p++]; r |= BigInt(x & 0x7f) << s; s += 7n; } while (x & 0x80); return Number(r); };
   const name = () => { const n = u(); const s = Buffer.from(b.subarray(p, p + n)).toString('utf8'); p += n; return s; };
   const limits = () => { const f = b[p++]; const min = u(); const max = (f & 1) ? u() : undefined; return { min, max }; };
-  const m = { types: [], funcs: [], imports: [], exports: [], globals: [], tables: [], memory: null };
+  const m = { types: [], funcs: [], imports: [], exports: [], globals: [], tables: [], memory: null, tags: [], importedTags: 0 };
   while (p < b.length) {
     const id = b[p++]; const len = u(); const end = p + len;
     if (id === 1) {
@@ -45,6 +49,7 @@ export function parseModule(bytes) {
         else if (kind === 1) { imp.elem = b[p++]; imp.limits = limits(); imp.index = m.tables.length; m.tables.push(imp.elem); }
         else if (kind === 2) { imp.limits = limits(); m.memory = imp.limits; }
         else if (kind === 3) { imp.valtype = b[p++]; imp.mutable = b[p++] === 1; imp.index = m.globals.length; m.globals.push({ type: imp.valtype, mutable: imp.mutable }); }
+        else if (kind === 4) { p++; imp.type = u(); imp.index = m.tags.length; m.tags.push(imp.type); m.importedTags++; }
         m.imports.push(imp);
       }
     } else if (id === 3) {
@@ -68,6 +73,8 @@ export function parseModule(bytes) {
           else if (op === 0xfd) { u(); p += 16; }
         }
       }
+    } else if (id === 13) {
+      for (let n = u(); n > 0; n--) { p++; m.tags.push(u()); }
     } else if (id === 7) {
       for (let n = u(); n > 0; n--) { const nm = name(); const kind = b[p++]; const index = u(); m.exports.push({ name: nm, kind, index }); }
     }
@@ -225,17 +232,68 @@ export function instantiateNative(exe, bytes, imports = {}, { stdio = 'inherit' 
         const a = v128(it) ? [] : it.params.map((ty) => decode(ty, r.u64(), refs));
         pull();
         let res;
-        try { if (v128(it)) throw new TypeError('v128 cannot cross into JS'); res = jsImports[i](...a); } catch (e) { send(18); die('import threw'); throw e; }
+        try { if (v128(it)) throw new TypeError('v128 cannot cross into JS'); res = jsImports[i](...a); } catch (e) {
+          if (dead) throw e;
+          pull();
+          throwInto(e);
+          continue;
+        }
         const vals = it.results.length === 0 ? [] : it.results.length === 1 ? [res] : [...res];
         push();
         send(3, ...it.results.map((ty, k) => u64(encode(ty, vals[k], refs))));
         continue;
+      }
+      if (r.type === 23) {
+        const id = r.u64(); const n = r.u32(); const words = [];
+        for (let k = 0; k < n; k++) words.push(r.u64());
+        pull();
+        throw exceptionFrom(id, words);
       }
       if (r.type === 20) { die(r.rest().toString()); throw new NativeTrap(r.rest().toString()); }
       if (r.type === 22) { die('exit'); throw new NativeExit(r.u32()); }
       die(`unexpected message ${r.type}`);
       throw new NativeTrap(`unexpected message ${r.type}`);
     }
+  };
+
+  // ── الاستثناءات: علامات الوحدة كائنات `WebAssembly.Tag`، والهوية على القناة رقم ──
+  const tagObjs = m.tags.map((ti, i) => {
+    if (i < m.importedTags) {
+      const imp = m.imports.filter((x) => x.kind === 4)[i];
+      const t = imports[imp.module]?.[imp.name];
+      if (!(t instanceof WebAssembly.Tag)) throw new WebAssembly.LinkError(`tag import ${imp.module}.${imp.name}`);
+      return t;
+    }
+    return new WebAssembly.Tag({ parameters: m.types[ti].params.map((ty) => TYPE_NAMES[ty]) });
+  });
+  const tagId = (i) => {
+    if (i >= m.importedTags) return (1n << 32n) + BigInt(i);
+    if (tagObjs[i] === WebAssembly.JSTag) return JSTAG;
+    return BigInt(tagObjs.indexOf(tagObjs[i]));
+  };
+  const throwInto = (e) => {
+    if (e instanceof WebAssembly.Exception) {
+      for (let i = 0; i < tagObjs.length; i++) {
+        if (tagObjs[i] === WebAssembly.JSTag || !e.is(tagObjs[i])) continue;
+        const words = [];
+        m.types[m.tags[i]].params.forEach((ty, k) => {
+          if (ty === V128) throw new TypeError('v128 cannot cross into JS');
+          words.push(encode(ty, e.getArg(tagObjs[i], k), refs));
+        });
+        send(18, u64(tagId(i)), u32(words.length), ...words.map(u64));
+        return;
+      }
+      send(18, u64(FOREIGN), u32(1), u64(refs.toWasm(EXTERNREF, e)));
+      return;
+    }
+    send(18, u64(JSTAG), u32(1), u64(refs.toWasm(EXTERNREF, e)));
+  };
+  const exceptionFrom = (id, words) => {
+    if (id === JSTAG || id === FOREIGN) return refs.fromWasm(EXTERNREF, words[0]);
+    const i = tagObjs.findIndex((_, k) => tagId(k) === id);
+    const params = m.types[m.tags[i]].params;
+    if (params.includes(V128)) return new TypeError('v128 cannot cross into JS');
+    return new WebAssembly.Exception(tagObjs[i], params.map((ty, k) => decode(ty, words[k], refs)));
   };
 
   function funcFor(idx) {
@@ -252,6 +310,7 @@ export function instantiateNative(exe, bytes, imports = {}, { stdio = 'inherit' 
     if (v && typeof v === 'object' && 'value' in v) v = v.value;
     inits.push(u64(encode(i.valtype, v, refs)));
   }
+  for (let i = 0; i < m.importedTags; i++) inits.push(u64(tagId(i)));
   send(1, ...inits);
   const ready = recv();
   if (!ready || ready.type !== 21) {
@@ -275,6 +334,8 @@ export function instantiateNative(exe, bytes, imports = {}, { stdio = 'inherit' 
         get value() { check(); noV128(g.type); return decode(g.type, request(8, u32(e.index)).u64(), refs); },
         set value(v) { check(); if (!g.mutable) throw new TypeError('immutable global'); noV128(g.type); request(9, u32(e.index), u64(encode(g.type, v, refs))); },
       };
+    } else if (e.kind === 4) {
+      exports[e.name] = tagObjs[e.index];
     } else if (e.kind === 1) {
       const t = e.index, ty = m.tables[t];
       exports[e.name] = {
