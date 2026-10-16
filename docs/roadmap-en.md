@@ -925,10 +925,20 @@ regression only). **6–11.5 measured, 23–45 focused days.** Depends on M11 an
 > node's output at `-O1` (and at `-O0`, except one float-formatting stress suite that is too slow there); a clang-built C module (`br_table`, `call_indirect`, bulk memory, saturating
 > truncation) and all five trap kinds agree; arm64 agrees under qemu. The compiler's own 9.7 MB WASI build, lifted
 > (104 MB of source), runs natively and builds the native compiler to its exact bytes. `test_wasm_lift`.
-> **Refused by name:** SIMD, exceptions, threads/atomics, reference types and table ops, imported tables and
-> globals, multi-memory, components. **Left:** speed (a `-O1` lift runs 1×–5× slower than node: a bounds check per
-> access, and x64 does not strength-reduce division by a constant yet); the `سي` route refuses some lifted float
-> code («عشري في رجيستر وهمي»).
+> **Refused by name:** SIMD, exceptions, threads/atomics, multi-memory, components. **Left:** speed (a `-O1` lift
+> runs 1×–2× slower than node: a bounds check per access and loop variables that spill); the `سي` route refuses
+> some lifted float code («عشري في رجيستر وهمي»).
+>
+> **Landed since (2026-10-16): wasm libraries for a host (the Ain side of native wasm in Awwam).** A module with
+> no `_start`, or one that imports anything but WASI, lifts to a library a host drives over a channel: exports
+> are called by message, imports call back into the host (nested calls included), and a trap tells the host
+> before the instance exits. The protocol is in `مكتبة/واسم_مرفوع.عين`; on Linux the channel is two FIFOs, and
+> `bootstrap/tests/c32/wasm_native_host.mjs` plays Awwam's part as a `WebAssembly.Instance` look-alike. Reference
+> types, tables (`table.*`, every element-segment form, `call_indirect` on any table), imported globals and
+> tables landed with it. Three modules (clang C with imports of every type, clang `externref`, and a hand-built
+> tables/globals module) give the same results as node's own `WebAssembly`, traps included. x64 now divides by a
+> constant with a multiply (both signs, 32 and 64 bit), which halved the slowest lifted program (75 s → 36 s;
+> node 21 s). The Owais and Awwam halves are written up in the project's `wasm-input/awwam-native-wasm.md`.
 
 Native wasm32 from `ت_عالي`; wasm64 is a later flag. *Acceptance:* the corpus agrees under node against arm64
 and against a C→wasm build; `WebAssembly.validate` never fails; `عين.wasm` compiles `مترجم/` to the native

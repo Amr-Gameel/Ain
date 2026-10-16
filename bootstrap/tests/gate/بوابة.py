@@ -349,6 +349,7 @@ GOLDEN_SUITES = (
     "test_stage1_library",
     "test_operator_traits",
     "test_wasm_lift",
+    "test_const_division",
 )
 
 
