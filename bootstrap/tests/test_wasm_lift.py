@@ -275,6 +275,44 @@ TRAPS = (
     ("typedef int(*f)(void); volatile f g=(f)7; return g();", "نداء غير مباشر"),
 )
 
+THREADS_C = r"""
+// ‏wasi-threads: أربع خيوط بتزوّد عدّادات ذرّية، و`_start` بيستنى بـ`wait32` لحد ما يخلصوا.
+#define N 4
+#define M 20000
+__attribute__((import_module("wasi"), import_name("thread-spawn"))) int thread_spawn(void *arg);
+__attribute__((import_module("wasi_snapshot_preview1"), import_name("proc_exit"))) _Noreturn void proc_exit(int);
+static int counter, done, ids[N + 1];
+static long long sum;
+static const char tag[] = "data segment";
+__attribute__((export_name("wasi_thread_start"))) void wasi_thread_start(int tid, void *arg) {
+  int k = (int)(long)arg;
+  ids[k] = tid;
+  for (int i = 0; i < M; i++) {
+    __atomic_fetch_add(&counter, 1, __ATOMIC_SEQ_CST);
+    __atomic_fetch_add(&sum, (long long)k * tag[k], __ATOMIC_SEQ_CST);
+  }
+  __atomic_fetch_add(&done, 1, __ATOMIC_SEQ_CST);
+  __builtin_wasm_memory_atomic_notify(&done, 1);
+}
+void _start(void) {
+  for (int k = 1; k <= N; k++)
+    if (thread_spawn((void *)(long)k) <= 0) proc_exit(10);
+  int d;
+  while ((d = __atomic_load_n(&done, __ATOMIC_SEQ_CST)) < N) __builtin_wasm_memory_atomic_wait32(&done, d, -1);
+  if (counter != N * M) proc_exit(11);
+  long long want = 0;
+  for (int k = 1; k <= N; k++) want += (long long)M * k * tag[k];
+  if (sum != want) proc_exit(12);
+  for (int k = 1; k <= N; k++)
+    for (int j = 1; j < k; j++)
+      if (ids[k] <= 0 || ids[k] == ids[j]) proc_exit(13);
+  if (__builtin_wasm_memory_atomic_wait32(&done, N + 1, -1) != 1) proc_exit(14);
+  if (__builtin_wasm_memory_atomic_wait32(&done, N, 2000000) != 2) proc_exit(15);
+  proc_exit(42);
+}
+"""
+
+
 WASM_FLAGS = ("--target=wasm32", "-nostdlib", "-mbulk-memory", "-mnontrapping-fptoint", "-msign-ext",
               "-Wl,--no-entry", "-Wl,--export=_start")
 
@@ -355,6 +393,44 @@ class ClangModules(unittest.TestCase):
             got = self.lifted(module, level)
             self.assertEqual((got.returncode, got.stdout), (3, ref.stdout), level)
 
+    def test_a_wasi_threads_program(self) -> None:
+        # ذاكرة مشتركة و`__wasm_init_memory` في قسم البداية، وخيوط حقيقية: الخروج ٤٢ معناه إن كل العدّادات مظبوطة
+        # وإن `wait` رجّعت ١ لقيمة غلط و٢ بعد المهلة. node ما عندوش `thread-spawn` فمفيش مرجع غير ده.
+        module = self.module("خيوط", THREADS_C, "-matomics", "-Wl,--shared-memory,--max-memory=1048576,--export-memory")
+        for level in ("-O0", "-O1"):
+            for _ in range(5):
+                got = self.lifted(module, level)
+                self.assertEqual(got.returncode, 42, level + got.stderr.decode("utf-8", "replace"))
+
+    def test_threads_with_exceptions_are_refused(self) -> None:
+        # ‏`thread-spawn` وعلامة: الاستثناء المعلّق في بيئة التشغيل مش لكل خيط، فبيترفض بالاسم.
+        assert self._tmp
+        module = self.module("خيوط_واستثناء", THREADS_C, "-matomics", "-Wl,--shared-memory,--max-memory=1048576,--export-memory")
+        with open(module, "rb") as handle:
+            data = handle.read()
+        with open(module, "wb") as handle:
+            # نوع ‎() -> ()‎ في آخر قسم الأنواع، وقسم علامات (١٣) فيه علامة منه قبل قسم العوام أو التصديرات.
+            sections, at = [], 8
+            while at < len(data):
+                size, width = 0, 0
+                while True:
+                    size |= (data[at + 1 + width] & 0x7F) << (7 * width)
+                    width += 1
+                    if data[at + width] < 0x80:
+                        break
+                sections.append((data[at], data[at + 1 + width:at + 1 + width + size]))
+                at += 1 + width + size
+            assert sections[0][0] == 1 and sections[0][1][0] < 0x80
+            types = sections[0][1][0]
+            sections[0] = (1, bytes([types + 1]) + sections[0][1][1:] + b"\x60\x00\x00")
+            place = next(i for i, (kind, _) in enumerate(sections) if kind in (6, 7))
+            sections.insert(place, (13, _vec([b"\x00" + _u(types)])))
+            handle.write(data[:8] + b"".join(_sec(kind, body) for kind, body in sections))
+        assert self._exe
+        done = subprocess.run([self._exe, "ارفع", module, "--ناتج", module + ".عين"], capture_output=True, timeout=BUILD_TIMEOUT)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("الاستثناءات جوّه الخيوط", done.stderr.decode("utf-8", "replace"))
+
     def test_traps(self) -> None:
         for i, (body, message) in enumerate(TRAPS):
             text = ('__attribute__((import_module("wasi_snapshot_preview1"),import_name("proc_exit"))) '
@@ -370,6 +446,7 @@ class ClangModules(unittest.TestCase):
 
 CHECK = os.path.join(HERE, "c32", "wasm_host_check.mjs")
 SIMD_CHECK = os.path.join(HERE, "c32", "wasm_simd_check.mjs")
+ATOMIC_CHECK = os.path.join(HERE, "c32", "wasm_atomic_check.mjs")
 
 HOST_CALLS_C = r"""
 #include <stdint.h>
@@ -676,6 +753,20 @@ class HostModules(unittest.TestCase):
                                    "--ناتج", image], capture_output=True, timeout=BUILD_TIMEOUT)
             self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
             got = subprocess.run(["node", "--no-warnings", SIMD_CHECK, "check", module, image, "30"], capture_output=True,
+                                 timeout=RUN_TIMEOUT)
+            self.assertEqual(got.returncode, 0, "%s:\n%s" % (level, got.stdout.decode("utf-8", "replace")[-3000:]))
+
+    def test_every_atomic_instruction_agrees_with_node(self) -> None:
+        assert self._exe and self._tmp
+        module = os.path.join(self._tmp.name, "ذرّي.wasm")
+        done = subprocess.run(["node", "--no-warnings", ATOMIC_CHECK, "gen", module], capture_output=True, timeout=RUN_TIMEOUT)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        for level in ("-O0", "-O1"):
+            image = module + level + ".exe"
+            done = subprocess.run([self._exe, "ابني", module, "--مكتبة", LIBRARY, "--هدف", NATIVE, *LEVEL[level],
+                                   "--ناتج", image], capture_output=True, timeout=BUILD_TIMEOUT)
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+            got = subprocess.run(["node", "--no-warnings", ATOMIC_CHECK, "check", module, image, "30"], capture_output=True,
                                  timeout=RUN_TIMEOUT)
             self.assertEqual(got.returncode, 0, "%s:\n%s" % (level, got.stdout.decode("utf-8", "replace")[-3000:]))
 

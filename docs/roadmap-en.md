@@ -925,7 +925,7 @@ regression only). **6–11.5 measured, 23–45 focused days.** Depends on M11 an
 > node's output at `-O1` (and at `-O0`, except one float-formatting stress suite that is too slow there); a clang-built C module (`br_table`, `call_indirect`, bulk memory, saturating
 > truncation) and all five trap kinds agree; arm64 agrees under qemu. The compiler's own 9.7 MB WASI build, lifted
 > (104 MB of source), runs natively and builds the native compiler to its exact bytes. `test_wasm_lift`.
-> **Refused by name:** SIMD, exceptions, threads/atomics, multi-memory, components. **Left:** speed (a `-O1` lift
+> **Refused by name:** multi-memory, GC, components (SIMD, exceptions and threads landed since, below). **Left:** speed (a `-O1` lift
 > runs 1×–2× slower than node: a bounds check per access and loop variables that spill); the `سي` route refuses
 > some lifted float code («عشري في رجيستر وهمي»).
 >
@@ -939,6 +939,8 @@ regression only). **6–11.5 measured, 23–45 focused days.** Depends on M11 an
 > tables/globals module) give the same results as node's own `WebAssembly`, traps included. x64 now divides by a
 > constant with a multiply (both signs, 32 and 64 bit), which halved the slowest lifted program (75 s → 36 s;
 > node 21 s). The Owais and Awwam halves are written up in the project's `wasm-input/awwam-native-wasm.md`.
+>
+> **Landed since (2026-10-16): SIMD, exceptions and threads in lifted wasm.** `v128` is a two-word runtime struct and every `0xFD` instruction (relaxed ones take their deterministic sibling's meaning) is a runtime call; a generated module of 310 functions agrees with node on 18,600 random calls at -O0/-O1 and on arm64 under qemu, and clang `-O3 -msimd128` output matches. Exceptions (`try_table`, `throw_ref`, legacy `try`/`catch`/`rethrow`/`delegate`) need no unwinding: a pending exception sits in one runtime slot and every call is followed by a check that branches to the enclosing handler; payloads live in a free-listed arena. Tags cross the host channel both ways (message 18 throws into the module, 23 reports one escaping an export). Threads: shared memory reserves its maximum up front, every `0xFE` atomic is a runtime call on real hardware atomics, `wait`/`notify` use a waiter list over the host's futex, and `wasi.thread-spawn` starts an Ain thread that runs a fresh instance's globals and start function before `wasi_thread_start`; globals become thread-local (a module with both threads and exception tags is refused for now: the pending-exception slot is not per thread, since the runtime also builds for wasm, which has no thread-locals yet). All 116 atomic forms agree with node, and a clang wasi-threads program (four threads, shared counters, `wait` codes 1 and 2) is right at -O0/-O1 and on arm64.
 
 Native wasm32 from `ت_عالي`; wasm64 is a later flag. *Acceptance:* the corpus agrees under node against arm64
 and against a C→wasm build; `WebAssembly.validate` never fails; `عين.wasm` compiles `مترجم/` to the native
