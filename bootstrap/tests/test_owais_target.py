@@ -263,15 +263,20 @@ class OwaisTarget(unittest.TestCase):
         by_file = self.build(PROGRAM, "--هدف", SHIPPED)
         self.assertEqual(by_file, self._img)
 
-    def test_thread_local_is_refused(self) -> None:
-        done = self.run_ain(THREAD_LOCAL, "--هدف", "عويس-arm64")
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("«@محلي_للخيط» على عويس لسه", done.stderr.decode("utf-8", "replace"))
+    def test_thread_local_sets_tpidr_el0(self) -> None:
+        """ق-٤٨: النواة بتحفظ ``TPIDR_EL0`` مع كل خيط، فـ``@محلي_للخيط`` بتاخد تخطيط لينكس الثابت: ``__ain_tls_setup``
+        بتحط مؤشر كتلة الخيط الأصلي (``msr tpidr_el0``) والوصول ``mrs`` + إزاحة."""
+        img = self.build(THREAD_LOCAL, "--هدف", "عويس-arm64")
+        words = set(struct.unpack_from("<%dI" % (len(img) // 4), img))
+        self.assertTrue(any((w & ~0x1F) == 0xD51BD040 for w in words), "مفيش msr tpidr_el0")
+        self.assertTrue(any((w & ~0x1F) == 0xD53BD040 for w in words), "مفيش mrs tpidr_el0")
 
-    def test_threads_are_refused_by_name(self) -> None:
-        done = self.run_ain(THREADS, "--هدف", "عويس-arm64")
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("الخيوط على عويس لسه", done.stderr.decode("utf-8", "replace"))
+    def test_threads_start_through_the_owais_trampoline(self) -> None:
+        """ق-٤٨: ``خيوط.شغّل`` بتتبني على «اعمل خيط» (٣٥): الخيط بيبدأ عند ``خيط_بيبدأ`` وبيرجع لـ``خيط_خلص``."""
+        info = read(self.build(THREADS, "--هدف", "عويس-arm64"))
+        names = {n for _, n in info["symbols"]}
+        self.assertTrue(any("خيط_بيبدا" in n for n in names), sorted(names)[:40])
+        self.assertTrue(any("خيط_خلص" in n for n in names))
 
 
 # ───────────────────────────── ق-٤٣: عويس على س٦٤ ─────────────────────────────
@@ -499,15 +504,22 @@ class OwaisTargetX64(unittest.TestCase):
         by_file = self.build(PROGRAM, "--هدف", SHIPPED_X64)
         self.assertEqual(by_file, self._img)
 
-    def test_thread_local_is_refused(self) -> None:
-        done = self.run_ain(THREAD_LOCAL, "--هدف", "عويس-x64")
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("«@محلي_للخيط» على عويس لسه", done.stderr.decode("utf-8", "replace"))
+    def test_thread_local_sets_fs_with_call_53(self) -> None:
+        """ق-٤٨: من غير ``FSGSBASE`` البرنامج مايقدرش يكتب قاعدة ``FS``، فـ``__ain_tls_setup`` بتنده «حط خاصّتي» (٥٣):
+        ``mov rdx, rsi ; mov eax, 53 ; 66 90 0F 05`` — والوصول ``mov rax, fs:[0]``."""
+        code = self.build(THREAD_LOCAL, "--هدف", "عويس-x64")
+        at = code.find(bytes([0xB8, 53, 0, 0, 0]) + OWAIS_SYSCALL)
+        if at < 0:
+            at = code.find(bytes([0x48, 0xC7, 0xC0, 53, 0, 0, 0]) + OWAIS_SYSCALL)
+        self.assertGreaterEqual(at, 0, "مفيش نداء ٥٣ في الصورة")
+        self.assertIn(bytes([0x64, 0x48, 0x8B, 0x04, 0x25, 0, 0, 0, 0]), code)
 
-    def test_threads_are_refused_by_name(self) -> None:
-        done = self.run_ain(THREADS, "--هدف", "عويس-x64")
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("الخيوط على عويس لسه", done.stderr.decode("utf-8", "replace"))
+    def test_threads_start_through_the_owais_trampoline(self) -> None:
+        img = self.build(THREADS, "--هدف", "عويس-x64")
+        names = {n for _, n in read(img)["symbols"]}
+        self.assertTrue(any("خيط_يبدا_س64" in n for n in names), sorted(names)[:40])
+        # الترامبولين: ``mov rcx, rax ; sub rsp, 32 ; call rdx`` وبعدها «اطلع».
+        self.assertIn(bytes([0x48, 0x89, 0xC1, 0x48, 0x83, 0xEC, 0x20, 0xFF, 0xD2, 0x31, 0xC0]) + OWAIS_SYSCALL, img)
 
 
 if __name__ == "__main__":
