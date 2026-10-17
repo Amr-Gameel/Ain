@@ -12,6 +12,11 @@ The checks: ``نزّل`` clones the git dependency at the tag and writes its com
 build imports ``حساب.جمع`` and ``تكرار.كرر``; after the dependency's ``main`` moves, deleting the clone
 and fetching again still checks out the locked commit (the old output); removing the lock and fetching
 picks the tag again; ``زوّد`` appends a dependency line and fetches; an unknown source form is refused.
+
+Ghait packages (غ-١، غ-٤، غ-٥ from the Ghait project): ``مطلوب اسم = "قيد"`` resolves to
+``<root>/.غيط-حزم/<اسم>`` with no ghait involved in the build, nested requirements resolve flat under the
+root, ``اسم`` names the package like ``الاسم``, a missing download is one clear error, ``نزّل``/``زوّد`` hand
+over to ``غيط`` (a stand-in script here, from ``عين_غيط``), and ``شغّل`` keeps ``--اعتمادية``.
 """
 
 from __future__ import annotations
@@ -249,6 +254,82 @@ class Packages(unittest.TestCase):
         done = subprocess.run([self._exe, "ابني", entry, "--مكتبة", LIBRARY, "--ناتج", exe],
                               capture_output=True, timeout=600, env=env)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[-3000:])
+
+
+    def test_ghait_packages_resolve_from_the_ghait_folder(self) -> None:
+        """غ-٥ و غ-٤: «مطلوب» بيتقرا من `.غيط-حزم/<اسم>` تحت جذر البناء — حتى لو اللي طالبه حزمة تانية
+        (غيط بيطلّعهم مسطّحين) — و«اسم» بيسمّي الحزمة زي «الاسم» (`هات حساب.مساعد` جوه حساب)."""
+        assert self._tmp
+        app = os.path.join(self._tmp.name, "غيط", "تطبيق")
+        write(os.path.join(app, "عين.حزمة"),
+              'اسم = "تطبيق"\nمخزن = "غيط://127.0.0.1:7070"\nمطلوب حساب = "^1.0"\n')
+        write(os.path.join(app, "ابدأ.عين"), 'هات حساب\n\nدالة ابدأ() {\n    اطبع("{حساب.أربعة(٥)}")\n}\n')
+        pkgs = os.path.join(app, ".غيط-حزم")
+        write(os.path.join(pkgs, "حساب", "عين.حزمة"), 'اسم = "حساب"\nنسخة = "1.0.0"\nمطلوب جبر = "^1"\n')
+        write(os.path.join(pkgs, "حساب", "حساب.عين"),
+              "هات حساب.مساعد\n\nعام دالة أربعة(ن: ص٦٤): ص٦٤ = مساعد.ضعف(مساعد.ضعف(ن))\n")
+        write(os.path.join(pkgs, "حساب", "مساعد.عين"), "هات جبر\n\nعام دالة ضعف(ن: ص٦٤): ص٦٤ = جبر.ضعف(ن)\n")
+        write(os.path.join(pkgs, "جبر", "عين.حزمة"), 'اسم = "جبر"\nنسخة = "1.2.0"\n')
+        write(os.path.join(pkgs, "جبر", "جبر.عين"), "عام دالة ضعف(ن: ص٦٤): ص٦٤ = ن * ٢\n")
+        self.assertEqual(self.build_run(app), "20\n")
+        # غيط ما نزّلش «جبر»: غلطة واحدة بتقول تعمل إيه، مش «مش عارف الاسم».
+        rmtree(os.path.join(pkgs, "جبر"))
+        done = self.ain("ابني", os.path.join(app, "ابدأ.عين"), "--مكتبة", LIBRARY,
+                        "--ناتج", os.path.join(self._tmp.name, "غيط.exe"))
+        self.assertNotEqual(done.returncode, 0)
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertIn("«جبر» مطلوبة في عين.حزمة بس مش نازلة", err)
+        self.assertIn("غيط نزّل", err)
+
+    @unittest.skipIf(os.name == "nt", "غيط بديل بسكريبت شل")
+    def test_fetch_and_add_hand_over_to_ghait(self) -> None:
+        """`عين نزّل` في مشروع فيه «مطلوب» بيشغّل `غيط نزّل` (ومش بيكتب «عين.قفل»)، و`عين زوّد اسم [قيد]`
+        بيشغّل `غيط زوّد` وبعده `غيط نزّل`. ومن غير غيط الغلطة بتقول يتحط فين."""
+        assert self._tmp
+        base = os.path.join(self._tmp.name, "غيط_بديل")
+        app = os.path.join(base, "تطبيق")
+        write(os.path.join(app, "عين.حزمة"), 'اسم = "تطبيق"\nمطلوب جبر = "^1"\n')
+        log = os.path.join(base, "سجل.txt")
+        fake = os.path.join(base, "غيط")
+        write(fake, '#!/bin/sh\necho "$@" >> "%s"\n' % log)
+        os.chmod(fake, 0o755)
+        env = dict(os.environ, **{"عين_غيط": fake})
+        assert self._exe
+        for args in (["نزّل"], ["زوّد", "حساب", "~0.3"], ["زوّد", "عدّاد"]):
+            done = subprocess.run([self._exe, *args], capture_output=True, timeout=120, cwd=app, env=env)
+            self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        with open(log, encoding="utf-8") as handle:
+            calls = handle.read().splitlines()
+        self.assertEqual(calls, ["--في %s %s" % (app, verb) for verb in
+                                 ("نزّل", "زوّد حساب ~0.3", "نزّل", "زوّد عدّاد", "نزّل")])
+        self.assertFalse(os.path.exists(os.path.join(app, "عين.قفل")))
+        # من بره المجلد: الجذر بيوصل لغيط بـ«--في».
+        done = subprocess.run([self._exe, "نزّل", app], capture_output=True, timeout=120, cwd=base, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        with open(log, encoding="utf-8") as handle:
+            self.assertEqual(handle.read().splitlines()[-1], "--في %s نزّل" % app)
+        env = dict(os.environ, PATH=os.path.dirname(shutil.which("sh") or "/bin"))
+        env.pop("عين_غيط", None)
+        done = subprocess.run([self._exe, "نزّل"], capture_output=True, timeout=120, cwd=app, env=env)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("مش لاقي «غيط»", done.stderr.decode("utf-8", "replace"))
+
+    def test_run_keeps_command_line_dependencies(self) -> None:
+        """غ-١: `عين شغّل` و`عين اختبر` بيبنوا بخيارات جديدة وكانوا بيرموا `--اعتمادية` — «ابني» بيلاقي
+        `هات جبر` و«شغّل» بنفس الوسيطات لأ."""
+        assert self._tmp
+        base = os.path.join(self._tmp.name, "غ١")
+        write(os.path.join(base, "جبر", "جبر.عين"), "عام دالة ضعف(ن: ص٦٤): ص٦٤ = ن * ٢\n")
+        entry = os.path.join(base, "تطبيق", "ابدأ.عين")
+        write(entry, 'هات جبر\n\nدالة ابدأ() {\n    اطبع("{جبر.ضعف(٢١)}")\n}\n')
+        tests = os.path.join(base, "تطبيق", "اختبار.عين")
+        write(tests, 'هات جبر\n\n@اختبار\nدالة الضعف_صح() {\n    اتأكد(جبر.ضعف(٢) == ٤، "ضعف")\n}\n')
+        dep = "جبر=" + os.path.join(base, "جبر")
+        done = self.ain("شغّل", entry, "--مكتبة", LIBRARY, "--اعتمادية", dep)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertEqual(done.stdout.decode("utf-8").strip(), "42")
+        done = self.ain("اختبر", tests, "--مكتبة", LIBRARY, "--اعتمادية", dep)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace") + done.stdout.decode("utf-8"))
 
 
 if __name__ == "__main__":

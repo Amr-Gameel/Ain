@@ -58,7 +58,7 @@ ENTRY = os.path.join(STAGE1, "عين.عين")
 TESTS = os.path.join(STAGE1, "اختبارات")
 #: The directories this module owns, and the floor under each one's size so a
 #: shrunken corpus is a failure rather than a pass.
-SUITES: list[tuple[str, int]] = [("كائنات", 11), ("أزواج", 9)]
+SUITES: list[tuple[str, int]] = [("كائنات", 11), ("أزواج", 10)]
 #: The **stage-1** library (decision D-13): ``bootstrap/مكتبة٠`` is frozen at the
 #: عين-٠ subset, and these programs are built by stage 1.
 LIBRARY = os.path.join(PROJECT, "مكتبة")
