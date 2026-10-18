@@ -442,6 +442,8 @@ class WordScanWithTheMmuOff(unittest.TestCase):
 
 X64_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "02_x64_مقاطعات_وخيط.عين")
 X64_ROUTINES = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "09_x64_روتينات_البايتات.عين")
+X64_FLOAT_COERCION = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "13_x64_تعويض_عشري.عين")
+X64_ZERO_COUNTS = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "14_x64_عدّ_الأصفار.عين")
 REQUESTS_KERNEL = os.path.join(PROJECT, "مترجم", "اختبارات", "نواة", "03_طلبات_النواة.عين")
 
 
@@ -1159,6 +1161,7 @@ class X64RoutinesKernel(unittest.TestCase):
         "خلص",
     )
 
+    SOURCE = X64_ROUTINES
     _tmp = None
     _exe = ""
     _qemu = ""
@@ -1188,7 +1191,7 @@ class X64RoutinesKernel(unittest.TestCase):
         assert self._tmp
         image = os.path.join(self._tmp.name, name)
         done = subprocess.run(
-            [self._exe, "ابني", X64_ROUTINES, "--مكتبة", LIBRARY, "--هدف", "x64", "--من_غير_نظام", "--خام",
+            [self._exe, "ابني", self.SOURCE, "--مكتبة", LIBRARY, "--هدف", "x64", "--من_غير_نظام", "--خام",
              "--أساس_الصورة", hex(X64_LOAD), *flags, "--ناتج", image],
             capture_output=True, timeout=BUILD_TIMEOUT)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace")[:2000])
@@ -1211,6 +1214,42 @@ class X64RoutinesKernel(unittest.TestCase):
 
     def test_the_routines_run_at_o1(self) -> None:
         self.check("o1.bin", "-O1")
+
+
+class X64FloatCoercionKernel(X64RoutinesKernel):
+    """ق-٤٧ (عويس): ``ع٣٢`` بيتعوّض لـ``ع٦٤`` ضمني في صورة x64 من غير نظام — إسناد ورجوع ومعامل.
+
+    مولّد x64 كان بيرفض التعويض العشري كله («x64: تعويض عشري لسه»)، فالصورة ما كانتش بتتبني خالص («جبهة» وقعت
+    بيه). الحَكَم المعالج: ``1.5`` بيوصل ``ع٦٤`` ويتضرب في ١٠٠ (وفي ٢ في المعامل) تحت ``qemu-system-x86_64``.
+    """
+
+    SOURCE = X64_FLOAT_COERCION
+    EXPECTED = (
+        "إسناد: 150",
+        "رجوع: 150",
+        "معامل: 300",
+        "خلص",
+    )
+
+
+class X64ZeroCountKernel(X64RoutinesKernel):
+    """ق-٥١ (عويس): ``@عدّ_أصفار_البداية``/``@عدّ_أصفار_النهاية`` صح على معالج x64 من غير ABM/BMI1.
+
+    المولّد كان بيطلّع ``LZCNT``/``TZCNT``، و``qemu64`` (الافتراضي، زي إنتل قبل Haswell) بينفّذهم ``BSR``/``BSF``:
+    عدّ أصفار ط٣٢ طلع ٣٢ لـ١ ولـ١٠، فالمترجم على عويس س٦٤ وقع بـ«فيض» في أول قيمة حرفية عشرية. QEMU هنا من غير
+    ``-cpu`` عن قصد.
+    """
+
+    SOURCE = X64_ZERO_COUNTS
+    EXPECTED = (
+        "بداية٨: 8 7 4 0 ",
+        "بداية١٦: 16 15 12 0 ",
+        "بداية٣٢: 32 31 28 0 ",
+        "بداية٦٤: 64 63 60 0 ",
+        "نهاية٣٢: 32 0 3 31 ",
+        "نهاية٦٤: 64 0 3 63 ",
+        "خلص",
+    )
 
 
 if __name__ == "__main__":
