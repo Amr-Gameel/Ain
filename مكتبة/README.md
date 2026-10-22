@@ -322,8 +322,10 @@ copies and frees. Any `محاذاة ≤ ٤٠٩٦` is honoured because VirtualAll
 page-aligned.
 
 **`نظام.مخصص_عمومي`** is free lists over `ذاكرة.صفحات`: eight power-of-two size
-classes from 16 to 2048 bytes carved out of 64 KiB chunks, anything bigger goes
-straight to `صفحات`. Blocks are class-aligned because a chunk is page-aligned and
+classes from 16 to 2048 bytes carved out of 64 KiB chunks. Bigger blocks round up to
+power-of-two classes from 4 KiB to 32 MiB taken from `صفحات`, and up to eight freed blocks
+per class (64 MiB in all) are kept for the next request of that class instead of going back
+to the OS; anything bigger goes straight to `صفحات`. Blocks are class-aligned because a chunk is page-aligned and
 every class divides 4096. Carved chunks are never returned to the OS, and the
 allocator is not thread-safe — both acceptable for a disposable stage-0 compiler
 and both stated here rather than discovered later.
