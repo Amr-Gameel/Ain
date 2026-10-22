@@ -115,6 +115,8 @@ Default formatting (`مطبوع` of primitives): integers in Western digits; flo
 |---|---|---|
 | `قايمة[ت].جديد(مخ)` | `قايمة[ت]` | "new" |
 | `.ضيف(ع)` | `فاضي والا مشكلة_ذاكرة` | "add" |
+| `.ضيف_شريحة(ش: []ثابت ت)` | `فاضي والا مشكلة_ذاكرة` — one allocation and one byte copy; `ش` may come from the list itself; an owned element (`تنضيف`) traps | "add slice" |
+| `قايمة[ت].من_مخزن(ش، ن، مخ)` | `قايمة[ت]` owning `ش` (allocated from `مخ`) with length `ن` ≤ `ش.طول` and capacity `ش.طول`, no copy | "from storage" |
 | `.شيل()` | `ت؟` — pops the last | "take off" |
 | `.دخّل(ي، ع)` | `فاضي والا مشكلة_ذاكرة` | "put in at" |
 | `.شيل_من(ي)` | `ت` — removes at index, shifts | "take off from" |
