@@ -81,7 +81,6 @@ const scenarios = {
     },
     steps: [
       (e) => e.basic(0), (e) => e.basic(3), (e) => e.ref(5), (e) => e.all(2), (e) => e.all(9), (e) => e.nomatch(4),
-      (e) => e.legacy(0), (e) => e.legacy(1), (e) => e.legacy(2), (e) => e.deleg(0), (e) => e.deleg(4),
       (e) => { try { return e.escape(3); } catch (x) { return [x instanceof WebAssembly.Exception, x.is(e.t0), x.getArg(e.t0, 0), x.getArg(e.t0, 1)]; } },
       (e) => e.jscatch(2), (e) => e.jscatch(3), // ‏node 22 ما بيمسكش بـ`JSTag` لسه (المواصفة بتمسك): الاتنين بيوصّلوا نفس القيمة.
       (e, s) => { try { return e.jstag(3) === s.err; } catch (x) { return x === s.err; } }, (e) => e.jstag(2), (e) => e.jswasm(5),
@@ -89,9 +88,18 @@ const scenarios = {
       (e) => { try { return e.rethrowout(4); } catch (x) { return [x.is(e.t0), x.getArg(e.t0, 0), x.getArg(e.t0, 1)]; } },
       (e) => e.stress(100000), (e) => e.vpay(41), (e) => e.nested(5),
       (e, s) => { try { return e.jsref(1); } catch (x) { return x === s.err; } }, (e) => e.jsref(2),
-      (e) => e.legloop(1000), (e) => e.basic(1),
+      (e) => e.basic(1),
     ],
     traps: [(e) => e.trapin(0)],
+  },
+  // القديمة (`try`/`catch`/`delegate`/`rethrow`) في وحدة لوحدها: node ٢٦ بيرفض الخلط مع `try_table`.
+  exceptions_legacy: {
+    imports(log, self) { return scenarios.exceptions.imports.call(this, log, self); },
+    steps: [
+      (e) => e.legacy(0), (e) => e.legacy(1), (e) => e.legacy(2), (e) => e.deleg(0), (e) => e.deleg(4),
+      (e) => { try { return e.escape(3); } catch (x) { return [x instanceof WebAssembly.Exception, x.is(e.t0), x.getArg(e.t0, 0), x.getArg(e.t0, 1)]; } },
+      (e) => e.legloop(1000), (e) => e.through(2),
+    ],
   },
 };
 

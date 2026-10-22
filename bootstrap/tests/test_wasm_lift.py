@@ -599,9 +599,15 @@ def tables_module() -> bytes:
 W_V128, W_EXNREF = 0x7B, 0x69
 
 
-def eh_module() -> bytes:
-    """الوحدة بتاعة سيناريو «exceptions»: ‏`try_table` بكل المسكات، و`exnref`، و`try`/`catch`/`delegate`/
-    `rethrow` القديمة، واستثناءات رايحة جاية مع JS (‏`JSTag`، وعلامة مستوردة، ونداء جوّه نداء)."""
+#: الدوال اللي فيها الاستثناءات القديمة (`try`/`catch`/`delegate`/`rethrow`). node ٢٦ (V8) بيرفض وحدة فيها القديمة والجديدة
+#: (`try_table`/`throw_ref`) مع بعض، فكل نوع في وحدة لوحده وجسم التانية فيها `unreachable`.
+EH_LEGACY = ("legacy", "deleg", "legloop")
+EH_PLAIN = ("escape", "through", "thrower", "mid")
+
+
+def eh_module(legacy: bool = False) -> bytes:
+    """الوحدة بتاعة سيناريو «exceptions»: ‏`try_table` بكل المسكات، و`exnref`، واستثناءات رايحة جاية مع JS (‏`JSTag`،
+    وعلامة مستوردة، ونداء جوّه نداء) — أو مع `legacy` سيناريو «exceptions_legacy»: ‏`try`/`catch`/`delegate`/`rethrow`."""
     types = [_ft([W_I32], [W_I32]), _ft([W_I32], []), _ft([W_I32, W_I64], []), _ft([], []),
              _ft([W_EXTERNREF], []), _ft([W_V128, W_F64], []), _ft([W_I32], [W_EXTERNREF]),
              _ft([], [W_I32, W_I64]), _ft([], [W_I32, W_I64, W_EXNREF]), _ft([], [W_V128, W_F64])]
@@ -666,8 +672,9 @@ def eh_module() -> bytes:
     local_decls = {"ref": [(1, W_EXNREF)], "stress": [(2, W_I32)], "vpay": [(1, W_I32)], "legloop": [(1, W_I32)]}
     codes = []
     for n in F:
-        locals_ = _vec([_u(k) + bytes([t]) for k, t in local_decls.get(n, [])])
-        b = locals_ + body[n] + E
+        kept = n in EH_PLAIN or (n in EH_LEGACY) == legacy
+        locals_ = _vec([_u(k) + bytes([t]) for k, t in local_decls.get(n, [])] if kept else [])
+        b = locals_ + (body[n] if kept else UNR) + E
         codes.append(_u(len(b)) + b)
     exports = [_name(n) + b"\x00" + _u(ix[n]) for n in F if n not in ("thrower", "mid")]
     exports.append(_name("t0") + b"\x04" + _u(2))
@@ -776,6 +783,10 @@ class HostModules(unittest.TestCase):
         with open(module, "wb") as handle:
             handle.write(eh_module())
         self.agree("exceptions", module)
+        legacy = os.path.join(self._tmp.name, "استثناءات_قديمة.wasm")
+        with open(legacy, "wb") as handle:
+            handle.write(eh_module(legacy=True))
+        self.agree("exceptions_legacy", legacy)
 
     def test_exceptions_in_a_wasi_program(self) -> None:
         # ‏`_start` بيرمي ويمسك ويطلع بالحمولة، والتانية بترمي من غير ما تمسك: فخ ١٣٤ زي node.
