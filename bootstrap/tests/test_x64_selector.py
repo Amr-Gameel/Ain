@@ -488,6 +488,30 @@ class X64Selector(unittest.TestCase):
             codes.append(self._run(image))
         self.assertEqual(codes, [42, 42])
 
+    # -- callee-saved registers ----------------------------------------- #
+
+    def test_string_equality_leaves_callee_saved_registers_alone(self) -> None:
+        """«==» على النصوص في الطريق القديم كانت بتقرا الطول التاني في ``r12`` — محفوظ عند المنادى على ويندوز
+        وSysV. دالة ‎-O1 شايلة جدول صفة فيه عبر النداء لقته اتغيّر (ط-٨ بتاع «عسقل»: حَكَم الخدمة وقع على لينكس
+        x64). البرنامجين نفس الكود إلا المقارنة، فالمقارنة ما تزوّدش ولا ذكر لـ``r12``–``r15`` أو ``rbx``."""
+        import re
+        import shutil
+
+        objdump = shutil.which("llvm-objdump")
+        if objdump is None:
+            self.skipTest("مفيش llvm-objdump")
+        body = ("دالة ف(أ: نص، ب: نص): منطقي = %s\n"
+                "دالة ابدأ(): ص٣٢ {\n    خلي س = \"سلام\"\n    لو ف(س، \"سلام\") { رجّع ١ }\n    رجّع ٠\n}\n")
+        counts = []
+        for name, expression in (("بمقارنة", "أ == ب"), ("من_غير", "أ.طول == ب.طول")):
+            rc, image, err = self._compile(body % expression, "x64", "محفوظ_" + name)
+            self.assertEqual(rc, 0, err)
+            assert image
+            text = subprocess.run([objdump, "-d", "--no-show-raw-insn", image],
+                                  capture_output=True, text=True, timeout=RUN_TIMEOUT).stdout
+            counts.append(len(re.findall(r"%(?:r1[2-5]|rbx)\b", text)))
+        self.assertEqual(counts[0], counts[1], "«==» على النصوص بتلمس رجيستر محفوظ عند المنادى")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
