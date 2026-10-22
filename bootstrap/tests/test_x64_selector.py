@@ -69,7 +69,7 @@ class X64Selector(unittest.TestCase):
 
     # -- helpers ----------------------------------------------------------- #
 
-    def _compile(self, source: str, target: str, name: str):
+    def _compile(self, source: str, target: str, name: str, *extra: str):
         """Compile ``source`` for ``target``; return (returncode, image|None, stderr)."""
         assert self._compiler and self._tmp
         src = os.path.join(self._tmp.name, name + ".عين")
@@ -80,7 +80,7 @@ class X64Selector(unittest.TestCase):
             os.remove(out)
         done = subprocess.run(
             [self._compiler, "ابني", src, "--مكتبة", LIBRARY,
-             "--هدف", target, "--ناتج", out],
+             "--هدف", target, "--ناتج", out, *extra],
             capture_output=True, timeout=BUILD_TIMEOUT)
         image = out if os.path.exists(out) else None
         return done.returncode, image, done.stderr.decode("utf-8", "replace")
@@ -511,6 +511,25 @@ class X64Selector(unittest.TestCase):
                                   capture_output=True, text=True, timeout=RUN_TIMEOUT).stdout
             counts.append(len(re.findall(r"%(?:r1[2-5]|rbx)\b", text)))
         self.assertEqual(counts[0], counts[1], "«==» على النصوص بتلمس رجيستر محفوظ عند المنادى")
+
+    def test_o1_folds_constants_into_instructions(self) -> None:
+        """‎-O1 على x64 بيحط الثابت جوّه التعليمة (`imul r, r, imm` و`add/and/cmp r, imm` و`shl r, imm`) بدل ما ياخد
+        رجيستر — من غيره كل ثابت كان رجيستر وهمي بيتركن ويتقري من المكدس جوّه اللفّة (ط-١٤ بتاع «ترمس»)."""
+        import re
+        import shutil
+
+        objdump = shutil.which("llvm-objdump")
+        if objdump is None:
+            self.skipTest("مفيش llvm-objdump")
+        source = ("دالة ف(أ: ص٦٤): ص٦٤ = ((أ *% ١٠٠٣) +% ٧٧) & ٤٠٩٥\n"
+                  "دالة ابدأ(): ص٣٢ {\n    حط ه: دالة(ص٦٤): ص٦٤ = ف\n    رجّع (ه(٥) & ١٢٧) زي ص٣٢\n}\n")
+        rc, image, err = self._compile(source, "x64", "طي_الثوابت", "-O1")
+        self.assertEqual(rc, 0, err)
+        assert image
+        text = subprocess.run([objdump, "-d", "--no-show-raw-insn", image],
+                              capture_output=True, text=True, timeout=RUN_TIMEOUT).stdout
+        self.assertRegex(text, r"imul\w*\s+\$0x3eb,", "الضرب في ثابت ما اتطواش")
+        self.assertRegex(text, r"and\w*\s+\$0xfff,", "«و» بثابت ما اتطواش")
 
 
 if __name__ == "__main__":
