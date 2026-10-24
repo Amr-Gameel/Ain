@@ -69,19 +69,22 @@ __asm__(".text\n.syntax unified\n.thumb\n"
     " push {r4, lr}\n sub sp, sp, #24\n add r4, sp, #8\n str r4, [sp]\n bl ain_ldivmod\n"
     " ldr r0, [sp, #8]\n ldr r1, [sp, #12]\n ldr r2, [sp, #16]\n ldr r3, [sp, #20]\n add sp, sp, #24\n pop {r4, pc}\n");
 /* التحويلات: من قطعتين ٣٢ بت، والجمع الواحد بيقرّب صح لأن القطعتين مظبوطين. */
-double __aeabi_ul2d(uint64_t v) { return (double)(uint32_t)(v >> 32) * 4294967296.0 + (double)(uint32_t)v; }
-double __aeabi_l2d(int64_t v) { return v < 0 ? -__aeabi_ul2d((uint64_t)0 - (uint64_t)v) : __aeabi_ul2d((uint64_t)v); }
-float __aeabi_ul2f(uint64_t v) { return (float)__aeabi_ul2d(v); }
-float __aeabi_l2f(int64_t v) { return (float)__aeabi_l2d(v); }
-uint64_t __aeabi_d2ulz(double v) {
+/* دوال الـRTABI دي بالاصطلاح الأساسي (القيم في r0–r3) حتى مع -mfloat-abi=hard: كانت بترجّع الناتج في d0 والمنادي
+   بيقراه من r0:r1، فـ(double)ص٦٤ وقت التشغيل كان بيطلع بتات العدد (لقيمات/٢٤). */
+#define AAPCS __attribute__((pcs("aapcs")))
+AAPCS double __aeabi_ul2d(uint64_t v) { return (double)(uint32_t)(v >> 32) * 4294967296.0 + (double)(uint32_t)v; }
+AAPCS double __aeabi_l2d(int64_t v) { return v < 0 ? -__aeabi_ul2d((uint64_t)0 - (uint64_t)v) : __aeabi_ul2d((uint64_t)v); }
+AAPCS float __aeabi_ul2f(uint64_t v) { return (float)__aeabi_ul2d(v); }
+AAPCS float __aeabi_l2f(int64_t v) { return (float)__aeabi_l2d(v); }
+AAPCS uint64_t __aeabi_d2ulz(double v) {
     if (!(v > 0)) return 0;
     uint32_t hi = (uint32_t)(v / 4294967296.0);
     uint32_t lo = (uint32_t)(v - (double)hi * 4294967296.0);
     return ((uint64_t)hi << 32) | lo;
 }
-int64_t __aeabi_d2lz(double v) { return v < 0 ? (int64_t)((uint64_t)0 - __aeabi_d2ulz(-v)) : (int64_t)__aeabi_d2ulz(v); }
-uint64_t __aeabi_f2ulz(float v) { return __aeabi_d2ulz((double)v); }
-int64_t __aeabi_f2lz(float v) { return __aeabi_d2lz((double)v); }
+AAPCS int64_t __aeabi_d2lz(double v) { return v < 0 ? (int64_t)((uint64_t)0 - __aeabi_d2ulz(-v)) : (int64_t)__aeabi_d2ulz(v); }
+AAPCS uint64_t __aeabi_f2ulz(float v) { return __aeabi_d2ulz((double)v); }
+AAPCS int64_t __aeabi_f2lz(float v) { return __aeabi_d2lz((double)v); }
 /* memcpy وmemset بيتعرّفوا في الملف المطلّع نفسه (خلفية سي). */
 void* memcpy(void*, const void*, unsigned long);
 void* memset(void*, int, unsigned long);
