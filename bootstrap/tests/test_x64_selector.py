@@ -531,6 +531,18 @@ class X64Selector(unittest.TestCase):
         self.assertRegex(text, r"imul\w*\s+\$0x3eb,", "الضرب في ثابت ما اتطواش")
         self.assertRegex(text, r"and\w*\s+\$0xfff,", "«و» بثابت ما اتطواش")
 
+    def test_o1_keeps_asm_blocks_and_element_addresses(self) -> None:
+        """ط-١٧ («ترمس»): دالة فيها `@تجميع` بكلمات خام أو `&س[i] زي مقاس` بتفضل على مسار ‎-O1 (كانت بترجع كلها
+        للقديم: «عملية داخلية» و«تحويل مش متغطّى») — على x64 وarm64."""
+        path = os.path.join(PROJECT, "مترجم", "اختبارات", "هدف", "53_تجميع_بالمحسّن.عين")
+        with open(path, encoding="utf-8") as handle:
+            source = handle.read()
+        for target in ("لينكس-x64", "لينكس-arm64"):
+            with self.subTest(target=target):
+                rc, image, err = self._compile(source, target, "تجميع_بالمحسّن", "-O1", "--اطبع_التحسين")
+                self.assertEqual(rc, 0, err)
+                self.assertIn("و0 رجعت للقديم", err, err[-2000:])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
