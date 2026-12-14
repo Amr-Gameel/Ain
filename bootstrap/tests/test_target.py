@@ -1093,6 +1093,25 @@ class CBackendMachine(_Compiler):
         self.assertNotIn("syscall", text)
         self.assertIn("#define AIN_NR_WRITE 64\n", text)
 
+    def test_mac_x64_by_way_of_c_matches_mac_arm64_but_the_guard(self) -> None:
+        """ماك إنتل (tools/release/سي-ماك-x64.هدف): نفس سي «سي-ماك-arm64» ما عدا حارس المعمارية."""
+        x64 = self._c(os.path.join(PROJECT, "tools", "release", "سي-ماك-x64.هدف"))
+        arm64 = self._c("سي-ماك-arm64")
+        self.assertIn('#if !defined(__x86_64__)\n#error "عين.c اتولّد لـx64"', x64)
+        self.assertNotIn("__aarch64__", x64)
+        guard = '#if !defined(__aarch64__)\n#error "عين.c اتولّد لـarm64"'
+        self.assertEqual(x64, arm64.replace(guard, '#if !defined(__x86_64__)\n#error "عين.c اتولّد لـx64"'))
+
+    def test_native_mac_x64_is_still_refused(self) -> None:
+        assert self._tmp
+        path = os.path.join(self._tmp.name, "ماك_x64.هدف")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("الآلة = س٦٤\nالنظام = ماك\nالخلفية = أصلية\nالصيغة = ماخ\nفيه_استيراد = صح\n")
+        done = self.ain("ابني", HELLO, "--مكتبة", LIBRARY, "--هدف", path)
+        err = done.stderr.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 2, err)
+        self.assertIn("ماك على «أرم٦٤»، أو على «س٦٤» من طريق سي بس", err)
+
     def test_the_wrong_machine_stops_at_the_error_line(self) -> None:
         import shutil
         clang = shutil.which("clang")

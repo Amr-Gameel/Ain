@@ -1,0 +1,140 @@
+# إصدار: بيبني مترجم عين لست منصات من المصدر لوحده (tools/release/build.sh)، ويجرّب كل أرشيف على منصته
+# الحقيقية (tools/release/smoke.py)، ولما يتعمل وسم v* بيحطهم في GitHub Release.
+#
+#   git tag v0.3.0 && git push origin v0.3.0     # الوسم لازم يطابق «نسخة» في مترجم/عين.حزمة
+#
+# على pull_request وworkflow_dispatch بيبني ويجرّب من غير ما ينشر.
+name: إصدار
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "tools/release/**"
+      - "مترجم/عين.حزمة"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  build:
+    name: بناء (لينكس arm64 ← كل المنصات)
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - id: version
+        name: النسخة
+        run: |
+          v=$(sed -n 's/^نسخة *= *"\(.*\)"/\1/p' مترجم/عين.حزمة)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$v" ]; then
+            echo "::error::الوسم ${GITHUB_REF_NAME} مش زي «نسخة» في مترجم/عين.حزمة (v$v)"; exit 1
+          fi
+      - name: ابني
+        run: bash tools/release/build.sh build/release
+      - name: حزّم
+        run: python3 tools/release/package.py --نسخة "${{ steps.version.outputs.version }}" --ناتج build/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-main
+          path: build/release/dist/*.*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-x64-c
+          path: build/release/bin/macos-x64-c/عين.c
+          if-no-files-found: error
+
+  mac-x64:
+    name: ماك إنتل (سي ← clang)
+    needs: build
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-x64-c
+          path: build/release/bin/macos-x64-c
+      - name: اربط وجرّب نقطة الثبات
+        run: bash tools/release/mac-x64.sh build/release
+      - name: حزّم
+        run: python3 tools/release/package.py --نسخة "${{ needs.build.outputs.version }}" --ناتج build/release --منصة macos-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-x64
+          path: build/release/dist/*.tar.gz
+          if-no-files-found: error
+
+  smoke:
+    name: تجربة ${{ matrix.platform }}
+    needs: [build, mac-x64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64, runner: ubuntu-24.04, ext: tar.gz, dist: dist-main }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm, ext: tar.gz, dist: dist-main }
+          - { platform: macos-arm64, runner: macos-15, ext: tar.gz, dist: dist-main }
+          - { platform: macos-x64, runner: macos-15-intel, ext: tar.gz, dist: dist-macos-x64 }
+          - { platform: windows-x64, runner: windows-2025, ext: zip, dist: dist-main }
+          - { platform: windows-arm64, runner: windows-11-arm, ext: zip, dist: dist-main }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.dist }}
+          path: dist
+      - name: جرّب
+        shell: bash
+        run: python tools/release/smoke.py "dist/ain-${{ needs.build.outputs.version }}-${{ matrix.platform }}.${{ matrix.ext }}" "${{ matrix.platform }}"
+
+  publish:
+    name: انشر
+    if: github.ref_type == 'tag'
+    needs: [build, smoke]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: build/release/dist
+      - name: المجاميع
+        run: python3 tools/release/package.py --ناتج build/release --مجاميع && cat build/release/dist/SHA256SUMS
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          python3 tools/release/notes.py "$VERSION" > build/release/notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" build/release/dist/* --clobber
+          else
+            gh release create "$TAG" build/release/dist/* --title "عين $VERSION" --notes-file build/release/notes.md
+          fi
