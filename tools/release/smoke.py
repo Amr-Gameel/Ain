@@ -68,7 +68,7 @@ def main() -> None:
         c = os.path.join(work, "أهلا.c")
         run([exe, "ابني", hello, "--هدف", "سي-ماك-x64.هدف", "--ناتج", c], cwd=top)
         prog = os.path.join(work, "أهلا")
-        run(["clang", "-O1", "-w", c, "-o", prog])
+        run(["bash", os.path.join(top, "اربط-ماك-x64.sh"), c, prog])
         out = run([prog])
     else:
         target = ["--هدف", SELF[platform][0]] if platform.startswith("windows") else []

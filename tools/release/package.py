@@ -59,7 +59,7 @@ RUN = {
     "macos-arm64": "./عين شغّل examples/أهلا.عين\n./عين ابني examples/أهلا.عين --ناتج أهلا",
     "windows": ".\\عين.exe شغّل examples\\أهلا.عين --هدف {target}\n"
                ".\\عين.exe ابني examples\\أهلا.عين --هدف {target} --ناتج أهلا.exe",
-    "macos-x64": "./عين ابني examples/أهلا.عين --هدف سي-ماك-x64.هدف --ناتج أهلا.c\nclang -O2 -w أهلا.c -o أهلا && ./أهلا",
+    "macos-x64": "./عين ابني examples/أهلا.عين --هدف سي-ماك-x64.هدف --ناتج أهلا.c\n./اربط-ماك-x64.sh أهلا.c أهلا && ./أهلا",
 }
 
 NOTES = {
@@ -74,13 +74,14 @@ xattr -dr com.apple.quarantine .
 """,
     "macos-x64": """
 **ماك إنتل:** المترجم ده مبني من طريق سي، ومفيش لسه كاتب صور ماك x64 أصلي. فالبرامج على الجهاز ده بتطلع ملف
-سي (`--هدف سي-ماك-x64.هدف`، الملف جنب المترجم) و`clang` بتاع Xcode Command Line Tools بيربطه؛ و`شغّل` و`اختبر`
+سي (`--هدف سي-ماك-x64.هدف`، الملف جنب المترجم)، و`اربط-ماك-x64.sh` بيربطه بـ`clang` بتاع Xcode Command Line Tools
+(ما تربطوش بـ`clang` لوحده: السكربت بيبدّل أسامي `$INODE64` اللي ماك إنتل محتاجها للملفات والمجلدات)؛ و`شغّل` و`اختبر`
 مش هيشتغلوا هنا من غير `--هدف`. البناء لأي هدف تاني (لينكس، ويندوز، ماك arm64، اللوحات…) شغّال عادي.
 
 الأرشيف لو اتنزّل من المتصفح شيل علامة ماك مرة واحدة: `xattr -dr com.apple.quarantine .`
 
 (*English:* Intel Macs have no native Mach-O x64 writer yet: programs build to C with
-`--هدف سي-ماك-x64.هدف` and `clang` links them. Cross-building to every other target works as usual.)
+`--هدف سي-ماك-x64.هدف` and `./اربط-ماك-x64.sh` links them with `clang`. Cross-building to every other target works as usual.)
 """,
     "windows": """
 **ويندوز:** الهدف الافتراضي `arm64` على أي جهاز ويندوز (عشان المترجمين يطلّعوا نفس البايتات)، فعلى {machine}
@@ -133,7 +134,9 @@ def stage(version: str, platform: str, binaries: str, staging: str) -> str:
     shutil.copytree(os.path.join(ROOT, "examples"), os.path.join(top, "examples"), ignore=ignore)
     shutil.copy2(os.path.join(ROOT, "README.md"), os.path.join(top, "README.md"))
     if platform == "macos-x64":
-        shutil.copy2(os.path.join(ROOT, "tools", "release", "سي-ماك-x64.هدف"), os.path.join(top, "سي-ماك-x64.هدف"))
+        for helper in ("سي-ماك-x64.هدف", "اربط-ماك-x64.sh"):
+            shutil.copy2(os.path.join(ROOT, "tools", "release", helper), os.path.join(top, helper))
+        os.chmod(os.path.join(top, "اربط-ماك-x64.sh"), 0o755)
     with open(os.path.join(top, "اقراني.md"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(readme(version, platform))
     return top
