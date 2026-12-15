@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="عين — لغة برمجة للأنظمة بالمصري">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a0f1f"/>
+      <stop offset="0.55" stop-color="#121b36"/>
+      <stop offset="1" stop-color="#1d1440"/>
+    </linearGradient>
+    <linearGradient id="iris" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5eead4"/>
+      <stop offset="0.5" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="420" fill="url(#bg)"/>
+  <rect width="1280" height="420" fill="url(#grid)"/>
+
+  <!-- العين -->
+  <g transform="translate(300 210)">
+    <circle r="190" fill="url(#glow)"/>
+    <path d="M-170 0 C-110 -110 110 -110 170 0 C110 110 -110 110 -170 0 Z" fill="none" stroke="url(#iris)" stroke-width="6" stroke-linejoin="round"/>
+    <circle r="62" fill="none" stroke="url(#iris)" stroke-width="6"/>
+    <circle r="30" fill="url(#iris)"/>
+    <circle cx="14" cy="-14" r="9" fill="#ffffff" fill-opacity="0.85"/>
+    <g stroke="#5eead4" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round">
+      <path d="M-120 -96 L-136 -124"/>
+      <path d="M-60 -122 L-66 -154"/>
+      <path d="M0 -130 L0 -164"/>
+      <path d="M60 -122 L66 -154"/>
+      <path d="M120 -96 L136 -124"/>
+    </g>
+  </g>
+
+  <!-- الاسم والوصف -->
+  <g font-family="'Noto Kufi Arabic','SF Arabic','Geeza Pro','Segoe UI','Noto Sans Arabic','Tahoma',sans-serif" text-anchor="end">
+    <text x="1180" y="190" font-size="150" font-weight="800" fill="#f8fafc">عين</text>
+    <text x="1180" y="268" font-size="38" font-weight="600" fill="url(#gold)">لغة برمجة للأنظمة، بالمصري</text>
+    <text x="1180" y="316" font-size="24" fill="#cbd5e1">كود آلة أصلي · من غير آلة افتراضية · مترجم واحد لكل المنصات</text>
+  </g>
+  <text x="1180" y="362" text-anchor="end" font-family="'SF Mono','JetBrains Mono','Cascadia Code',Menlo,Consolas,monospace" font-size="18" fill="#64748b" letter-spacing="1">Ain · a native systems language in Egyptian Arabic</text>
+</svg>

@@ -1,4 +1,4 @@
-"""كتاب عين والمرجع (``docs/كتاب/`` و``docs/مرجع/``): كل مثال في الكتاب بيتبني وبيتشغّل هنا.
+"""كتاب عين والمرجع والدروس (``docs/كتاب/`` و``docs/مرجع/`` و``docs/دروس/``): كل مثال فيهم بيتبني وبيتشغّل هنا.
 
 القاعدة: **مفيش مثال في الكتاب من غير ما يكون اتشغّل**. أي بلوك كود في الملفات دي بيبدأ بسطر
 ``// ملف: اسم.عين`` بيتاخد كبرنامج كامل، وسطور ``// يطلع:`` جواه هي الخرج المتوقع بالحرف (نفس
@@ -32,10 +32,14 @@ from test_spec_samples import ENTRY, stage0_build  # noqa: E402
 LIBRARY = os.path.join(PROJECT, "مكتبة")
 BOOK = os.path.join(PROJECT, "docs", "كتاب")
 REFERENCE = os.path.join(PROJECT, "docs", "مرجع")
+TUTORIALS = os.path.join(PROJECT, "docs", "دروس")
 BUILD_TIMEOUT = 300
 RUN_TIMEOUT = 60
 
 FENCE = re.compile(r"^```(?:عين)?\n(.*?)^```", re.S | re.M)
+#: الدروس بتخلط بلوكات ``bash`` و``powershell`` قبل البرامج، فبتتقري بلوك بلوك: كل بلوك بلغته، وبيتاخد اللي من غير
+#: لغة أو بلغة «عين» بس. (``FENCE`` القديم بيبدأ من قفلة أي بلوك تاني، فبرنامج بعد ``bash`` كان بيضيع.)
+FENCE_WITH_LANG = re.compile(r"^```([^\n`]*)\n(.*?)^```[ \t]*$", re.S | re.M)
 FILE_LINE = re.compile(r"^//\s*ملف:\s*(\S+)", re.M)
 OUT_LINE = re.compile(r"^//\s*يطلع:\s?(.*)$", re.M)
 ERR_LINE = re.compile(r"^//\s*يطلع_خطأ:\s?(.*)$", re.M)
@@ -44,7 +48,7 @@ CODE_LINE = re.compile(r"^//\s*كود:\s*(\d+)\s*$", re.M)
 
 def markdown_files() -> "list[str]":
     found = []
-    for folder in (BOOK, REFERENCE):
+    for folder in (BOOK, REFERENCE, TUTORIALS):
         if not os.path.isdir(folder):
             continue
         for name in sorted(os.listdir(folder)):
@@ -59,7 +63,11 @@ def programs() -> "list[tuple[str, str, str]]":
     for path in markdown_files():
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
-        for block in FENCE.findall(text):
+        if os.path.dirname(path) == TUTORIALS:
+            blocks = [b for lang, b in FENCE_WITH_LANG.findall(text) if lang.strip() in ("", "عين")]
+        else:
+            blocks = FENCE.findall(text)
+        for block in blocks:
             name = FILE_LINE.search(block)
             if not name:
                 continue
