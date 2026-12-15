@@ -103,7 +103,20 @@
 
 ## نزّلها
 
-المترجم ملف واحد، والمكتبة القياسية جنبه. فكّ الأرشيف وشغّل، من غير تثبيت.
+**لينكس وماك**، بسطر واحد:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Amr-Gameel/Ain/main/install.sh | sh
+```
+
+**ويندوز** (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/Amr-Gameel/Ain/main/install.ps1 | iex
+```
+
+السكربت بيعرف جهازك وبينزّل آخر إصدار. أو نزّل الأرشيف بإيدك: المترجم ملف واحد، والمكتبة القياسية جنبه، ففكّه
+في أي مكان وشغّل، من غير تثبيت.
 
 | الجهاز | الأرشيف |
 |---|---|
