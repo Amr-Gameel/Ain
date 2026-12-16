@@ -138,3 +138,36 @@ jobs:
           else
             gh release create "$TAG" build/release/dist/* --title "عين $VERSION" --notes-file build/release/notes.md
           fi
+
+  # بعد النشر: سكربتات التركيب بسطر واحد (install.sh وinstall.ps1) لازم تجيب الإصدار ده وتشغّله.
+  install:
+    name: تركيب ${{ matrix.runner }}
+    if: github.ref_type == 'tag'
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.sh
+        if: runner.os != 'Windows'
+        env:
+          AIN_VERSION: ${{ github.ref_name }}
+          AIN_HOME: ${{ runner.temp }}/ain
+        run: |
+          sh install.sh
+          "$AIN_HOME/current/عين" شغّل "$AIN_HOME/current/examples/أهلا.عين" | grep "أهلا يا دنيا"
+      - name: install.ps1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          AIN_VERSION: ${{ github.ref_name }}
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+          ./install.ps1
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          $dir = Join-Path $env:LOCALAPPDATA "Ain\ain-$v-windows-x64"
+          $out = & (Join-Path $dir 'عين.exe') 'شغّل' (Join-Path $dir 'examples\أهلا.عين') '--هدف' 'x64'
+          if ("$out" -notmatch 'أهلا يا دنيا') { throw "hello failed: $out" }
